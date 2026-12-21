@@ -1,0 +1,86 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\ActivityReport\Tests\Feature\Filament;
+
+use App\Domain\Impersonation\Enums\ImpersonationMode;
+use App\Infrastructure\Impersonation\ImpersonationContext;
+use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use Filament\Actions\DeleteAction;
+use Filament\Actions\Testing\TestAction;
+use Livewire\Livewire;
+use Modules\ActivityReport\Application\Authorization\ActivityReportPermissions;
+use Modules\ActivityReport\Filament\Resources\ActivityReportResource;
+use Modules\ActivityReport\Filament\Resources\ActivityReportResource\Pages\CreateActivityReport;
+use Modules\ActivityReport\Filament\Resources\ActivityReportResource\Pages\EditActivityReport;
+use Modules\ActivityReport\Filament\Resources\ActivityReportResource\Pages\ListActivityReports;
+use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityReportModel;
+use Modules\ActivityReport\Tests\Support\ActsWithReportPermissions;
+use Modules\ActivityReport\Tests\Support\CreatesActivityReports;
+use Tests\Support\Modules\ModuleTestCase;
+
+/**
+ * An administrator only looking as somebody of the board sees the reports and changes nothing
+ */
+final class ReadOnlyImpersonationTest extends ModuleTestCase
+{
+    use ActsWithReportPermissions;
+    use CreatesActivityReports;
+
+    protected ?string $moduleName = 'activity-report';
+
+    protected bool $autoEnableModule = true;
+
+    private string $refusal = '';
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->registerOnAdminPanel([ActivityReportResource::class]);
+        $target = $this->userWith(ActivityReportPermissions::MANAGE);
+        $target->forceFill(['name' => 'Marta Ejemplo', 'display_name' => 'Marta'])->save();
+        $this->actingAs($target);
+        app(ImpersonationContext::class)->activate(UserModel::factory()->admin()->create(), $target, ImpersonationMode::ReadOnly, 'log-id');
+        $this->refusal = (string) __('filament.impersonation_read_only.refused', ['name' => 'Marta']);
+    }
+
+    public function test_creating_does_nothing(): void
+    {
+        Livewire::test(CreateActivityReport::class)
+            ->assertOk()
+            ->call('create')
+            ->assertNotified($this->refusal);
+
+        $this->assertSame(0, ActivityReportModel::query()->count());
+    }
+
+    public function test_editing_does_nothing(): void
+    {
+        $report = $this->report('2026');
+
+        Livewire::test(EditActivityReport::class, ['record' => $report->getKey()])
+            ->assertOk()
+            ->fillForm(['fiscal_year' => 'Otro'])
+            ->call('save')
+            ->assertNotified($this->refusal);
+
+        $this->assertSame('2026', $report->refresh()->fiscal_year);
+    }
+
+    public function test_deleting_does_nothing(): void
+    {
+        $report = $this->report('2026');
+
+        Livewire::test(ListActivityReports::class)
+            ->assertOk()
+            ->callAction(TestAction::make(DeleteAction::class)->table($report), data: ['confirmation' => true])
+            ->assertNotified($this->refusal);
+        Livewire::test(EditActivityReport::class, ['record' => $report->getKey()])
+            ->callAction(DeleteAction::class, data: ['confirmation' => true])
+            ->assertNotified($this->refusal);
+
+        $this->assertModelExists($report);
+    }
+}
