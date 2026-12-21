@@ -1,0 +1,30 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\ActivityReport\Domain\Repositories;
+
+use Modules\ActivityReport\Domain\Entities\ActivityReport;
+use Modules\ActivityReport\Domain\ValueObjects\ReportPeriod;
+
+interface ActivityReportRepositoryInterface
+{
+    /**
+     * The report with its row locked until the surrounding transaction ends
+     */
+    public function findForUpdate(string $id): ?ActivityReport;
+
+    /**
+     * The earliest report sharing a day with the period, leaving one out (the one being edited)
+     */
+    public function findOverlapping(ReportPeriod $period, ?string $exceptId = null): ?ActivityReport;
+
+    public function add(ActivityReport $report): void;
+
+    /**
+     * Its fiscal year and period, the only things that are edited
+     */
+    public function save(ActivityReport $report): void;
+
+    public function delete(string $id): void;
+}
