@@ -25,7 +25,7 @@ return [
             'generated_at' => 'Last generated',
         ],
         'helpers' => [
-            'fiscal_year' => 'Filled in with the years of the period until you write another, such as “Season 2026-2027”.',
+            'fiscal_year' => 'Filled in with the years of the period until you write another, such as "Season 2026-2027".',
             'ends_on' => 'This day is part of the report too. Two reports cannot share any day.',
         ],
         'statuses' => [
@@ -37,7 +37,7 @@ return [
         'validation' => [
             'fiscal_year' => 'Write the fiscal year on a single line, without control characters.',
             'ends_before_it_starts' => 'The period cannot end before it starts.',
-            'overlaps' => 'The period overlaps the one of the report “:year” (:period).',
+            'overlaps' => 'The period overlaps the one of the report ":year" (:period).',
         ],
         'edit_refused' => 'The report is no longer a draft and cannot be edited',
         'delete' => [

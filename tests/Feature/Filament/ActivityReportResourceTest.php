@@ -216,7 +216,7 @@ final class ActivityReportResourceTest extends ModuleTestCase
         Livewire::test(CreateActivityReport::class)
             ->call('create')
             ->assertHasFormErrors(['ends_on'])
-            ->assertSee('El periodo se solapa con el de la memoria «2026» (01/01/2026 – 31/12/2026).');
+            ->assertSee('El periodo se solapa con el de la memoria "2026" (01/01/2026 – 31/12/2026).');
 
         Livewire::test(EditActivityReport::class, ['record' => $report->getKey()])
             ->fillForm(['ends_on' => '2026-01-01'])
