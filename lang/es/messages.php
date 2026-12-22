@@ -25,7 +25,7 @@ return [
             'generated_at' => 'Última generación',
         ],
         'helpers' => [
-            'fiscal_year' => 'Se rellena con los años del periodo mientras no escribas otro, por ejemplo «Curso 2026-2027».',
+            'fiscal_year' => 'Se rellena con los años del periodo mientras no escribas otro, por ejemplo "Curso 2026-2027".',
             'ends_on' => 'Este día también entra en la memoria. Dos memorias no pueden compartir ningún día.',
         ],
         'statuses' => [
@@ -37,7 +37,7 @@ return [
         'validation' => [
             'fiscal_year' => 'Escribe el ejercicio en una sola línea, sin caracteres especiales de control.',
             'ends_before_it_starts' => 'El periodo no puede terminar antes de empezar.',
-            'overlaps' => 'El periodo se solapa con el de la memoria «:year» (:period).',
+            'overlaps' => 'El periodo se solapa con el de la memoria ":year" (:period).',
         ],
         'edit_refused' => 'La memoria ya no es un borrador y no se puede editar',
         'delete' => [
