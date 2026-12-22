@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\ActivityReport\Tests\Support;
 
+use DateTimeInterface;
 use Modules\ActivityReport\Domain\Enums\ReportStatus;
 use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityReportModel;
 
@@ -12,7 +13,7 @@ use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityRe
  */
 trait CreatesActivityReports
 {
-    protected function report(string $fiscalYear = '2026', ?string $startsOn = null, ?string $endsOn = null, ReportStatus $status = ReportStatus::Draft, ?string $generatedAt = null): ActivityReportModel
+    protected function report(string $fiscalYear = '2026', ?string $startsOn = null, ?string $endsOn = null, ReportStatus $status = ReportStatus::Draft, DateTimeInterface|string|null $generatedAt = null): ActivityReportModel
     {
         $report = new ActivityReportModel;
         $report->forceFill([

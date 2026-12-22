@@ -7,6 +7,7 @@ namespace Modules\ActivityReport\Filament\Resources;
 use App\Filament\Actions\RowDetailsAction;
 use App\Filament\Resources\BaseResource;
 use App\Filament\Support\PanelNavigationGroup;
+use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
@@ -128,12 +129,27 @@ final class ActivityReportResource extends BaseResource
             ])
             ->recordActions([
                 ActionGroup::make([
-                    RowDetailsAction::make(),
+                    self::detailsAction(),
                     EditAction::make(),
                     self::deleteAction(),
                 ]),
             ])
             ->defaultSort('starts_on', 'desc');
+    }
+
+    /**
+     * «Ver detalles» hides itself from the width where every column shows, except while it is all
+     * the report offers: the menu would open empty
+     */
+    private static function detailsAction(): Action
+    {
+        return RowDetailsAction::make()
+            ->extraAttributes(static function (Action $action, ActivityReportModel $record): array {
+                $table = $action->getTable();
+                $offersMore = $record->status->isEditable() || $record->status->isDeletable();
+
+                return $table instanceof Table && $offersMore ? array_filter(['class' => RowDetailsAction::hiddenFromClass($table)]) : [];
+            });
     }
 
     /**

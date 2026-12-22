@@ -19,10 +19,11 @@ use Modules\ActivityReport\Domain\ValueObjects\ReportPeriod;
 use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityReportModel;
 
 /**
- * The fields of a report. The fiscal year is filled in from the period while nobody has written
- * another: the last one suggested travels in a hidden field that is never saved, and only a value
- * equal to it (or a blank) is replaced. The period may be impossible for a moment, between
- * changing one day and the other; then nothing is suggested and the last suggestion stays.
+ * The fields of a report. The fiscal year follows the period while nobody writes another: the last
+ * one suggested travels in a hidden field that is never saved, and is forgotten as soon as somebody
+ * writes in the fiscal year, so not even a text equal to a later suggestion is replaced. Emptied, it
+ * follows the period again from the next day changed. The period may be impossible for a moment,
+ * between changing one day and the other; then nothing is suggested and the last suggestion stays.
  */
 final class ReportFields
 {
@@ -36,6 +37,9 @@ final class ReportFields
             ->default(static fn (): string => self::service()->defaultPeriod()->suggestedFiscalYear())
             ->required()
             ->maxLength(FiscalYear::MAX_LENGTH)
+            // On leaving the field: what was written is known before any day changes
+            ->live(onBlur: true)
+            ->afterStateUpdated(static fn (Set $set): mixed => $set(self::SUGGESTED, null))
             ->rule(static fn (): Closure => static function (string $attribute, mixed $value, Closure $fail): void {
                 try {
                     FiscalYear::of(is_string($value) ? $value : '');
@@ -107,20 +111,19 @@ final class ReportFields
 
     private static function suggest(Get $get, Set $set): void
     {
-        $suggestion = self::period($get)?->suggestedFiscalYear();
-
-        if ($suggestion === null) {
-            return;
-        }
-
         $current = $get('fiscal_year');
         $current = is_string($current) ? mb_trim($current) : '';
 
-        if ($current === '' || $current === $get(self::SUGGESTED)) {
-            $set('fiscal_year', $suggestion);
+        if ($current !== '' && $current !== $get(self::SUGGESTED)) {
+            return;
         }
 
-        $set(self::SUGGESTED, $suggestion);
+        $suggestion = self::period($get)?->suggestedFiscalYear();
+
+        if ($suggestion !== null) {
+            $set('fiscal_year', $suggestion);
+            $set(self::SUGGESTED, $suggestion);
+        }
     }
 
     /**

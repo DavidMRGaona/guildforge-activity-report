@@ -4,7 +4,12 @@ declare(strict_types=1);
 
 namespace Modules\ActivityReport\Tests\Feature\Filament;
 
+use App\Application\Authorization\Services\AuthorizationServiceInterface;
+use App\Filament\Actions\RowDetailsAction;
 use App\Filament\Support\PanelNavigationGroup;
+use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use DateTimeImmutable;
+use DateTimeZone;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Actions\Testing\TestAction;
@@ -16,6 +21,7 @@ use Modules\ActivityReport\Domain\Entities\ActivityReport;
 use Modules\ActivityReport\Domain\Enums\ReportStatus;
 use Modules\ActivityReport\Domain\Exceptions\PeriodOverlapsException;
 use Modules\ActivityReport\Domain\Exceptions\ReportLockedException;
+use Modules\ActivityReport\Domain\Repositories\ActivityReportRepositoryInterface;
 use Modules\ActivityReport\Domain\ValueObjects\FiscalYear;
 use Modules\ActivityReport\Domain\ValueObjects\ReportPeriod;
 use Modules\ActivityReport\Filament\Resources\ActivityReportResource;
@@ -25,6 +31,7 @@ use Modules\ActivityReport\Filament\Resources\ActivityReportResource\Pages\ListA
 use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityReportModel;
 use Modules\ActivityReport\Tests\Support\ActsWithReportPermissions;
 use Modules\ActivityReport\Tests\Support\CreatesActivityReports;
+use Modules\ActivityReport\Tests\Support\VanishingReportRepository;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\Modules\ModuleTestCase;
 
@@ -89,7 +96,7 @@ final class ActivityReportResourceTest extends ModuleTestCase
 
     public function test_the_list_shows_the_latest_period_first(): void
     {
-        $old = $this->report('2025', status: ReportStatus::Closed, generatedAt: '2026-01-10 09:30:00');
+        $old = $this->report('2025', status: ReportStatus::Closed, generatedAt: new DateTimeImmutable('2026-01-10 23:30:00', new DateTimeZone('UTC')));
         $new = $this->report('2026');
 
         Livewire::test(ListActivityReports::class)
@@ -97,6 +104,8 @@ final class ActivityReportResourceTest extends ModuleTestCase
             ->assertTableColumnStateSet('period', '01/01/2025 – 31/12/2025', $old)
             ->assertTableColumnFormattedStateSet('status', 'Cerrada', $old)
             ->assertTableColumnFormattedStateSet('status', 'Borrador', $new)
+            // An instant, shown in the display zone: already the next day there
+            ->assertTableColumnFormattedStateSet('generated_at', '11/01/2026 00:30', $old)
             ->assertSee('Sin generar')
             ->searchTable('2025')
             ->assertCanSeeTableRecords([$old])
@@ -132,6 +141,22 @@ final class ActivityReportResourceTest extends ModuleTestCase
             // Emptied, it is filled in again
             ->fillForm(['fiscal_year' => ''])
             ->fillForm(['starts_on' => '2026-09-01'])
+            ->assertFormSet(['fiscal_year' => '2026-2027']);
+    }
+
+    public function test_a_fiscal_year_written_by_hand_stays_even_when_it_matches_the_suggestion_later(): void
+    {
+        Livewire::test(CreateActivityReport::class)
+            ->fillForm(['fiscal_year' => '2027'])
+            ->fillForm(['starts_on' => '2027-01-01'])
+            ->fillForm(['ends_on' => '2027-12-31'])
+            ->fillForm(['ends_on' => '2028-08-31'])
+            ->assertFormSet(['fiscal_year' => '2027']);
+
+        // The same, with the text and the day arriving in one request, whatever their order
+        Livewire::test(CreateActivityReport::class)
+            ->set(['data.ends_on' => '2027-12-31', 'data.fiscal_year' => '2026-2027'])
+            ->fillForm(['ends_on' => '2028-08-31'])
             ->assertFormSet(['fiscal_year' => '2026-2027']);
     }
 
@@ -228,16 +253,139 @@ final class ActivityReportResourceTest extends ModuleTestCase
         $this->assertFalse(ActivityReportResource::canDeleteAny(), 'Deleted one at a time, with its box');
     }
 
-    public function test_a_report_closed_while_its_page_was_open_is_not_saved(): void
+    /**
+     * «Ver detalles» hides itself where every column shows: alone in the menu, it would leave it empty
+     */
+    public function test_no_row_ever_has_an_empty_menu(): void
+    {
+        foreach ([[ReportStatus::Draft, 'xl:hidden'], [ReportStatus::Closed, 'xl:hidden'], [ReportStatus::Generating, null]] as [$status, $class]) {
+            $report = $this->report('2026', status: $status);
+            $list = Livewire::test(ListActivityReports::class);
+            // Its row as it is drawn, the only one in the table
+            $this->assertSame($class !== null, str_contains($list->html(), 'xl:hidden'), $status->value);
+            $page = $list->instance();
+            $this->assertInstanceOf(ListActivityReports::class, $page);
+            $details = $page->getTable()->getAction(RowDetailsAction::NAME)?->record($report);
+
+            $this->assertTrue($details?->isVisible());
+            $this->assertSame($class, $details->getExtraAttributes()['class'] ?? null, $status->value);
+            $report->delete();
+        }
+    }
+
+    #[DataProvider('lockedStatuses')]
+    public function test_a_report_that_stopped_being_a_draft_while_its_page_was_open_is_not_saved_and_says_why(ReportStatus $status): void
     {
         $report = $this->report('2026');
         $page = Livewire::test(EditActivityReport::class, ['record' => $report->getKey()])
             ->fillForm(['fiscal_year' => 'Otro']);
-        $report->forceFill(['status' => ReportStatus::Closed])->save();
+        $report->forceFill(['status' => $status])->save();
 
-        $page->call('save')->assertForbidden();
+        $page->fillForm(['ends_on' => '2026-06-30'])
+            ->call('save')
+            ->assertOk()
+            ->assertNotified('La memoria ya no es un borrador y no se puede editar');
 
         $this->assertSame('2026', $report->refresh()->fiscal_year);
+        $this->assertSame('2026-12-31', $report->ends_on->format('Y-m-d'));
+    }
+
+    /**
+     * @return array<string, array{ReportStatus}>
+     */
+    public static function lockedStatuses(): array
+    {
+        return ['generating' => [ReportStatus::Generating], 'closed' => [ReportStatus::Closed]];
+    }
+
+    public function test_a_report_that_starts_being_generated_with_its_dialog_open_is_not_deleted_and_says_why(): void
+    {
+        $refusal = 'La memoria se está generando y no se puede borrar';
+        $report = $this->report('2026');
+        $dialog = Livewire::test(ListActivityReports::class)
+            ->mountAction(TestAction::make(DeleteAction::class)->table($report))
+            ->setActionData(['confirmation' => true]);
+        $list = Livewire::test(ListActivityReports::class);
+        $pageDialog = Livewire::test(EditActivityReport::class, ['record' => $report->getKey()])
+            ->mountAction(DeleteAction::class)
+            ->setActionData(['confirmation' => true]);
+        $report->forceFill(['status' => ReportStatus::Generating])->save();
+
+        $dialog->call('callMountedAction')->assertNotified($refusal)->assertActionNotMounted();
+        $pageDialog->call('callMountedAction')->assertNotified($refusal)->assertActionNotMounted();
+        // The list as it was drawn, with «Borrar» still in the menu
+        $list->call('mountAction', 'delete', [], ['table' => true, 'recordKey' => $report->id])
+            ->assertNotified($refusal)
+            ->assertActionNotMounted();
+
+        $this->assertModelExists($report);
+    }
+
+    public function test_a_report_somebody_else_deleted_first_is_said_to_be_deleted(): void
+    {
+        $deleted = (string) __('filament-actions::delete.single.notifications.deleted.title');
+        $report = $this->report('2026');
+        $dialog = Livewire::test(ListActivityReports::class)
+            ->mountAction(TestAction::make(DeleteAction::class)->table($report))
+            ->setActionData(['confirmation' => true]);
+        $list = Livewire::test(ListActivityReports::class);
+        $report->delete();
+
+        $dialog->call('callMountedAction')->assertNotified($deleted)->assertActionNotMounted();
+        $list->call('mountAction', 'delete', [], ['table' => true, 'recordKey' => $report->id])
+            ->assertNotified($deleted)
+            ->assertActionNotMounted();
+    }
+
+    public function test_a_report_deleted_while_its_page_was_open_is_not_found(): void
+    {
+        $report = $this->report('2026');
+        $page = Livewire::test(EditActivityReport::class, ['record' => $report->getKey()]);
+        $report->delete();
+
+        $page->call('save')->assertNotFound();
+    }
+
+    public function test_whoever_loses_the_permission_with_a_page_open_is_refused(): void
+    {
+        $report = $this->report('2026');
+        $user = $this->userWith(ActivityReportPermissions::MANAGE);
+        $this->actingAs($user);
+        $create = Livewire::test(CreateActivityReport::class)
+            ->fillForm(['fiscal_year' => '2030', 'starts_on' => '2030-01-01', 'ends_on' => '2030-12-31']);
+        $save = Livewire::test(EditActivityReport::class, ['record' => $report->getKey()])->fillForm(['fiscal_year' => 'Otro']);
+        $deleteFromPage = Livewire::test(EditActivityReport::class, ['record' => $report->getKey()])
+            ->mountAction(DeleteAction::class)
+            ->setActionData(['confirmation' => true]);
+        $deleteFromList = Livewire::test(ListActivityReports::class)
+            ->mountAction(TestAction::make(DeleteAction::class)->table($report))
+            ->setActionData(['confirmation' => true]);
+        $list = Livewire::test(ListActivityReports::class);
+
+        $user->roles()->detach();
+        $this->app->make(AuthorizationServiceInterface::class)->invalidateCacheFor($user);
+        $this->actingAs(UserModel::query()->findOrFail($user->id));
+
+        $create->call('create')->assertForbidden();
+        $save->call('save')->assertForbidden();
+        $deleteFromPage->call('callMountedAction')->assertForbidden();
+        $deleteFromList->call('callMountedAction')->assertForbidden();
+        $list->call('mountAction', 'delete', [], ['table' => true, 'recordKey' => $report->id])->assertForbidden();
+
+        $this->assertSame(['2026'], ActivityReportModel::query()->pluck('fiscal_year')->all());
+    }
+
+    public function test_a_report_deleted_while_it_was_being_saved_is_no_server_error(): void
+    {
+        $report = $this->report('2026');
+        // Gone between reading the page and the service's own reading
+        $this->app->instance(ActivityReportRepositoryInterface::class, new VanishingReportRepository);
+
+        Livewire::test(EditActivityReport::class, ['record' => $report->getKey()])
+            ->fillForm(['fiscal_year' => 'Otro'])
+            ->call('save')
+            ->assertNotified('La memoria ya no es un borrador y no se puede editar')
+            ->assertRedirect(ActivityReportResource::getUrl('index'));
     }
 
     public function test_what_the_service_refuses_at_the_last_moment_is_said_and_never_a_server_error(): void

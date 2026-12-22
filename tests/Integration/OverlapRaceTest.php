@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\ActivityReport\Tests\Integration;
 
+use Closure;
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
@@ -17,7 +18,7 @@ use Modules\ActivityReport\Infrastructure\Services\ActivityReportService;
 use Tests\TestCase;
 
 /**
- * Two people adding a report for the same days at once, on two real connections (PostgreSQL only:
+ * Two people giving two reports the same days at once, adding or moving them, on two real connections (PostgreSQL only:
  * SQLite writes one transaction at a time). The second waits for the first and then finds its
  * report. The tables live in a schema of their own, committed and dropped at the end, so nothing
  * is left for the other tests: this one neither enables the module nor touches the shared tables.
@@ -75,31 +76,67 @@ final class OverlapRaceTest extends TestCase
 
     public function test_the_first_two_reports_ever_do_not_overlap_when_added_at_once(): void
     {
-        $this->race();
+        $this->race(fn () => $this->add('Primera', 2026), fn () => $this->add('Segunda', 2026), 'Primera');
 
-        $this->assertSame(['Primera'], ActivityReportModel::query()->pluck('fiscal_year')->all());
+        $this->assertSame(['Primera' => 2026], $this->stored());
     }
 
     public function test_two_reports_added_at_once_do_not_overlap_once_there_are_others(): void
     {
         $this->add('Anterior', 2025);
 
-        $this->race();
+        $this->race(fn () => $this->add('Primera', 2026), fn () => $this->add('Segunda', 2026), 'Primera');
 
-        $this->assertSame(['Anterior', 'Primera'], ActivityReportModel::query()->orderBy('starts_on')->pluck('fiscal_year')->all());
+        $this->assertSame(['Anterior' => 2025, 'Primera' => 2026], $this->stored());
     }
 
-    private function race(): void
+    public function test_a_report_moved_and_another_added_at_once_do_not_overlap(): void
+    {
+        $moved = $this->add('Movida', 2025);
+
+        $this->race(fn () => $this->move($moved, 'Movida', 2026), fn () => $this->add('Nueva', 2026), 'Movida');
+
+        $this->assertSame(['Movida' => 2026], $this->stored());
+    }
+
+    public function test_a_report_added_and_another_moved_at_once_do_not_overlap(): void
+    {
+        $moved = $this->add('Movida', 2025);
+
+        $this->race(fn () => $this->add('Nueva', 2026), fn () => $this->move($moved, 'Movida', 2026), 'Nueva');
+
+        $this->assertSame(['Movida' => 2025, 'Nueva' => 2026], $this->stored());
+    }
+
+    public function test_two_reports_moved_at_once_do_not_overlap(): void
+    {
+        $first = $this->add('Primera', 2024);
+        $second = $this->add('Segunda', 2025);
+
+        $this->race(fn () => $this->move($first, 'Primera', 2026), fn () => $this->move($second, 'Segunda', 2026), 'Primera');
+
+        $this->assertSame(['Segunda' => 2025, 'Primera' => 2026], $this->stored());
+    }
+
+    /**
+     * The first write stays uncommitted while the second is tried on the other connection: it must
+     * wait (it gives up after a short timeout, which proves it) and, once the first is committed,
+     * be refused because of it.
+     *
+     * @param  Closure(): mixed  $first
+     * @param  Closure(): mixed  $second
+     */
+    private function race(Closure $first, Closure $second, string $winner): void
     {
         DB::connection(self::FIRST)->beginTransaction();
-        $this->add('Primera', 2026);
+        $first();
 
         DB::setDefaultConnection(self::SECOND);
         DB::statement("SET lock_timeout = '300ms'");
 
         try {
-            $this->add('Segunda', 2026);
-            $this->fail('The second report was added without waiting for the first');
+            $second();
+            $this->fail('The second write did not wait for the first');
         } catch (QueryException $waited) {
             $this->assertSame('55P03', (string) $waited->getCode(), 'Expected a lock timeout');
         }
@@ -107,16 +144,44 @@ final class OverlapRaceTest extends TestCase
         DB::connection(self::FIRST)->commit();
 
         try {
-            $this->add('Segunda', 2026);
-            $this->fail('The second report should be refused');
+            $second();
+            $this->fail('The second write should be refused');
         } catch (PeriodOverlapsException $refused) {
-            $this->assertSame('Primera', $refused->other->fiscalYear->value);
+            $this->assertSame($winner, $refused->other->fiscalYear->value);
         }
     }
 
-    private function add(string $fiscalYear, int $year): void
+    private function add(string $fiscalYear, int $year): string
     {
-        $this->app->make(ActivityReportService::class)
-            ->create(new ActivityReportDataDTO($fiscalYear, $year.'-01-01', $year.'-12-31'));
+        return $this->service()->create($this->yearOf($fiscalYear, $year))->id;
+    }
+
+    private function move(string $id, string $fiscalYear, int $year): void
+    {
+        $this->service()->update($id, $this->yearOf($fiscalYear, $year));
+    }
+
+    private function yearOf(string $fiscalYear, int $year): ActivityReportDataDTO
+    {
+        return new ActivityReportDataDTO($fiscalYear, $year.'-01-01', $year.'-12-31');
+    }
+
+    private function service(): ActivityReportService
+    {
+        return $this->app->make(ActivityReportService::class);
+    }
+
+    /**
+     * @return array<string, int> first year of each report by its fiscal year, in order
+     */
+    private function stored(): array
+    {
+        $years = [];
+
+        foreach (ActivityReportModel::query()->orderBy('starts_on')->get() as $report) {
+            $years[$report->fiscal_year] = $report->starts_on->year;
+        }
+
+        return $years;
     }
 }

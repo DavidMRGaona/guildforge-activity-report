@@ -6,6 +6,7 @@ namespace Modules\ActivityReport\Filament\Resources\ActivityReportResource\Pages
 
 use Illuminate\Validation\ValidationException;
 use Modules\ActivityReport\Application\DTOs\ActivityReportDataDTO;
+use Modules\ActivityReport\Domain\Exceptions\ActivityReportNotFoundException;
 use Modules\ActivityReport\Domain\Exceptions\InvalidFiscalYearException;
 use Modules\ActivityReport\Domain\Exceptions\InvalidReportPeriodException;
 use Modules\ActivityReport\Domain\Exceptions\PeriodOverlapsException;
@@ -22,6 +23,7 @@ trait SavesThroughReportService
      * @param  array<string, mixed>  $data
      * @param  callable(ActivityReportDataDTO): mixed  $write
      *
+     * @throws ActivityReportNotFoundException left to the page
      * @throws ReportLockedException left to the page
      * @throws ValidationException
      */
