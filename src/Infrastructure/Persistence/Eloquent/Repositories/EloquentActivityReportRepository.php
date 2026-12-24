@@ -5,9 +5,12 @@ declare(strict_types=1);
 namespace Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Repositories;
 
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Carbon;
 use Modules\ActivityReport\Domain\Entities\ActivityReport;
+use Modules\ActivityReport\Domain\Enums\ReportStatus;
 use Modules\ActivityReport\Domain\Repositories\ActivityReportRepositoryInterface;
 use Modules\ActivityReport\Domain\ValueObjects\FiscalYear;
+use Modules\ActivityReport\Domain\ValueObjects\Generation;
 use Modules\ActivityReport\Domain\ValueObjects\ReportPeriod;
 use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityReportModel;
 
@@ -48,6 +51,26 @@ final readonly class EloquentActivityReportRepository implements ActivityReportR
         ActivityReportModel::query()->findOrFail($report->id)->fill($this->editable($report))->save();
     }
 
+    public function saveGeneration(ActivityReport $report): void
+    {
+        ActivityReportModel::query()->findOrFail($report->id)->forceFill([
+            'status' => $report->status,
+            'generated_at' => $report->generatedAt,
+            'generation_id' => $report->generation?->id,
+            'generation_requested_at' => $report->generation?->requestedAt,
+            'generation_started_at' => $report->generation?->startedAt,
+            'generation_problem' => $report->problem,
+        ])->save();
+    }
+
+    public function beingGenerated(): array
+    {
+        return ActivityReportModel::query()->where('status', ReportStatus::Generating)->get(['id'])
+            ->map(static fn (ActivityReportModel $report): string => $report->id)
+            ->values()
+            ->all();
+    }
+
     public function delete(string $id): void
     {
         ActivityReportModel::query()->whereKey($id)->delete();
@@ -73,6 +96,12 @@ final readonly class EloquentActivityReportRepository implements ActivityReportR
             period: ReportPeriod::between($model->starts_on, $model->ends_on),
             status: $model->status,
             generatedAt: $model->generated_at?->toDateTimeImmutable(),
+            generation: $model->generation_id === null ? null : new Generation(
+                $model->generation_id,
+                ($model->generation_requested_at ?? $model->updated_at ?? Carbon::now())->toDateTimeImmutable(),
+                $model->generation_started_at?->toDateTimeImmutable(),
+            ),
+            problem: $model->generation_problem,
         );
     }
 }

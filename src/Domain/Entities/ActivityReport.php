@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace Modules\ActivityReport\Domain\Entities;
 
 use DateTimeImmutable;
+use Modules\ActivityReport\Domain\Enums\GenerationProblem;
 use Modules\ActivityReport\Domain\Enums\ReportStatus;
 use Modules\ActivityReport\Domain\Exceptions\ReportLockedException;
 use Modules\ActivityReport\Domain\ValueObjects\FiscalYear;
+use Modules\ActivityReport\Domain\ValueObjects\Generation;
 use Modules\ActivityReport\Domain\ValueObjects\ReportPeriod;
 
 /**
@@ -20,21 +22,23 @@ final class ActivityReport
         public readonly string $id,
         public private(set) FiscalYear $fiscalYear,
         public private(set) ReportPeriod $period,
-        public readonly ReportStatus $status,
-        public readonly ?DateTimeImmutable $generatedAt,
+        public private(set) ReportStatus $status,
+        public private(set) ?DateTimeImmutable $generatedAt,
+        public private(set) ?Generation $generation,
+        public private(set) ?GenerationProblem $problem,
     ) {}
 
     public static function draft(string $id, FiscalYear $fiscalYear, ReportPeriod $period): self
     {
-        return new self($id, $fiscalYear, $period, ReportStatus::Draft, null);
+        return new self($id, $fiscalYear, $period, ReportStatus::Draft, null, null, null);
     }
 
     /**
      * A report as it was stored
      */
-    public static function restore(string $id, FiscalYear $fiscalYear, ReportPeriod $period, ReportStatus $status, ?DateTimeImmutable $generatedAt): self
+    public static function restore(string $id, FiscalYear $fiscalYear, ReportPeriod $period, ReportStatus $status, ?DateTimeImmutable $generatedAt, ?Generation $generation = null, ?GenerationProblem $problem = null): self
     {
-        return new self($id, $fiscalYear, $period, $status, $generatedAt);
+        return new self($id, $fiscalYear, $period, $status, $generatedAt, $generation, $problem);
     }
 
     /**
@@ -58,5 +62,61 @@ final class ActivityReport
         if (! $this->status->isDeletable()) {
             throw ReportLockedException::whileItIs($this->status);
         }
+    }
+
+    /**
+     * @throws ReportLockedException unless it is a draft: also while it is already being generated
+     */
+    public function startGeneration(string $generationId, DateTimeImmutable $now): void
+    {
+        if ($this->status !== ReportStatus::Draft) {
+            throw ReportLockedException::whileItIs($this->status);
+        }
+
+        $this->status = ReportStatus::Generating;
+        $this->generation = new Generation($generationId, $now);
+        $this->problem = null;
+    }
+
+    public function isBeingGenerated(): bool
+    {
+        return $this->status === ReportStatus::Generating;
+    }
+
+    /**
+     * Whether this is the generation it waits for: false once it ended, gave up or another began
+     */
+    public function isGeneratedBy(string $generationId): bool
+    {
+        return $this->isBeingGenerated() && $this->generation?->id === $generationId;
+    }
+
+    /**
+     * A try begins, the first or another after one that failed
+     */
+    public function tryGeneration(DateTimeImmutable $now): void
+    {
+        $this->generation = $this->generation?->startedAt($now);
+    }
+
+    /**
+     * Back to a draft, with what the web gave then
+     */
+    public function finishGeneration(DateTimeImmutable $generatedAt): void
+    {
+        $this->status = ReportStatus::Draft;
+        $this->generatedAt = $generatedAt;
+        $this->generation = null;
+        $this->problem = null;
+    }
+
+    /**
+     * Back to a draft, with what it had before
+     */
+    public function giveUpGeneration(GenerationProblem $problem): void
+    {
+        $this->status = ReportStatus::Draft;
+        $this->generation = null;
+        $this->problem = $problem;
     }
 }

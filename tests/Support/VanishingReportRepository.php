@@ -27,5 +27,12 @@ final class VanishingReportRepository implements ActivityReportRepositoryInterfa
 
     public function save(ActivityReport $report): void {}
 
+    public function saveGeneration(ActivityReport $report): void {}
+
+    public function beingGenerated(): array
+    {
+        return [];
+    }
+
     public function delete(string $id): void {}
 }

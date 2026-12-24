@@ -1,0 +1,273 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\ActivityReport\Infrastructure\Generation;
+
+use App\Application\Authorization\DTOs\MemberMovementDTO;
+use App\Application\Authorization\Services\AssociationMemberHistoryInterface;
+use App\Application\EventParticipants\Services\EventParticipantsInterface;
+use App\Application\PeriodActivities\DTOs\ActivityPeopleDTO;
+use App\Application\PeriodActivities\DTOs\PeriodActivitiesResultDTO;
+use App\Application\PeriodActivities\DTOs\PeriodActivityDTO;
+use App\Application\PeriodActivities\DTOs\PeriodActivitySourceResultDTO;
+use App\Application\PeriodActivities\Services\PeriodActivitiesInterface;
+use App\Application\Services\TimezoneServiceInterface;
+use App\Domain\Authorization\Enums\MemberHistoryGap;
+use App\Domain\Authorization\Exceptions\AssociationMemberHistoryUnavailableException;
+use App\Domain\Authorization\ValueObjects\AgeBands;
+use App\Domain\Authorization\ValueObjects\MembershipDay;
+use App\Domain\Authorization\ValueObjects\MembershipPeriod;
+use App\Domain\PeriodActivities\AttendanceBasis;
+use App\Domain\PeriodActivities\PeriodActivityKind;
+use App\Domain\PeriodActivities\ValueObjects\ActivityPeriod;
+use DateTimeImmutable;
+use Modules\ActivityReport\Application\Services\DraftGeneratorInterface;
+use Modules\ActivityReport\Domain\Draft\ActivityFacts;
+use Modules\ActivityReport\Domain\Draft\ActivityKey;
+use Modules\ActivityReport\Domain\Draft\AttendanceNotice;
+use Modules\ActivityReport\Domain\Draft\DraftComposer;
+use Modules\ActivityReport\Domain\Draft\EarlierDraft;
+use Modules\ActivityReport\Domain\Draft\GeneratedDraft;
+use Modules\ActivityReport\Domain\Draft\MemberFigures;
+use Modules\ActivityReport\Domain\Draft\MembershipBook;
+use Modules\ActivityReport\Domain\Draft\People;
+use Modules\ActivityReport\Domain\Draft\ReadActivity;
+use Modules\ActivityReport\Domain\Draft\ReadingNotes;
+use Modules\ActivityReport\Domain\Draft\SourceAnswer;
+use Modules\ActivityReport\Domain\Draft\SourceOutcome;
+use Modules\ActivityReport\Domain\Draft\WebReading;
+use Modules\ActivityReport\Domain\ValueObjects\ReportPeriod;
+
+/**
+ * Turns what the core's contracts answer into a draft. The ids of the accounts live only here and in
+ * the objects of one call, to tell members from the rest and to count different people: nothing that
+ * leaves it holds one.
+ */
+final readonly class DraftGenerator implements DraftGeneratorInterface
+{
+    /** Up to 13, 14 to 30 and 31 or more: what the registers of youth associations ask for */
+    private const array AGE_BANDS = [0, 14, 31];
+
+    public function __construct(
+        private PeriodActivitiesInterface $activities,
+        private EventParticipantsInterface $participants,
+        private AssociationMemberHistoryInterface $members,
+        private TimezoneServiceInterface $timezones,
+        private DraftComposer $composer,
+    ) {}
+
+    public function generate(ReportPeriod $period, EarlierDraft $earlier, DateTimeImmutable $now): GeneratedDraft
+    {
+        $asked = new ActivityPeriod(
+            $this->timezones->displayDayRange($period->startsOn->format('Y-m-d'))[0],
+            $this->timezones->displayDayRange($period->endsOn->format('Y-m-d'))[1],
+        );
+        $answer = $this->activities->activities($asked);
+        $web = $this->reading($answer, $asked, $now);
+        $book = new MembershipBook;
+        $membership = $this->askWhoWasAMember($web->started, $book);
+
+        return new GeneratedDraft(
+            period: $period,
+            generatedAt: $now,
+            draft: $this->composer->compose($web, $book, $earlier->activities, $earlier->campaigns),
+            members: $this->memberFigures($period, $earlier),
+            notes: new ReadingNotes(
+                sources: $this->sources($answer, $earlier, $now),
+                unavailableModules: $answer->unavailableModules,
+                modulesUnreadable: $answer->modulesUnreadable,
+                inactiveModules: $answer->inactiveModules,
+                uninstalledModules: $answer->uninstalledModules,
+                membershipUnreadable: $membership['unreadable'],
+                membershipApproximate: $membership['approximate'],
+                membershipGaps: $membership['gaps'],
+            ),
+        );
+    }
+
+    private function reading(PeriodActivitiesResultDTO $answer, ActivityPeriod $period, DateTimeImmutable $now): WebReading
+    {
+        $read = array_filter($answer->sources, static fn (PeriodActivitySourceResultDTO $source): bool => $source->isRead());
+        $started = [];
+        $upcoming = [];
+
+        foreach ($read as $source) {
+            foreach ($source->activities as $activity) {
+                $facts = $this->facts($source->type, $activity);
+
+                if ($activity->startsAt > $now) {
+                    $upcoming[] = $facts;
+                } else {
+                    $started[] = $this->started($facts, $activity);
+                }
+            }
+        }
+
+        return new WebReading(array_values(array_column($read, 'type')), $started, $upcoming, $period->start, $period->end);
+    }
+
+    private function facts(string $source, PeriodActivityDTO $activity): ActivityFacts
+    {
+        return new ActivityFacts(
+            key: new ActivityKey($source, $activity->id),
+            kind: $activity->kind,
+            title: $activity->title,
+            startsAt: $activity->startsAt,
+            endsAt: $activity->endsAt,
+            place: $activity->place,
+            eventId: $activity->eventId,
+            campaignId: $activity->campaign?->id,
+            campaignTitle: $activity->campaign?->title,
+            gameSystemId: $activity->gameSystem?->id,
+            gameSystemName: $activity->gameSystem?->name,
+            memberCents: $activity->price?->memberCents,
+            nonMemberCents: $activity->price?->nonMemberCents,
+            access: $activity->access,
+        );
+    }
+
+    private function started(ActivityFacts $facts, PeriodActivityDTO $activity): ReadActivity
+    {
+        $day = $this->timezones->toDisplay($activity->startsAt)->format('Y-m-d');
+        $volunteers = $activity->volunteers instanceof ActivityPeopleDTO ? $this->people($activity->volunteers) : null;
+
+        if ($activity->kind === PeriodActivityKind::Event) {
+            return $this->event($facts, $day, $volunteers);
+        }
+
+        return $activity->attendance->isKnown()
+            ? ReadActivity::attendedBy($facts, $day, $activity->attendance->basis, $this->people($activity->attendance->people), $volunteers)
+            : ReadActivity::withoutAttendance($facts, $day, AttendanceNotice::NotKnown, $volunteers);
+    }
+
+    /**
+     * Who attended an event is another contract's answer, which joins its registrations and its games.
+     * They are confirmed places, not arrivals. Nobody at all is no 0: most often the event took no
+     * registrations on the web.
+     */
+    private function event(ActivityFacts $facts, string $day, ?People $volunteers): ReadActivity
+    {
+        $participants = $this->participants->participantsOf($facts->key->id);
+
+        return match (true) {
+            ! $participants->isRead() => ReadActivity::withoutAttendance($facts, $day, AttendanceNotice::Unreadable, $volunteers),
+            $participants->totalCount() === 0 => ReadActivity::withoutAttendance($facts, $day, AttendanceNotice::NobodyRecorded, $volunteers),
+            default => ReadActivity::attendedBy(
+                $facts,
+                $day,
+                AttendanceBasis::ConfirmedRegistrations,
+                new People($participants->userIds, count($participants->guests), $participants->unidentified),
+                $volunteers,
+            ),
+        };
+    }
+
+    private function people(ActivityPeopleDTO $people): People
+    {
+        return new People($people->userIds, $people->guests, $people->unidentified);
+    }
+
+    /**
+     * One question per day with activities, and per 500 accounts of that day. After a failure nobody
+     * is asked again: whoever is left is unknown.
+     *
+     * @param  list<ReadActivity>  $activities
+     * @return array{unreadable: bool, approximate: bool, gaps: list<MemberHistoryGap>}
+     */
+    private function askWhoWasAMember(array $activities, MembershipBook $book): array
+    {
+        $accountsByDay = [];
+        foreach ($activities as $activity) {
+            foreach ($activity->attendees->accounts ?? [] as $account) {
+                $accountsByDay[$activity->day][$account] = $account;
+            }
+        }
+
+        ksort($accountsByDay);
+        $approximate = false;
+        $gaps = [];
+
+        try {
+            foreach ($accountsByDay as $day => $accounts) {
+                foreach (array_chunk(array_values($accounts), AssociationMemberHistoryInterface::MAX_ACCOUNTS) as $some) {
+                    $answer = $this->members->membersOn(MembershipDay::fromString($day), $some);
+                    $book->write($day, $answer->statuses);
+                    $approximate = $approximate || $answer->approximate;
+
+                    if ($answer->gap instanceof MemberHistoryGap) {
+                        $gaps[$answer->gap->value] = $answer->gap;
+                    }
+                }
+            }
+        } catch (AssociationMemberHistoryUnavailableException) {
+            // The core already logs why
+            return ['unreadable' => true, 'approximate' => $approximate, 'gaps' => array_values($gaps)];
+        }
+
+        return ['unreadable' => false, 'approximate' => $approximate, 'gaps' => array_values($gaps)];
+    }
+
+    private function memberFigures(ReportPeriod $period, EarlierDraft $earlier): MemberFigures
+    {
+        try {
+            $movement = $this->members->movement(
+                new MembershipPeriod(MembershipDay::of($period->startsOn), MembershipDay::of($period->endsOn)),
+                AgeBands::startingAt(...self::AGE_BANDS),
+            );
+        } catch (AssociationMemberHistoryUnavailableException) {
+            // The figures of another period would be somebody else's
+            return MemberFigures::unreadable($earlier->period?->equals($period) === true ? $earlier->members : null);
+        }
+
+        return $this->movement($movement);
+    }
+
+    private function movement(MemberMovementDTO $movement): MemberFigures
+    {
+        return new MemberFigures(
+            opening: $movement->opening,
+            joined: $movement->joined,
+            left: $movement->left,
+            closing: $movement->closing,
+            closingDay: $movement->closingDay?->value,
+            byAge: $movement->closingByAge?->rows(),
+            withoutAge: $movement->closingByAge?->withoutBirthDate,
+            source: $movement->source,
+            approximate: $movement->approximate,
+            gap: $movement->gap,
+        );
+    }
+
+    /**
+     * Every source that answered, failed, or once gave something to this report
+     *
+     * @return list<SourceAnswer>
+     */
+    private function sources(PeriodActivitiesResultDTO $answer, EarlierDraft $earlier, DateTimeImmutable $now): array
+    {
+        $before = [];
+        foreach ($earlier->sources as $source) {
+            $before[$source->type] = $source;
+        }
+
+        $sources = [];
+        foreach ($answer->sources as $source) {
+            $sources[$source->type] = new SourceAnswer(
+                $source->type,
+                // One that could not say its name is called by its type
+                $source->label === $source->type ? $before[$source->type]->label ?? $source->label : $source->label,
+                SourceOutcome::from($source->outcome->value),
+                $source->isRead() ? $now : $before[$source->type]->readAt ?? null,
+            );
+        }
+
+        foreach (array_diff_key($before, $sources) as $type => $source) {
+            $sources[$type] = new SourceAnswer($type, $source->label, SourceOutcome::from($answer->outcomeOf($type)->value), $source->readAt);
+        }
+
+        ksort($sources);
+
+        return array_values($sources);
+    }
+}

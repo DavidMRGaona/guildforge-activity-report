@@ -5,71 +5,35 @@ declare(strict_types=1);
 namespace Modules\ActivityReport\Tests\Integration;
 
 use Closure;
-use Illuminate\Database\Migrations\Migration;
-use Illuminate\Database\QueryException;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\File;
 use Modules\ActivityReport\Application\DTOs\ActivityReportDataDTO;
 use Modules\ActivityReport\Domain\Exceptions\PeriodOverlapsException;
 use Modules\ActivityReport\Domain\Repositories\ActivityReportRepositoryInterface;
 use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityReportModel;
 use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Repositories\EloquentActivityReportRepository;
 use Modules\ActivityReport\Infrastructure\Services\ActivityReportService;
+use Modules\ActivityReport\Tests\Support\RacesOnTwoConnections;
 use Tests\TestCase;
 
 /**
- * Two people giving two reports the same days at once, adding or moving them, on two real connections (PostgreSQL only:
- * SQLite writes one transaction at a time). The second waits for the first and then finds its
- * report. The tables live in a schema of their own, committed and dropped at the end, so nothing
- * is left for the other tests: this one neither enables the module nor touches the shared tables.
+ * Two people giving two reports the same days at once, adding or moving them. The second waits for
+ * the first and then finds its report.
  */
 final class OverlapRaceTest extends TestCase
 {
-    private const string FIRST = 'activity_report_race_first';
-
-    private const string SECOND = 'activity_report_race_second';
-
-    private string $default = '';
-
-    private string $schema = '';
+    use RacesOnTwoConnections;
 
     protected function setUp(): void
     {
         parent::setUp();
 
-        $this->default = (string) config('database.default');
-
-        if (DB::connection()->getDriverName() !== 'pgsql') {
-            $this->markTestSkipped('Row locks need PostgreSQL');
-        }
-
         // The module is not enabled here, so neither are its bindings
         $this->app->bind(ActivityReportRepositoryInterface::class, EloquentActivityReportRepository::class);
-        $this->schema = 'activity_report_race_'.bin2hex(random_bytes(6));
-
-        foreach ([self::FIRST, self::SECOND] as $connection) {
-            config(['database.connections.'.$connection => ['search_path' => $this->schema] + (array) config('database.connections.'.$this->default)]);
-        }
-
-        DB::connection(self::FIRST)->statement('CREATE SCHEMA '.$this->schema);
-        DB::setDefaultConnection(self::FIRST);
-
-        foreach (File::glob(dirname(__DIR__, 2).'/database/migrations/*.php') as $file) {
-            $migration = require $file;
-            $this->assertInstanceOf(Migration::class, $migration);
-            $this->assertTrue(method_exists($migration, 'up'));
-            $migration->up();
-        }
+        $this->setUpRace();
     }
 
     protected function tearDown(): void
     {
-        if ($this->schema !== '') {
-            DB::setDefaultConnection($this->default);
-            DB::purge(self::SECOND);
-            DB::connection(self::FIRST)->statement('DROP SCHEMA '.$this->schema.' CASCADE');
-            DB::purge(self::FIRST);
-        }
+        $this->tearDownRace();
 
         parent::tearDown();
     }
@@ -119,29 +83,14 @@ final class OverlapRaceTest extends TestCase
     }
 
     /**
-     * The first write stays uncommitted while the second is tried on the other connection: it must
-     * wait (it gives up after a short timeout, which proves it) and, once the first is committed,
-     * be refused because of it.
+     * Once the first is committed, the second is refused because of it
      *
      * @param  Closure(): mixed  $first
      * @param  Closure(): mixed  $second
      */
     private function race(Closure $first, Closure $second, string $winner): void
     {
-        DB::connection(self::FIRST)->beginTransaction();
-        $first();
-
-        DB::setDefaultConnection(self::SECOND);
-        DB::statement("SET lock_timeout = '300ms'");
-
-        try {
-            $second();
-            $this->fail('The second write did not wait for the first');
-        } catch (QueryException $waited) {
-            $this->assertSame('55P03', (string) $waited->getCode(), 'Expected a lock timeout');
-        }
-
-        DB::connection(self::FIRST)->commit();
+        $this->secondWaitsForFirst($first, $second);
 
         try {
             $second();

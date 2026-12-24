@@ -26,5 +26,17 @@ interface ActivityReportRepositoryInterface
      */
     public function save(ActivityReport $report): void;
 
+    /**
+     * Its status and what is known of its generation, never what is edited
+     */
+    public function saveGeneration(ActivityReport $report): void;
+
+    /**
+     * The reports that are being generated, whoever does it
+     *
+     * @return list<string> their ids
+     */
+    public function beingGenerated(): array;
+
     public function delete(string $id): void;
 }

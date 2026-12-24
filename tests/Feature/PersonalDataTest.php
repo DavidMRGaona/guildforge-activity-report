@@ -1,0 +1,88 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\ActivityReport\Tests\Feature;
+
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
+use Modules\ActivityReport\Tests\Support\CreatesActivityReports;
+use Modules\ActivityReport\Tests\Support\GeneratesReports;
+use Tests\Support\Modules\ModuleTestCase;
+use Tests\Support\PersonalData\AssertsNoPersonalData;
+
+final class PersonalDataTest extends ModuleTestCase
+{
+    use AssertsNoPersonalData;
+    use CreatesActivityReports;
+    use GeneratesReports;
+
+    private const string EVENT = '019b0000-0000-7000-8000-0000000000e1';
+
+    protected ?string $moduleName = 'activity-report';
+
+    protected bool $autoEnableModule = true;
+
+    public function test_the_module_keeps_nothing_about_anybody(): void
+    {
+        $this->assertModuleKeepsNoPersonalData('activity-report', [
+            'activity_report_reports.fiscal_year' => 'What the board calls the year of a report',
+            'activity_report_reports.status' => 'Draft, generating or closed',
+            'activity_report_reports.generation_id' => 'A random id of the work in the queue, never of who asked for it',
+            'activity_report_reports.generation_problem' => 'Why the last generation gave up, from a closed list',
+            'activity_report_locks.name' => 'The name of a lock, always the same',
+            'activity_report_activities.source' => 'The type of the source an activity comes from',
+            'activity_report_activities.source_id' => 'The id of the event, game, session or tournament in its module',
+            'activity_report_activities.state' => 'What became of the activity, from a closed list',
+            'activity_report_activities.kind' => 'Event, tournament, session or game',
+            'activity_report_activities.title' => 'The public title of the activity, the one its own page shows',
+            'activity_report_activities.place' => 'Where the activity was held, as its own page shows it',
+            'activity_report_activities.event_id' => 'The id of the event it was held in',
+            'activity_report_activities.campaign_id' => 'The id of the campaign it belongs to',
+            'activity_report_activities.campaign_title' => 'The public title of the campaign',
+            'activity_report_activities.game_system_id' => 'The id of the game system played',
+            'activity_report_activities.game_system_name' => 'The name of the game system played',
+            'activity_report_activities.access' => 'Who could take part, from a closed list',
+            'activity_report_activities.attendance_basis' => 'How the attendance was counted, from a closed list',
+            'activity_report_activities.attendance_notice' => 'Why the attendance is not known, from a closed list',
+            'activity_report_campaigns.source' => 'The type of the source of its sessions',
+            'activity_report_campaigns.campaign_id' => 'The id of the campaign in its module',
+            'activity_report_campaigns.title' => 'The public title of the campaign',
+            'activity_report_drafts.membership_gaps' => 'Why who was a member some day is not known, from a closed list',
+            'activity_report_drafts.members_by_age' => 'How many members there are in each of three wide age bands',
+            'activity_report_drafts.members_without_age' => 'How many members have no date of birth in the register',
+            'activity_report_drafts.members_source' => 'Whether the members come from the register or the role',
+            'activity_report_drafts.members_gap' => 'Why the members are not known, from a closed list',
+            'activity_report_drafts.sources' => 'The types and names of the sources and what became of each',
+            'activity_report_drafts.unavailable_modules' => 'Names of modules',
+            'activity_report_drafts.inactive_modules' => 'Names of modules',
+            'activity_report_drafts.uninstalled_modules' => 'Names of modules',
+        ]);
+    }
+
+    public function test_no_account_nor_guest_is_left_anywhere_after_generating(): void
+    {
+        $this->travelTo($this->at('2026-06-15 10:00'));
+        $this->fakeWeb();
+        $accounts = [$this->account(), $this->account(), $this->account()];
+        $this->members->member($accounts[0])->unknown($accounts[1]);
+        $this->web->read('core.event', 'Eventos', [$this->webEvent(self::EVENT, accounts: $accounts, guests: 2)]);
+        $this->web->read('game-tables.table', 'Partidas', [$this->webGame('g', players: $accounts, directors: [$accounts[2]])]);
+
+        $this->generate($this->report('2026'));
+
+        $tables = array_filter(array_column(Schema::getTables(), 'name'), static fn (string $table): bool => str_starts_with($table, 'activity_report_'));
+        $this->assertCount(5, $tables);
+        $stored = '';
+        foreach ([...$tables, 'jobs', 'failed_jobs'] as $table) {
+            $stored .= DB::table($table)->get()->toJson();
+        }
+
+        $this->assertStringContainsString('Jornadas', $stored);
+        foreach ([...$accounts, 'guest1@example.com', 'Invitado'] as $somebody) {
+            $this->assertStringNotContainsString($somebody, $stored);
+            $this->assertStringNotContainsString(md5($somebody), $stored);
+            $this->assertStringNotContainsString(hash('sha256', $somebody), $stored);
+        }
+    }
+}
