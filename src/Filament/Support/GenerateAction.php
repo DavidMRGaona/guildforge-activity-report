@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\ActivityReport\Filament\Support;
 
+use App\Application\Impersonation\Services\ImpersonationContextInterface;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Modules\ActivityReport\Application\Services\ReportGenerationServiceInterface;
@@ -30,10 +31,13 @@ final class GenerateAction
             ->authorize('generate')
             ->requiresConfirmation()
             // The first time there is nothing to warn about
-            ->modalHidden(static fn (ActivityReportModel $record): bool => $record->generated_at === null)
-            ->modalHeading(DraftTexts::text('actions.regenerate_heading'))
-            ->modalDescription(DraftTexts::text('actions.regenerate_description'))
+            ->modalHidden(static fn (ActivityReportModel $record): bool => $record->generated_at === null && ! self::isImpersonating())
+            ->modalHeading(static fn (): string => DraftTexts::text(self::isImpersonating() ? 'notifications.impersonating' : 'actions.regenerate_heading'))
+            ->modalDescription(static fn (): string => DraftTexts::text(self::isImpersonating() ? 'notifications.impersonating_body' : 'actions.regenerate_description'))
             ->modalSubmitActionLabel(DraftTexts::text('actions.regenerate'))
+            // Said in the dialog itself, which has nothing to press: a notification of the panel goes
+            // through the cache, and an impersonation keeps none from one request to the next
+            ->modalSubmitAction(static fn (Action $action): Action|false => self::isImpersonating() ? false : $action)
             ->action(static function (Action $action, ActivityReportModel $record): void {
                 try {
                     resolve(ReportGenerationServiceInterface::class)->request($record->id);
@@ -59,6 +63,11 @@ final class GenerateAction
                 // The whole page again: its table of activities asks for news on its own
                 $action->redirect(ActivityReportResource::getUrl('view', ['record' => $record]));
             });
+    }
+
+    private static function isImpersonating(): bool
+    {
+        return resolve(ImpersonationContextInterface::class)->isActive();
     }
 
     private static function notify(string $key, bool $withBody = false): Notification

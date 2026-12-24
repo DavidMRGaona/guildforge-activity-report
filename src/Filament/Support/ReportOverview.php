@@ -100,6 +100,7 @@ final readonly class ReportOverview
     {
         $missing = $draft->without_attendance > 0 ? DraftTexts::choice('summary.without_attendance', $draft->without_attendance) : null;
         $unknownVolunteers = $draft->without_volunteers > 0 ? DraftTexts::choice('summary.without_volunteers', $draft->without_volunteers) : null;
+        $hasNoData = (int) $draft->attendances_no_data > 0;
         $partial = $draft->is_partial ? DraftTexts::text('summary.partial_help') : null;
 
         return Section::make(DraftTexts::text('summary.title'))
@@ -107,9 +108,10 @@ final readonly class ReportOverview
             ->schema([
                 $this->figure('activities', DraftTexts::number($draft->activities)),
                 $this->figure('attendances', DraftTexts::number($draft->attendances), [$missing]),
-                $this->figure('members', DraftTexts::number($draft->attendances_members)),
+                // Without this a 0 would pass for «no member came» when it is only that nobody knows
+                $this->figure('members', DraftTexts::number($draft->attendances_members), [$hasNoData ? DraftTexts::text('summary.members_help') : null]),
                 $this->figure('non_members', DraftTexts::number($draft->attendances_non_members), [DraftTexts::text('summary.non_members_help')]),
-                ...(int) $draft->attendances_no_data > 0
+                ...$hasNoData
                     ? [$this->figure('no_data', DraftTexts::number($draft->attendances_no_data), [DraftTexts::text('summary.no_data_help')])]
                     : [],
                 $this->figure('people', DraftTexts::atLeast($draft->people), [DraftTexts::text('summary.people_help'), $partial]),

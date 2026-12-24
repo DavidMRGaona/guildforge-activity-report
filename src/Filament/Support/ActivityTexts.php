@@ -101,6 +101,8 @@ final class ActivityTexts
 
     private static function euros(?int $cents): string
     {
-        return (string) Number::currency((int) $cents / 100, 'EUR');
+        return (int) $cents === 0
+            ? DraftTexts::text('activities.price.nothing')
+            : (string) Number::currency((int) $cents / 100, 'EUR', app()->getLocale());
     }
 }

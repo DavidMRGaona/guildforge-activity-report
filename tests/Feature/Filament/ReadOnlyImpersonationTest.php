@@ -81,7 +81,9 @@ final class ReadOnlyImpersonationTest extends ModuleTestCase
 
         Livewire::test(ViewActivityReport::class, ['record' => $report->getKey()])
             ->assertOk()
-            ->callAction(GenerateAction::NAME)
+            ->mountAction(GenerateAction::NAME)
+            ->assertMountedActionModalSee('La memoria no se genera mientras impersonas')
+            ->call('callMountedAction')
             ->assertNotified($this->refusal);
 
         $this->assertSame(ReportStatus::Draft, $report->refresh()->status);

@@ -18,7 +18,7 @@ final class DraftTexts
 {
     public static function number(?int $figure): string
     {
-        return $figure === null ? self::text('numbers.unknown') : (string) Number::format($figure);
+        return $figure === null ? self::text('numbers.unknown') : (string) Number::format($figure, locale: app()->getLocale());
     }
 
     public static function atLeast(?int $figure): string

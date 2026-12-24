@@ -131,8 +131,11 @@ final class ViewActivityReportTest extends ModuleTestCase
         $context->activate(UserModel::factory()->admin()->create(), $target, ImpersonationMode::Simulate, 'log-id');
 
         $this->page($report)
-            ->callAction(GenerateAction::NAME)
-            ->assertNotified('La memoria no se genera mientras impersonas')
+            ->mountAction(GenerateAction::NAME)
+            // Its dialog has nothing to press; called anyway, the service refuses too
+            ->assertMountedActionModalSee('La memoria no se genera mientras impersonas')
+            ->assertMountedActionModalDontSeeHtml('type="submit"')
+            ->call('callMountedAction')
             ->assertNoRedirect();
 
         $this->assertSame(ReportStatus::Draft, $report->refresh()->status);

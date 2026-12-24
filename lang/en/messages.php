@@ -96,6 +96,7 @@ return [
             'without_attendance' => '{1} :count activity is missing, whose attendance is not known.|[2,*] :count activities are missing, whose attendance is not known.',
             'members' => 'Members',
             'non_members' => 'Non-members',
+            'members_help' => 'There may be more among the ones in "No data".',
             'non_members_help' => 'Guests without an account count here.',
             'no_data' => 'No data',
             'no_data_help' => 'Whether they were members that day is not known.',
@@ -196,10 +197,11 @@ return [
             ],
             'price' => [
                 'free' => 'Free',
+                'nothing' => 'free',
                 'same' => ':price',
-                'both' => ':member members, :non_member non-members',
-                'member' => ':member members, non-members not said',
-                'non_member' => ':non_member non-members, members not said',
+                'both' => 'Members :member, non-members :non_member',
+                'member' => 'Members :member, non-members not said',
+                'non_member' => 'Non-members :non_member, members not said',
             ],
             'notices' => [
                 'confirmed_registrations' => 'They are confirmed registrations, not checked attendance.',

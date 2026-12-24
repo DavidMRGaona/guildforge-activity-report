@@ -7,9 +7,11 @@ namespace Modules\ActivityReport\Filament\Resources\ActivityReportResource\Relat
 use App\Filament\Actions\RowDetailsAction;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Schemas\Components\Component;
+use Filament\Schemas\Components\Group;
+use Filament\Schemas\Components\Html;
 use Filament\Schemas\Components\Tabs\Tab;
 use Filament\Tables\Columns\TextColumn;
-use Filament\Tables\Grouping\Group;
+use Filament\Tables\Grouping\Group as TableGroup;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -30,6 +32,8 @@ use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityRe
 final class ActivitiesRelationManager extends RelationManager
 {
     protected static string $relationship = 'activities';
+
+    protected static bool $isLazy = false;
 
     /** @var array<string, ActivityReportCampaignModel>|null by source and campaign */
     private ?array $campaigns = null;
@@ -78,11 +82,16 @@ final class ActivitiesRelationManager extends RelationManager
     }
 
     /**
-     * On a phone they go on several lines instead of scrolling sideways
+     * On a phone the sections go on several lines: Filament would scroll them sideways, and the last
+     * ones, where the board finds what does not count, would be out of sight. It takes no class nor
+     * style for that element, and the panel theme compiles none of a module.
      */
     public function getTabsContentComponent(): Component
     {
-        return parent::getTabsContentComponent()->extraAttributes(['style' => 'flex-wrap: wrap; overflow-x: visible']);
+        return Group::make([
+            Html::make(new HtmlString('<style>.activity-report-sections .fi-tabs { flex-wrap: wrap; row-gap: 0.25rem; justify-content: center }</style>')),
+            parent::getTabsContentComponent(),
+        ])->gap(false)->extraAttributes(['class' => 'activity-report-sections']);
     }
 
     public function table(Table $table): Table
@@ -111,7 +120,7 @@ final class ActivitiesRelationManager extends RelationManager
             ])
             ->recordActions([RowDetailsAction::makeIconButton()])
             ->defaultSort('starts_at')
-            ->defaultGroup(fn (): ?Group => match ($this->activeTab) {
+            ->defaultGroup(fn (): ?TableGroup => match ($this->activeTab) {
                 ActivitySection::Campaigns->value => $this->byCampaign(),
                 ActivitySection::Within->value => $this->byParent(),
                 default => null,
@@ -135,31 +144,39 @@ final class ActivitiesRelationManager extends RelationManager
     {
         $lines = [
             ...array_map(static fn (string $line): string => '<span class="block">'.e($line).'</span>', array_filter([ActivityTexts::facts($record), ActivityTexts::includes($record)])),
-            // The colour is the panel theme's own, which compiles no class of a module
-            ...array_map(static fn (string $line): string => '<span class="block" style="color: var(--warning-700)">'.e($line).'</span>', ActivityTexts::notices($record)),
+            // The colours of the panel theme, light and dark, which compiles no class of a module
+            ...array_map(static fn (string $line): string => '<span class="block" style="color: light-dark(var(--warning-700), var(--warning-400))">'.e($line).'</span>', ActivityTexts::notices($record)),
         ];
 
         return $lines === [] ? null : new HtmlString(implode('', $lines));
     }
 
-    private function byCampaign(): Group
+    private function byCampaign(): TableGroup
     {
-        return Group::make('campaign_id')
+        return TableGroup::make('campaign_id')
             ->titlePrefixedWithLabel(false)
             ->orderQueryUsing(static fn (Builder $query, string $direction): Builder => $query->orderBy('campaign_title', $direction)->orderBy('campaign_id', $direction))
-            ->getTitleFromRecordUsing(static fn (ActivityReportActivityModel $record): string => $record->campaign_title ?? DraftTexts::text('activities.without_campaign'))
-            ->getDescriptionFromRecordUsing(function (ActivityReportActivityModel $record): ?string {
+            ->getTitleFromRecordUsing(static fn (ActivityReportActivityModel $record): HtmlString => self::wrapped($record->campaign_title ?? DraftTexts::text('activities.without_campaign')))
+            ->getDescriptionFromRecordUsing(function (ActivityReportActivityModel $record): ?HtmlString {
                 $campaign = $this->campaigns()[$record->source.' '.$record->campaign_id] ?? null;
 
-                return $campaign instanceof ActivityReportCampaignModel ? self::describe($campaign) : null;
+                return $campaign instanceof ActivityReportCampaignModel ? self::wrapped(self::describe($campaign)) : null;
             });
     }
 
-    private function byParent(): Group
+    private function byParent(): TableGroup
     {
-        return Group::make('parent_id')
+        return TableGroup::make('parent_id')
             ->titlePrefixedWithLabel(false)
-            ->getTitleFromRecordUsing(static fn (ActivityReportActivityModel $record): string => $record->parent->title ?? '');
+            ->getTitleFromRecordUsing(static fn (ActivityReportActivityModel $record): HtmlString => self::wrapped($record->parent->title ?? ''));
+    }
+
+    /**
+     * Filament keeps the heading of a group on one line, which widens the table on a phone
+     */
+    private static function wrapped(string $text): HtmlString
+    {
+        return new HtmlString('<span style="white-space: normal">'.e($text).'</span>');
     }
 
     /**

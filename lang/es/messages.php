@@ -96,6 +96,7 @@ return [
             'without_attendance' => '{1} Falta :count actividad cuya asistencia no se conoce.|[2,*] Faltan :count actividades cuya asistencia no se conoce.',
             'members' => 'Socios',
             'non_members' => 'No socios',
+            'members_help' => 'Puede haber más entre quienes están en "Sin datos".',
             'non_members_help' => 'Los invitados sin cuenta cuentan aquí.',
             'no_data' => 'Sin datos',
             'no_data_help' => 'No se sabe si eran socios ese día.',
@@ -196,10 +197,11 @@ return [
             ],
             'price' => [
                 'free' => 'Gratuita',
+                'nothing' => 'gratis',
                 'same' => ':price',
-                'both' => ':member socios, :non_member no socios',
-                'member' => ':member socios, no socios sin indicar',
-                'non_member' => ':non_member no socios, socios sin indicar',
+                'both' => 'Socios :member, no socios :non_member',
+                'member' => 'Socios :member, no socios sin indicar',
+                'non_member' => 'No socios :non_member, socios sin indicar',
             ],
             'notices' => [
                 'confirmed_registrations' => 'Son inscripciones confirmadas, no asistencia comprobada.',
