@@ -90,7 +90,8 @@ final class OverlapRaceTest extends TestCase
      */
     private function race(Closure $first, Closure $second, string $winner): void
     {
-        $this->secondWaitsForFirst($first, $second);
+        // The first time ever it waits to create the row of the lock, and afterwards to hold it
+        $this->secondWaitsForFirst($first, $second, '/^(insert into "activity_report_locks" .* on conflict do nothing|select .* from "activity_report_locks" .* for update)$/');
 
         try {
             $second();

@@ -13,6 +13,7 @@ use Illuminate\Queue\Events\JobFailed;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Modules\ActivityReport\Application\DTOs\ActivityReportDataDTO;
 use Modules\ActivityReport\Application\Services\ActivityReportServiceInterface;
@@ -26,6 +27,8 @@ use Modules\ActivityReport\Domain\Enums\ReportStatus;
 use Modules\ActivityReport\Domain\Exceptions\GenerationFailedException;
 use Modules\ActivityReport\Domain\Exceptions\GenerationUnavailableException;
 use Modules\ActivityReport\Domain\Exceptions\ReportLockedException;
+use Modules\ActivityReport\Domain\Repositories\ActivityReportRepositoryInterface;
+use Modules\ActivityReport\Domain\ValueObjects\Generation;
 use Modules\ActivityReport\Domain\ValueObjects\ReportPeriod;
 use Modules\ActivityReport\Infrastructure\Jobs\GenerateReportJob;
 use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityReportModel;
@@ -284,6 +287,98 @@ final class GenerationLifecycleTest extends ModuleTestCase
         $this->assertSame(1, $this->generations()->releaseAbandoned());
         $this->assertSame([ReportStatus::Draft, GenerationProblem::Interrupted], [$report->refresh()->status, $report->generation_problem]);
         $this->assertSame(0, $this->generations()->releaseAbandoned());
+    }
+
+    /**
+     * Nobody sweeps the lost ones when the scheduler does not run
+     */
+    public function test_one_that_will_never_end_gives_way_to_another(): void
+    {
+        Queue::fake();
+        $report = $this->report('2026');
+        $this->generations()->request($report->id);
+        $lost = (string) $report->refresh()->generation_id;
+
+        $this->travel(119)->minutes();
+
+        try {
+            $this->generations()->request($report->id);
+            $this->fail('It may still end');
+        } catch (ReportLockedException $refused) {
+            $this->assertSame(ReportStatus::Generating, $refused->status);
+        }
+
+        $this->travel(1)->minutes();
+        $this->generations()->request($report->id);
+
+        $this->assertNotSame($lost, $report->refresh()->generation_id);
+        $this->assertSame([ReportStatus::Generating, null, null], [$report->status, $report->generation_problem, $report->generation_started_at]);
+        Queue::assertPushed(GenerateReportJob::class, 2);
+
+        // The lost one arrives after all, and the new one is not asked for twice
+        $this->generations()->run($report->id, $lost);
+        $this->assertSame([], $this->web->asked);
+        $this->expectException(ReportLockedException::class);
+        $this->generations()->request($report->id);
+    }
+
+    public function test_one_that_cannot_be_released_does_not_cost_the_others(): void
+    {
+        Queue::fake();
+        $log = Log::spy();
+        $reports = [$this->report('2024', '2024-01-01', '2024-12-31'), $this->report('2025', '2025-01-01', '2025-12-31'), $this->report('2026')];
+        foreach ($reports as $report) {
+            $this->generations()->request($report->id);
+        }
+        $this->travel(3)->hours();
+        $broken = $this->app->make(ActivityReportRepositoryInterface::class)->beingGenerated()[0];
+        ActivityReportModel::saving(static function (ActivityReportModel $report) use ($broken): void {
+            if ($report->id === $broken) {
+                throw new RuntimeException('no way to write about somebody');
+            }
+        });
+
+        $this->assertSame(2, $this->generations()->releaseAbandoned());
+
+        $this->assertSame([$broken], ActivityReportModel::query()->where('status', ReportStatus::Generating)->pluck('id')->all());
+        $log->shouldHaveReceived('error')->once()->with('An abandoned generation of an activity report could not be released.', ['report_id' => $broken, 'exception' => RuntimeException::class]);
+    }
+
+    /**
+     * The web may take minutes to answer: holding the row meanwhile would keep everybody waiting
+     */
+    public function test_the_web_is_asked_outside_any_transaction(): void
+    {
+        Queue::fake();
+        $report = $this->report('2026');
+        $this->generations()->request($report->id);
+        $outside = DB::transactionLevel();
+        $levels = [];
+        $this->whileAsking(static function () use (&$levels): void {
+            $levels[] = DB::transactionLevel();
+        });
+
+        $this->generations()->run($report->id, (string) $report->refresh()->generation_id);
+
+        $this->assertSame([$outside], $levels);
+    }
+
+    /**
+     * A try may take up to its timeout. The queue gives it to another worker after `retry_after`, and the
+     * sweep gives up on it later than either, also counting the longest wait between two tries.
+     */
+    public function test_a_try_ends_before_anybody_takes_it_for_lost(): void
+    {
+        $job = new GenerateReportJob('report', 'generation');
+
+        $this->assertTrue($job->failOnTimeout);
+
+        foreach (['database', 'redis'] as $connection) {
+            $retryAfter = config("queue.connections.{$connection}.retry_after");
+            $this->assertIsInt($retryAfter);
+            $this->assertLessThan($retryAfter, $job->timeout, $connection);
+            $this->assertLessThan(Generation::MAX_RUN_MINUTES * 60, $retryAfter + max([0, ...$job->backoff()]), $connection);
+        }
     }
 
     public function test_a_good_generation_forgets_the_problem_of_the_last_one(): void

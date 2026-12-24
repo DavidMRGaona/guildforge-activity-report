@@ -10,6 +10,7 @@ use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Group;
 use Filament\Schemas\Components\Html;
 use Filament\Schemas\Components\Tabs\Tab;
+use Filament\Support\Components\Attributes\Unexposed;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Grouping\Group as TableGroup;
 use Filament\Tables\Table;
@@ -21,6 +22,7 @@ use Modules\ActivityReport\Filament\Support\ActivitySection;
 use Modules\ActivityReport\Filament\Support\ActivityTexts;
 use Modules\ActivityReport\Filament\Support\DraftTexts;
 use Modules\ActivityReport\Filament\Support\ReportOverview;
+use Modules\ActivityReport\Filament\Support\UnknownLast;
 use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityReportActivityModel;
 use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityReportCampaignModel;
 use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityReportModel;
@@ -52,6 +54,29 @@ final class ActivitiesRelationManager extends RelationManager
     public static function canViewForRecord(Model $ownerRecord, string $pageClass): bool
     {
         return ActivityReportResource::canViewAny() && $ownerRecord instanceof ActivityReportModel && $ownerRecord->generated_at !== null;
+    }
+
+    /**
+     * The section that was open may be gone once the report is generated again: Filament would then show
+     * every activity mixed. It goes back to the first one, before the table is built for it.
+     */
+    public function bootedInteractsWithTable(): void
+    {
+        $isGone = $this->leaveMissingSection();
+
+        parent::bootedInteractsWithTable();
+
+        if ($isGone) {
+            $this->resetPage();
+        }
+    }
+
+    #[Unexposed]
+    public function updatedActiveTab(): void
+    {
+        $this->leaveMissingSection();
+
+        parent::updatedActiveTab();
     }
 
     public function isReadOnly(): bool
@@ -122,6 +147,8 @@ final class ActivitiesRelationManager extends RelationManager
             ])
             ->recordActions([RowDetailsAction::makeIconButton()])
             ->defaultSort('starts_at')
+            // Without it the pages of a table with ties skip rows and repeat others
+            ->defaultKeySort()
             ->defaultGroup(fn (): ?TableGroup => match ($this->activeTab) {
                 ActivitySection::Campaigns->value => $this->byCampaign(),
                 ActivitySection::Within->value => $this->byParent(),
@@ -132,6 +159,20 @@ final class ActivitiesRelationManager extends RelationManager
             ->poll(fn (): ?string => ReportOverview::pollingInterval($this->report()));
     }
 
+    private function leaveMissingSection(): bool
+    {
+        if ($this->activeTab === null || array_key_exists($this->activeTab, $this->getCachedTabs())) {
+            return false;
+        }
+
+        $this->activeTab = ActivitySection::Events->value;
+
+        return true;
+    }
+
+    /**
+     * @param  literal-string  $column
+     */
     private function figure(string $column, string $label): TextColumn
     {
         return TextColumn::make($column)
@@ -139,7 +180,7 @@ final class ActivitiesRelationManager extends RelationManager
             ->formatStateUsing(static fn (?int $state): string => DraftTexts::number($state))
             ->placeholder(DraftTexts::text('numbers.unknown'))
             ->alignCenter()
-            ->sortable();
+            ->sortable(query: UnknownLast::sort($column));
     }
 
     private function description(ActivityReportActivityModel $record): ?HtmlString
@@ -166,10 +207,21 @@ final class ActivitiesRelationManager extends RelationManager
             });
     }
 
+    /**
+     * By the day of the one that holds them
+     */
     private function byParent(): TableGroup
     {
         return TableGroup::make('parent_id')
             ->titlePrefixedWithLabel(false)
+            ->orderQueryUsing(static fn (Builder $query): Builder => $query
+                ->orderBy(
+                    ActivityReportActivityModel::query()
+                        ->from('activity_report_activities', 'holding')
+                        ->select('holding.starts_at')
+                        ->whereColumn('holding.id', 'activity_report_activities.parent_id'),
+                )
+                ->orderBy('activity_report_activities.parent_id'))
             ->getTitleFromRecordUsing(static fn (ActivityReportActivityModel $record): HtmlString => self::wrapped($record->parent->title ?? ''));
     }
 

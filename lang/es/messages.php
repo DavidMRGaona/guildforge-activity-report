@@ -73,6 +73,7 @@ return [
         ],
         'status' => [
             'generating' => 'Generando…',
+            'generated' => 'La memoria está generada',
             'generating_first' => 'Se están leyendo las actividades de la web. Esta página se actualiza sola al acabar.',
             'generating_again' => 'Se están leyendo las actividades de la web. Mientras tanto se ve lo de la última vez, y esta página se actualiza sola al acabar.',
             'never_generated' => 'Esta memoria está sin generar',
@@ -177,7 +178,6 @@ return [
                 'no_data' => 'Sin datos',
                 'volunteers' => 'Voluntarios',
             ],
-            'campaign' => 'Campaña',
             'without_campaign' => 'Sin campaña',
             'sessions' => '{1} :count sesión|[2,*] :count sesiones',
             'sessions_in_events' => '{1} :count de ellas dentro de un evento|[2,*] :count de ellas dentro de un evento',
@@ -187,7 +187,6 @@ return [
             'players_guests' => '{1} :count asistencia de alguien sin cuenta|[2,*] :count asistencias de personas sin cuenta',
             'players_unidentified' => '{1} :count asistencia de alguien que no se puede identificar|[2,*] :count asistencias de personas que no se pueden identificar',
             'players_no_data' => ':count sin datos',
-            'within' => 'Dentro de',
             'includes' => 'Incluye :what',
             'included' => [
                 'tournament' => '{1} :count torneo|[2,*] :count torneos',

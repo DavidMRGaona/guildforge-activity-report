@@ -73,6 +73,7 @@ return [
         ],
         'status' => [
             'generating' => 'Generating…',
+            'generated' => 'The report is generated',
             'generating_first' => 'The activities of the site are being read. This page updates itself when it ends.',
             'generating_again' => 'The activities of the site are being read. Meanwhile you see what it had last time, and this page updates itself when it ends.',
             'never_generated' => 'This report has not been generated yet',
@@ -177,7 +178,6 @@ return [
                 'no_data' => 'No data',
                 'volunteers' => 'Volunteers',
             ],
-            'campaign' => 'Campaign',
             'without_campaign' => 'Without a campaign',
             'sessions' => '{1} :count session|[2,*] :count sessions',
             'sessions_in_events' => '{1} :count of them within an event|[2,*] :count of them within an event',
@@ -187,7 +187,6 @@ return [
             'players_guests' => '{1} :count attendance of somebody without an account|[2,*] :count attendances of people without an account',
             'players_unidentified' => '{1} :count attendance of somebody who cannot be identified|[2,*] :count attendances of people who cannot be identified',
             'players_no_data' => ':count without data',
-            'within' => 'Within',
             'includes' => 'Includes :what',
             'included' => [
                 'tournament' => '{1} :count tournament|[2,*] :count tournaments',

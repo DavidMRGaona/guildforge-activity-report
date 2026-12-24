@@ -31,6 +31,14 @@ final readonly class Generation
         public ?DateTimeImmutable $startedAt = null,
     ) {}
 
+    /**
+     * The same of a report that is being generated, which without a generation will never end either
+     */
+    public static function problemOf(?self $generation, DateTimeImmutable $now): ?GenerationProblem
+    {
+        return $generation instanceof self ? $generation->problemAt($now) : GenerationProblem::NeverStarted;
+    }
+
     public function startedAt(DateTimeImmutable $now): self
     {
         return new self($this->id, $this->requestedAt, $now);

@@ -21,7 +21,6 @@ use Modules\ActivityReport\Domain\Exceptions\GenerationFailedException;
 use Modules\ActivityReport\Domain\Exceptions\GenerationUnavailableException;
 use Modules\ActivityReport\Domain\Repositories\ActivityReportRepositoryInterface;
 use Modules\ActivityReport\Domain\Repositories\DraftRepositoryInterface;
-use Modules\ActivityReport\Domain\ValueObjects\Generation;
 use Modules\ActivityReport\Domain\ValueObjects\ReportPeriod;
 use Modules\ActivityReport\Infrastructure\Jobs\GenerateReportJob;
 use Throwable;
@@ -50,8 +49,13 @@ final readonly class ReportGenerationService implements ReportGenerationServiceI
 
         DB::transaction(function () use ($reportId, $generationId): void {
             $report = $this->reports->findForUpdate($reportId) ?? throw ActivityReportNotFoundException::withId($reportId);
+            $abandoned = $report->abandonedBecause($this->now());
             $report->startGeneration($generationId, $this->now());
             $this->reports->saveGeneration($report);
+
+            if ($abandoned instanceof GenerationProblem) {
+                $this->logAbandoned($reportId, $abandoned);
+            }
         });
 
         try {
@@ -102,28 +106,38 @@ final readonly class ReportGenerationService implements ReportGenerationServiceI
         $released = 0;
 
         foreach ($this->reports->beingGenerated() as $reportId) {
-            $released += DB::transaction(function () use ($reportId): int {
-                $report = $this->reports->findForUpdate($reportId);
-
-                if (! $report instanceof ActivityReport || ! $report->isBeingGenerated()) {
-                    return 0;
-                }
-
-                $problem = $report->generation instanceof Generation ? $report->generation->problemAt($this->now()) : GenerationProblem::NeverStarted;
-
-                if (! $problem instanceof GenerationProblem) {
-                    return 0;
-                }
-
-                $report->giveUpGeneration($problem);
-                $this->reports->saveGeneration($report);
-                Log::warning('The generation of an activity report was abandoned.', ['report_id' => $reportId, 'problem' => $problem->value]);
-
-                return 1;
-            });
+            try {
+                $released += $this->release($reportId) ? 1 : 0;
+            } catch (Throwable $exception) {
+                // The others are looked at all the same, and this one the next time
+                Log::error('An abandoned generation of an activity report could not be released.', ['report_id' => $reportId, 'exception' => $exception::class]);
+            }
         }
 
         return $released;
+    }
+
+    private function release(string $reportId): bool
+    {
+        return DB::transaction(function () use ($reportId): bool {
+            $report = $this->reports->findForUpdate($reportId);
+            $problem = $report?->abandonedBecause($this->now());
+
+            if (! $report instanceof ActivityReport || ! $problem instanceof GenerationProblem) {
+                return false;
+            }
+
+            $report->giveUpGeneration($problem);
+            $this->reports->saveGeneration($report);
+            $this->logAbandoned($reportId, $problem);
+
+            return true;
+        });
+    }
+
+    private function logAbandoned(string $reportId, GenerationProblem $problem): void
+    {
+        Log::warning('The generation of an activity report was abandoned.', ['report_id' => $reportId, 'problem' => $problem->value]);
     }
 
     /**

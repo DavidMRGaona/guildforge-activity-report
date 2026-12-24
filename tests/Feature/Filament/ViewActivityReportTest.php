@@ -13,6 +13,7 @@ use App\Domain\Authorization\ValueObjects\MembershipDay;
 use App\Domain\Impersonation\Enums\ImpersonationMode;
 use App\Infrastructure\Impersonation\ImpersonationContext;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Queue;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
@@ -120,6 +121,60 @@ final class ViewActivityReportTest extends ModuleTestCase
 
         $this->assertSame(ReportStatus::Draft, $report->refresh()->status);
         Queue::assertNotPushed(GenerateReportJob::class);
+    }
+
+    /**
+     * Who may see the report but not generate it
+     */
+    public function test_generating_asks_its_own_permission(): void
+    {
+        Queue::fake();
+        $report = $this->report('2026');
+        Gate::before(static fn (UserModel $user, string $ability): ?bool => $ability === 'generate' ? false : null);
+
+        $this->page($report)
+            ->assertOk()
+            ->assertActionHidden(GenerateAction::NAME)
+            ->call('mountAction', GenerateAction::NAME)
+            ->call('callMountedAction');
+
+        $this->assertSame(ReportStatus::Draft, $report->refresh()->status);
+        Queue::assertNotPushed(GenerateReportJob::class);
+    }
+
+    public function test_one_that_will_never_end_is_said_and_can_be_generated_again(): void
+    {
+        Queue::fake();
+        $report = $this->report('2026');
+        $this->app->make(ReportGenerationServiceInterface::class)->request($report->id);
+        $page = $this->page($report)->assertSeeHtml('wire:poll')->assertActionHidden(GenerateAction::NAME);
+
+        $this->travel(2)->hours();
+
+        $page->call('$refresh')
+            ->assertSee('La generación no ha llegado a empezar')
+            ->assertDontSee('Generando…')
+            ->assertDontSeeHtml('wire:poll')
+            ->assertActionVisible(GenerateAction::NAME)
+            ->callAction(GenerateAction::NAME)
+            ->assertNotified('La memoria se está generando');
+        Queue::assertPushed(GenerateReportJob::class, 2);
+    }
+
+    public function test_a_screen_reader_is_told_when_it_begins_and_how_it_ends(): void
+    {
+        $report = $this->report('2026');
+        $status = static fn (string $text): string => '<div class="fi-sr-only" role="status">'.$text.'</div>';
+        $page = $this->page($report)->assertSeeHtml($status(''));
+
+        $report->forceFill(['status' => ReportStatus::Generating, 'generation_id' => '019b0000-0000-7000-8000-000000000001', 'generation_requested_at' => now()])->save();
+        $page->call('$refresh')->assertSeeHtml($status('Generando…'));
+
+        $report->forceFill(['status' => ReportStatus::Draft, 'generation_id' => null, 'generation_problem' => GenerationProblem::Failed])->save();
+        $page->call('$refresh')->assertSeeHtml($status('No se ha podido generar la memoria'));
+
+        $this->generate($report);
+        $page->call('$refresh')->assertSeeHtml($status('La memoria está generada'));
     }
 
     public function test_while_simulating_it_says_that_nothing_is_generated(): void

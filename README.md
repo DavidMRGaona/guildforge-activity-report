@@ -62,7 +62,7 @@ El trabajo pregunta a tres contratos del core, siempre fuera de una transacción
 - Dos personas a la vez generan una sola vez: el estado se cambia con la fila bloqueada.
 - Cada generación tiene su propio id. Un trabajo atrasado o repetido no escribe nada si la memoria ya no espera el suyo, si se cerró o si se borró.
 - Tras tres intentos fallidos la memoria vuelve a ser un borrador, con lo que tenía y un aviso.
-- `activity-report:release-abandoned-generations`, cada cinco minutos, hace lo mismo con las que no van a acabar: 30 minutos después del último intento, o dos horas si nadie las cogió.
+- `activity-report:release-abandoned-generations`, cada cinco minutos, hace lo mismo con las que no van a acabar: 30 minutos después de que empezara el último intento, o dos horas después de pedirla si nadie la cogió. Si el programador de tareas no corre, la página lo dice igual pasado ese tiempo y deja volver a generar.
 - Al impersonar no se genera, en ninguno de los dos modos: la cola no se ejecuta, y el botón lo dice.
 
 ### Límites conocidos

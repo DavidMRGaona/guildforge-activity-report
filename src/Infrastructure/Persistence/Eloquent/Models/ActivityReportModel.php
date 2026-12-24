@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 use Modules\ActivityReport\Domain\Enums\GenerationProblem;
 use Modules\ActivityReport\Domain\Enums\ReportStatus;
+use Modules\ActivityReport\Domain\ValueObjects\Generation;
 
 /**
  * A report as stored. Written only through ActivityReportServiceInterface; the panel reads it.
@@ -64,6 +65,37 @@ final class ActivityReportModel extends Model
             'generation_started_at' => 'datetime',
             'generation_problem' => GenerationProblem::class,
         ];
+    }
+
+    /**
+     * The generation it waits for, if any
+     */
+    public function generation(): ?Generation
+    {
+        return $this->generation_id === null ? null : new Generation(
+            $this->generation_id,
+            ($this->generation_requested_at ?? $this->updated_at ?? Carbon::now())->toDateTimeImmutable(),
+            $this->generation_started_at?->toDateTimeImmutable(),
+        );
+    }
+
+    /**
+     * Whether it is being generated and that may still end
+     */
+    public function isBeingGenerated(): bool
+    {
+        return $this->status === ReportStatus::Generating && ! $this->problem() instanceof GenerationProblem;
+    }
+
+    /**
+     * Why the last generation gave up, or why the one it waits for will never end though nobody has said
+     * so yet
+     */
+    public function problem(): ?GenerationProblem
+    {
+        return $this->status === ReportStatus::Generating
+            ? Generation::problemOf($this->generation(), Carbon::now()->toDateTimeImmutable())
+            : $this->generation_problem;
     }
 
     /**

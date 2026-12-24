@@ -30,6 +30,7 @@ use Modules\ActivityReport\Filament\Resources\ActivityReportResource\Pages\ViewA
 use Modules\ActivityReport\Filament\Resources\ActivityReportResource\RelationManagers\ActivitiesRelationManager;
 use Modules\ActivityReport\Filament\Support\ReportFields;
 use Modules\ActivityReport\Filament\Support\ReportTexts;
+use Modules\ActivityReport\Filament\Support\UnknownLast;
 use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityReportModel;
 
 /**
@@ -127,7 +128,7 @@ final class ActivityReportResource extends BaseResource
                     ->label(ReportTexts::text('fields.generated_at'))
                     ->dateTime('d/m/Y H:i')
                     ->placeholder(ReportTexts::text('never_generated'))
-                    ->sortable()
+                    ->sortable(query: UnknownLast::sort('generated_at'))
                     ->visibleFrom('xl'),
             ])
             ->recordActions([
@@ -140,7 +141,8 @@ final class ActivityReportResource extends BaseResource
             ])
             ->recordUrl(static fn (ActivityReportModel $record): string => self::getUrl('view', ['record' => $record]))
             ->poll(static fn (): ?string => ActivityReportModel::query()->where('status', ReportStatus::Generating)->exists() ? '10s' : null)
-            ->defaultSort('starts_on', 'desc');
+            ->defaultSort('starts_on', 'desc')
+            ->defaultKeySort();
     }
 
     /**

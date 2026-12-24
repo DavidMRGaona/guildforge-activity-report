@@ -40,11 +40,11 @@ final class ActivityReportPolicy
     }
 
     /**
-     * Only a draft: neither a closed report nor one already being generated
+     * Neither a closed report nor one already being generated, unless that will never end
      */
     public function generate(UserModel $user, ActivityReportModel $report): bool
     {
-        return $report->status === ReportStatus::Draft && $this->viewAny($user);
+        return $report->status !== ReportStatus::Closed && ! $report->isBeingGenerated() && $this->viewAny($user);
     }
 
     public function delete(UserModel $user, ActivityReportModel $report): bool

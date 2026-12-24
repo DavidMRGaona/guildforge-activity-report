@@ -9,6 +9,7 @@ use DateTimeImmutable;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Callout;
 use Filament\Schemas\Components\Component;
+use Filament\Schemas\Components\Group;
 use Filament\Schemas\Components\Html;
 use Filament\Schemas\Components\Section;
 use Filament\Support\Enums\TextSize;
@@ -42,12 +43,18 @@ final readonly class ReportOverview
         $overview = new self($report, $report->draft()->first());
 
         return [
-            ...$overview->status(),
-            ...$overview->draft instanceof ActivityReportDraftModel ? [
-                $overview->summary($overview->draft),
-                $overview->members($overview->draft),
-                ...$overview->notices($overview->draft),
-            ] : [],
+            // Together, so what only a screen reader finds leaves no gap
+            Group::make([
+                $overview->announcement(),
+                Group::make([
+                    ...$overview->status(),
+                    ...$overview->draft instanceof ActivityReportDraftModel ? [
+                        $overview->summary($overview->draft),
+                        $overview->members($overview->draft),
+                        ...$overview->notices($overview->draft),
+                    ] : [],
+                ])->gap(),
+            ])->gap(false),
         ];
     }
 
@@ -56,7 +63,7 @@ final readonly class ReportOverview
      */
     public static function pollingInterval(ActivityReportModel $report): ?string
     {
-        return $report->status === ReportStatus::Generating ? self::POLL : null;
+        return $report->isBeingGenerated() ? self::POLL : null;
     }
 
     /**
@@ -65,17 +72,17 @@ final readonly class ReportOverview
     private function status(): array
     {
         $callouts = [];
+        $problem = $this->report->problem();
 
-        if ($this->report->status === ReportStatus::Generating) {
-            $callouts[] = Html::make(new HtmlString('<div wire:poll.'.self::POLL.' role="presentation"></div>'));
+        if ($this->report->isBeingGenerated()) {
             $callouts[] = Callout::make(DraftTexts::text('status.generating'))
                 ->description(DraftTexts::text($this->draft instanceof ActivityReportDraftModel ? 'status.generating_again' : 'status.generating_first'))
                 ->info();
         }
 
-        if ($this->report->generation_problem instanceof GenerationProblem) {
-            $callouts[] = Callout::make(DraftTexts::text('problems.'.$this->report->generation_problem->value))
-                ->description(DraftTexts::text('problems.'.$this->report->generation_problem->value.'_help'))
+        if ($problem instanceof GenerationProblem) {
+            $callouts[] = Callout::make(DraftTexts::text('problems.'.$problem->value))
+                ->description(DraftTexts::text('problems.'.$problem->value.'_help'))
                 ->danger();
         }
 
@@ -87,13 +94,31 @@ final readonly class ReportOverview
                     ->description(DraftTexts::text('status.period_changed_help', ['period' => ReportTexts::period($period)]))
                     ->warning();
             }
-        } elseif ($this->report->status !== ReportStatus::Generating) {
+        } elseif (! $this->report->isBeingGenerated()) {
             $callouts[] = Callout::make(DraftTexts::text('status.never_generated'))
                 ->description(DraftTexts::text($this->report->status === ReportStatus::Closed ? 'status.closed_empty' : 'status.never_generated_help'))
                 ->info();
         }
 
         return $callouts;
+    }
+
+    /**
+     * What a screen reader is told when the generation begins and when it ends, since the page changes on
+     * its own. Always there and first, so what changes is its text; it asks for news while it waits.
+     */
+    private function announcement(): Html
+    {
+        $problem = $this->report->problem();
+        $text = match (true) {
+            $this->report->isBeingGenerated() => DraftTexts::text('status.generating'),
+            $problem instanceof GenerationProblem => DraftTexts::text('problems.'.$problem->value),
+            $this->draft instanceof ActivityReportDraftModel => DraftTexts::text('status.generated'),
+            default => '',
+        };
+        $poll = $this->report->isBeingGenerated() ? '<div wire:poll.'.self::POLL.' role="presentation"></div>' : '';
+
+        return Html::make(new HtmlString('<div class="fi-sr-only" role="status">'.e($text).'</div>'.$poll));
     }
 
     private function summary(ActivityReportDraftModel $draft): Section

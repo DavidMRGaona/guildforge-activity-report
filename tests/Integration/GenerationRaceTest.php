@@ -6,7 +6,6 @@ namespace Modules\ActivityReport\Tests\Integration;
 
 use DateTimeImmutable;
 use Illuminate\Contracts\Bus\Dispatcher;
-use Illuminate\Support\Facades\DB;
 use Modules\ActivityReport\Application\Services\DraftGeneratorInterface;
 use Modules\ActivityReport\Domain\Draft\ActivityState;
 use Modules\ActivityReport\Domain\Draft\Draft;
@@ -45,6 +44,9 @@ final class GenerationRaceTest extends TestCase
     use CreatesActivityReports;
     use RacesOnTwoConnections;
 
+    /** The row of the report, read to hold it */
+    private const string LOCKED_READ = '/^select .* from "activity_report_reports" .* for update$/';
+
     /** @var list<GenerateReportJob> */
     private array $queued = [];
 
@@ -76,7 +78,7 @@ final class GenerationRaceTest extends TestCase
         $id = $this->report('2026')->id;
         $ask = fn () => $this->app->make(ReportGenerationService::class)->request($id);
 
-        $this->secondWaitsForFirst($ask, $ask);
+        $this->secondWaitsForFirst($ask, $ask, self::LOCKED_READ);
 
         try {
             $ask();
@@ -96,19 +98,8 @@ final class GenerationRaceTest extends TestCase
         $job = $this->queued[0];
         $run = fn () => $this->app->make(ReportGenerationService::class)->run($id, $job->generationId);
 
-        DB::connection(self::FIRST)->beginTransaction();
-        $run();
-        DB::setDefaultConnection(self::SECOND);
-        DB::statement("SET lock_timeout = '300ms'");
-
-        try {
-            $run();
-            $this->fail('The second worker did not wait for the first');
-        } catch (GenerationFailedException) {
-            // Its lock timeout, which says neither the query nor its values
-        }
-
-        DB::connection(self::FIRST)->commit();
+        // Its exception says neither the query nor its values
+        $this->secondWaitsForFirst($run, $run, self::LOCKED_READ, GenerationFailedException::class);
         $generatedAt = ActivityReportModel::query()->sole()->generated_at;
         $run();
         $this->app->make(ReportGenerationService::class)->giveUp($id, $job->generationId, GenerationProblem::Failed);

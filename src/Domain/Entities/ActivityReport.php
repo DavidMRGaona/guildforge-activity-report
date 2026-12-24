@@ -65,11 +65,13 @@ final class ActivityReport
     }
 
     /**
+     * One that will never end gives way, so a report is never stuck when nobody sweeps the lost ones.
+     *
      * @throws ReportLockedException unless it is a draft: also while it is already being generated
      */
     public function startGeneration(string $generationId, DateTimeImmutable $now): void
     {
-        if ($this->status !== ReportStatus::Draft) {
+        if ($this->status !== ReportStatus::Draft && ! $this->abandonedBecause($now) instanceof GenerationProblem) {
             throw ReportLockedException::whileItIs($this->status);
         }
 
@@ -81,6 +83,14 @@ final class ActivityReport
     public function isBeingGenerated(): bool
     {
         return $this->status === ReportStatus::Generating;
+    }
+
+    /**
+     * Why the generation it waits for will never end; null while it still may, or when there is none
+     */
+    public function abandonedBecause(DateTimeImmutable $now): ?GenerationProblem
+    {
+        return $this->isBeingGenerated() ? Generation::problemOf($this->generation, $now) : null;
     }
 
     /**
