@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\ActivityReport\Tests\Unit\Draft;
 
+use App\Domain\Authorization\Enums\AssociationMembershipStatus;
 use LogicException;
 use Modules\ActivityReport\Domain\Draft\DistinctPeople;
 use Modules\ActivityReport\Domain\Draft\MembershipBook;
@@ -35,7 +36,7 @@ final class PeopleTest extends TestCase
         $distinct = new DistinctPeople;
         $distinct->add($people);
         $book = new MembershipBook;
-        $book->write('2026-01-01', ['secret-account' => \App\Domain\Authorization\Enums\AssociationMembershipStatus::Member]);
+        $book->write('2026-01-01', ['secret-account' => AssociationMembershipStatus::Member]);
 
         ob_start();
         var_dump($people, $distinct, $book);

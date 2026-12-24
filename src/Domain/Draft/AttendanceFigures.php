@@ -71,6 +71,6 @@ final readonly class AttendanceFigures
      */
     public function fromEarlier(): self
     {
-        return clone($this, ['notice' => AttendanceNotice::Earlier]);
+        return clone ($this, ['notice' => AttendanceNotice::Earlier]);
     }
 }

@@ -29,7 +29,6 @@ use Modules\ActivityReport\Domain\Exceptions\GenerationUnavailableException;
 use Modules\ActivityReport\Domain\Exceptions\ReportLockedException;
 use Modules\ActivityReport\Domain\ValueObjects\ReportPeriod;
 use Modules\ActivityReport\Infrastructure\Jobs\GenerateReportJob;
-use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityReportModel;
 use Modules\ActivityReport\Tests\Support\CreatesActivityReports;
 use Modules\ActivityReport\Tests\Support\GeneratesReports;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -351,9 +350,9 @@ final class GenerationLifecycleTest extends ModuleTestCase
     private function whileAsking(callable $happens): void
     {
         $real = $this->app->make(DraftGeneratorInterface::class);
-        $this->app->instance(DraftGeneratorInterface::class, new class($real, $happens(...)) implements DraftGeneratorInterface
+        $this->app->instance(DraftGeneratorInterface::class, new readonly class($real, $happens(...)) implements DraftGeneratorInterface
         {
-            public function __construct(private readonly DraftGeneratorInterface $real, private readonly \Closure $happens) {}
+            public function __construct(private DraftGeneratorInterface $real, private \Closure $happens) {}
 
             public function generate(ReportPeriod $period, EarlierDraft $earlier, DateTimeImmutable $now): GeneratedDraft
             {

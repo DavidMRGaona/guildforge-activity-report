@@ -132,7 +132,7 @@ final readonly class DraftGenerator implements DraftGeneratorInterface
         $day = $this->timezones->toDisplay($activity->startsAt)->format('Y-m-d');
         $volunteers = $activity->volunteers instanceof ActivityPeopleDTO ? $this->people($activity->volunteers) : null;
 
-        if ($activity->kind === PeriodActivityKind::Event) {
+        if ($activity->kind === PeriodActivityKind::Event && ! $activity->attendance->isKnown()) {
             return $this->event($facts, $day, $volunteers);
         }
 

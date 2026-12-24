@@ -162,7 +162,7 @@ final class GenerationTest extends ModuleTestCase
 
     public function test_members_are_asked_in_batches_and_people_nobody_knows_about_are_no_data(): void
     {
-        $accounts = array_map(fn (): string => $this->account(), range(1, 501));
+        $accounts = array_map($this->account(...), range(1, 501));
         $this->members->unknown($accounts[0]);
         $this->web->read('game-tables.table', 'Partidas', [
             $this->webGame('big', players: $accounts, unidentified: 1),

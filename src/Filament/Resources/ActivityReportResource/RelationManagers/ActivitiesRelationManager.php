@@ -102,7 +102,7 @@ final class ActivitiesRelationManager extends RelationManager
             ->columns([
                 TextColumn::make('title')
                     ->label(DraftTexts::text('activities.columns.title'))
-                    ->description(self::description(...))
+                    ->description($this->description(...))
                     ->searchable()
                     ->wrap(),
 
@@ -116,7 +116,9 @@ final class ActivitiesRelationManager extends RelationManager
                 $this->figure('attendees_members', 'members')->visibleFrom('xl'),
                 $this->figure('attendees_non_members', 'non_members')->visibleFrom('xl'),
                 $this->figure('attendees_no_data', 'no_data')->visibleFrom('2xl'),
-                $this->figure('volunteers', 'volunteers')->visibleFrom('xl'),
+                $this->figure('volunteers', 'volunteers')
+                    ->formatStateUsing(static fn (?int $state, ActivityReportActivityModel $record): string => $record->volunteers_partial ? DraftTexts::atLeast($state) : DraftTexts::number($state))
+                    ->visibleFrom('xl'),
             ])
             ->recordActions([RowDetailsAction::makeIconButton()])
             ->defaultSort('starts_at')
@@ -140,7 +142,7 @@ final class ActivitiesRelationManager extends RelationManager
             ->sortable();
     }
 
-    private static function description(ActivityReportActivityModel $record): ?HtmlString
+    private function description(ActivityReportActivityModel $record): ?HtmlString
     {
         $lines = [
             ...array_map(static fn (string $line): string => '<span class="block">'.e($line).'</span>', array_filter([ActivityTexts::facts($record), ActivityTexts::includes($record)])),
@@ -160,7 +162,7 @@ final class ActivitiesRelationManager extends RelationManager
             ->getDescriptionFromRecordUsing(function (ActivityReportActivityModel $record): ?HtmlString {
                 $campaign = $this->campaigns()[$record->source.' '.$record->campaign_id] ?? null;
 
-                return $campaign instanceof ActivityReportCampaignModel ? self::wrapped(self::describe($campaign)) : null;
+                return $campaign instanceof ActivityReportCampaignModel ? self::wrapped($this->describe($campaign)) : null;
             });
     }
 
@@ -182,7 +184,7 @@ final class ActivitiesRelationManager extends RelationManager
     /**
      * «12 sesiones, 2 de ellas dentro de un evento · 5 jugadores (4 socios, 1 no socio)»
      */
-    private static function describe(ActivityReportCampaignModel $campaign): string
+    private function describe(ActivityReportCampaignModel $campaign): string
     {
         $sessions = DraftTexts::choice('activities.sessions', $campaign->sessions);
 

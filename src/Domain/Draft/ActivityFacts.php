@@ -40,7 +40,7 @@ final readonly class ActivityFacts
      */
     public function completedWith(self $event): self
     {
-        return clone($this, [
+        return clone ($this, [
             'place' => $this->place ?? $event->place,
             ...($this->hasPrice() ? [] : ['memberCents' => $event->memberCents, 'nonMemberCents' => $event->nonMemberCents]),
         ]);

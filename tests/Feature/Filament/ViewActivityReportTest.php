@@ -6,8 +6,8 @@ namespace Modules\ActivityReport\Tests\Feature\Filament;
 
 use App\Application\Authorization\DTOs\MemberMovementDTO;
 use App\Application\Authorization\DTOs\MembersByAgeDTO;
-use App\Application\PeriodActivities\DTOs\ActivityCampaignDTO;
 use App\Application\Impersonation\Services\ImpersonationContextInterface;
+use App\Application\PeriodActivities\DTOs\ActivityCampaignDTO;
 use App\Domain\Authorization\Enums\AssociationMemberCountSource;
 use App\Domain\Authorization\ValueObjects\AgeBands;
 use App\Domain\Authorization\ValueObjects\MembershipDay;
@@ -242,6 +242,19 @@ final class ViewActivityReportTest extends ModuleTestCase
             ->set('activeTab', 'apart')
             ->assertCanSeeTableRecords([$this->stored($report, 'goes')])
             ->assertSee('La web ya no la da en este periodo');
+    }
+
+    public function test_volunteers_that_may_be_more_say_at_least(): void
+    {
+        $this->web->read('core.event', 'Eventos', [$this->webEvent(self::EVENT)]);
+        $this->web->read('game-tables.table', 'Partidas', [$this->webGame('g', directors: [$this->account()], eventId: self::EVENT)]);
+        $report = $this->generate($this->report('2026'));
+        $this->activities($report)->assertTableColumnFormattedStateSet('volunteers', '1', $this->stored($report, self::EVENT));
+
+        $this->web->failed('game-tables.table', 'Partidas');
+        $report = $this->generate($report);
+
+        $this->activities($report)->assertTableColumnFormattedStateSet('volunteers', 'Al menos 1', $this->stored($report, self::EVENT));
     }
 
     public function test_the_activities_are_only_to_be_read(): void
