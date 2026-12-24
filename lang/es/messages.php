@@ -215,7 +215,7 @@ return [
                 'nobody_found' => 'No consta nadie apuntado, pero hay módulos que no están en marcha y pueden tener inscripciones. No se sabe cuánta gente asistió.',
                 'unreadable' => 'No se han podido leer sus asistentes.',
                 'earlier' => 'No se han podido leer sus asistentes ahora. La cifra es la de la última vez.',
-                'module_missing' => 'No está en marcha un módulo del que salían sus asistentes. La cifra es la de la última vez que lo estuvo.',
+                'module_missing' => 'Ahora consta menos gente y hay un módulo que no está en marcha, del que podía salir parte. La cifra es la de la última vez que lo estuvo.',
                 'counted_twice' => 'Hay personas que no se pueden identificar, así que puede contar a alguien más de una vez.',
                 'no_data' => '{1} De :count persona no se sabe si era socia.|[2,*] De :count personas no se sabe si eran socias.',
                 'kept' => 'No se ha podido leer de nuevo. Se queda como estaba la última vez.',

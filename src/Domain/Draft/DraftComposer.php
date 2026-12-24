@@ -159,9 +159,10 @@ final readonly class DraftComposer
     }
 
     /**
-     * An event joins the people of several modules. When it cannot be read, or one that gave some of them
-     * does not run now, the figure known before stays whole and says so: what is left of it would pass
-     * for fewer people.
+     * An event joins the people of several modules. When it cannot be read, the figure known before stays
+     * whole and says so. So it does when there are fewer people than before and a module that could tell
+     * some of them does not run now: nobody can say whether they are missing or withdrew. With as many or
+     * more the new one is taken, so a module off for good does not freeze the event.
      */
     private function attendanceOfEvent(WebReading $web, ReadActivity $event, int $busiestWithin, MembershipBook $membership, ?ReportActivity $earlier): AttendanceFigures
     {
@@ -171,7 +172,9 @@ final readonly class DraftComposer
             return $before->fromEarlier(AttendanceNotice::Earlier);
         }
 
-        if ($before instanceof AttendanceFigures && array_diff($before->modules, $web->participantModules) !== []) {
+        $isAnyMissing = $before instanceof AttendanceFigures && array_diff($before->modules, $web->participantModules) !== [];
+
+        if ($isAnyMissing && ($event->attendees?->count() ?? 0) < $before->total) {
             return $before->fromEarlier(AttendanceNotice::ModuleMissing);
         }
 

@@ -13,7 +13,7 @@ use App\Domain\PeriodActivities\AttendanceBasis;
  * an account, who cannot be told apart from one activity to another; `unidentified` are, of the no
  * data, the ones who are no account either. `leastPeople` is how many different people there were for
  * sure, which in an event may be fewer than the total (DistinctPeople). `modules` are the ones that
- * gave the people of an event. When the attendance is not known every figure is null, never a 0, and
+ * could tell people of an event when it was read. When the attendance is not known every figure is null, never a 0, and
  * the notice says why.
  */
 final readonly class AttendanceFigures
@@ -61,7 +61,7 @@ final readonly class AttendanceFigures
     /**
      * Those of an event, which may count somebody more than once
      *
-     * @param  list<string>  $modules  the ones its people were asked to
+     * @param  list<string>  $modules  the ones that run and could tell people of it
      */
     public function ofEvent(int $leastPeople, array $modules): self
     {

@@ -150,7 +150,7 @@ final class DraftRegenerationTest extends TestCase
     /**
      * 22 attendances would become 16, and nobody would know that six were missing
      */
-    public function test_an_event_keeps_its_figure_while_a_module_that_gave_it_does_not_run(): void
+    public function test_an_event_with_fewer_people_keeps_its_figure_while_a_module_that_could_tell_them_does_not_run(): void
     {
         $first = $this->compose([$this->event('e', new People(['a', 'b', 'x'], guests: 1))]);
 
@@ -164,6 +164,25 @@ final class DraftRegenerationTest extends TestCase
             $this->assertSame(4, $this->attendanceOf($this->compose([$less], before: $after, modules: ['event-registrations']), 'e')['total']);
             $back = $this->compose([$this->event('e', new People(['a', 'b']))], before: $after);
             $this->assertSame([2, null], [$this->attendanceOf($back, 'e')['total'], $this->find($back, 'e')->attendance->notice]);
+        }
+    }
+
+    /**
+     * A module off for good, which may never have told anybody of this event, does not freeze it
+     */
+    public function test_an_event_with_as_many_people_or_more_is_read_again_although_a_module_does_not_run(): void
+    {
+        $first = $this->compose([$this->event('e', new People(['a', 'b'], guests: 1))]);
+
+        foreach ([3 => new People(['a', 'x'], unidentified: 1), 4 => new People(['a', 'b', 'x'], guests: 1)] as $total => $people) {
+            $after = $this->compose([$this->event('e', $people)], before: $first, modules: ['event-registrations']);
+            $attendance = $this->find($after, 'e')->attendance;
+            $this->assertSame([$total, null, ['event-registrations']], [$attendance->total, $attendance->notice, $attendance->modules]);
+            $this->assertFalse($after->totals->partial);
+
+            // From then on whoever withdraws is seen
+            $fewer = $this->compose([$this->event('e', new People(['a']))], before: $after, modules: ['event-registrations']);
+            $this->assertSame([1, null], [$this->attendanceOf($fewer, 'e')['total'], $this->find($fewer, 'e')->attendance->notice]);
         }
     }
 

@@ -54,7 +54,7 @@ return new class extends Migration
             $table->unsignedInteger('attendees_unidentified')->nullable();
             // How many different people there were for sure: an event may count somebody twice
             $table->unsignedInteger('attendees_least_people')->nullable();
-            // The modules that gave the people of an event, by name
+            // The modules that could tell people of an event when it was read, by name
             $table->json('attendance_modules');
             $table->unsignedInteger('volunteers')->nullable();
             $table->boolean('volunteers_partial')->default(false);

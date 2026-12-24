@@ -19,6 +19,6 @@ enum AttendanceNotice: string
     case Unreadable = 'unreadable';
     /** It could not be read either, and the figure is the one of an earlier generation */
     case Earlier = 'earlier';
-    /** A module that gave people of the event does not run now: the figure is the last one with it */
+    /** Fewer people than before, and a module that could tell some does not run: the figure is the last one with it */
     case ModuleMissing = 'module_missing';
 }

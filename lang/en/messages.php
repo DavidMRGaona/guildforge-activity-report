@@ -215,7 +215,7 @@ return [
                 'nobody_found' => 'Nobody is known to have registered, but some modules are not running and may have registrations. How many people attended is not known.',
                 'unreadable' => 'Its attendees could not be read.',
                 'earlier' => 'Its attendees could not be read now. The figure is the one of the last time.',
-                'module_missing' => 'A module its attendees came from is not running. The figure is the one of the last time it was.',
+                'module_missing' => 'Fewer people are known now, and a module some of them may have come from is not running. The figure is the one of the last time it was.',
                 'counted_twice' => 'Some people cannot be identified, so somebody may be counted more than once.',
                 'no_data' => '{1} Whether :count person was a member is not known.|[2,*] Whether :count people were members is not known.',
                 'kept' => 'It could not be read again. It stays as it was last time.',
