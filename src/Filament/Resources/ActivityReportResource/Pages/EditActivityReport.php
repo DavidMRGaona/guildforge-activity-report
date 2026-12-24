@@ -36,6 +36,21 @@ final class EditActivityReport extends EditRecord
     }
 
     /**
+     * The activities are looked at on the page of the report, not next to its period
+     *
+     * @return array<class-string>
+     */
+    public function getRelationManagers(): array
+    {
+        return [];
+    }
+
+    protected function getRedirectUrl(): string
+    {
+        return ActivityReportResource::getUrl('view', ['record' => $this->getRecord()]);
+    }
+
+    /**
      * Asked on opening the page and again on every request, so only the permission: a 403 would
      * not say that the report is no longer a draft. Opening it needs a draft (beforeFill), and
      * saving it is refused by the service.

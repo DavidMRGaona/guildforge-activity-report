@@ -1,0 +1,127 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\ActivityReport\Tests\Support;
+
+use App\Domain\Authorization\Enums\AssociationMembershipStatus;
+use App\Domain\PeriodActivities\AttendanceBasis;
+use App\Domain\PeriodActivities\PeriodActivityKind;
+use DateTimeImmutable;
+use Modules\ActivityReport\Domain\Draft\ActivityFacts;
+use Modules\ActivityReport\Domain\Draft\ActivityKey;
+use Modules\ActivityReport\Domain\Draft\AttendanceNotice;
+use Modules\ActivityReport\Domain\Draft\Draft;
+use Modules\ActivityReport\Domain\Draft\DraftComposer;
+use Modules\ActivityReport\Domain\Draft\MembershipBook;
+use Modules\ActivityReport\Domain\Draft\People;
+use Modules\ActivityReport\Domain\Draft\ReadActivity;
+use Modules\ActivityReport\Domain\Draft\ReportActivity;
+use Modules\ActivityReport\Domain\Draft\WebReading;
+
+/**
+ * What the web answers, in few words: accounts are written by a letter, since the domain only
+ * compares them.
+ */
+trait BuildsWebActivities
+{
+    private const string EVENTS = 'core.event';
+
+    private const string GAMES = 'game-tables.table';
+
+    private const string SESSIONS = 'game-tables.campaign_session';
+
+    private const string TOURNAMENTS = 'tournaments.tournament';
+
+    private function event(string $id, ?People $attendees, string $day = '2026-03-14', AttendanceNotice $otherwise = AttendanceNotice::NobodyRecorded): ReadActivity
+    {
+        $facts = $this->facts(self::EVENTS, $id, PeriodActivityKind::Event, $day, memberCents: 500, nonMemberCents: 700, place: 'Local');
+
+        return $attendees instanceof People
+            ? ReadActivity::attendedBy($facts, $day, AttendanceBasis::ConfirmedRegistrations, $attendees, null)
+            : ReadActivity::withoutAttendance($facts, $day, $otherwise, null);
+    }
+
+    private function game(string $id, People $attendees, ?People $volunteers = null, ?string $event = null, string $day = '2026-03-14'): ReadActivity
+    {
+        return ReadActivity::attendedBy($this->facts(self::GAMES, $id, PeriodActivityKind::GameSession, $day, $event), $day, AttendanceBasis::Actual, $attendees, $volunteers);
+    }
+
+    private function tournament(string $id, People $attendees, ?People $volunteers = null, ?string $event = null, string $day = '2026-03-14'): ReadActivity
+    {
+        return ReadActivity::attendedBy($this->facts(self::TOURNAMENTS, $id, PeriodActivityKind::Tournament, $day, $event), $day, AttendanceBasis::Actual, $attendees, $volunteers);
+    }
+
+    private function campaignSession(string $id, People $attendees, string $campaign, ?string $event = null, string $day = '2026-03-14'): ReadActivity
+    {
+        return ReadActivity::attendedBy($this->facts(self::SESSIONS, $id, PeriodActivityKind::CampaignSession, $day, $event, $campaign), $day, AttendanceBasis::Actual, $attendees, new People(['dm']));
+    }
+
+    private function facts(string $source, string $id, PeriodActivityKind $kind, string $day, ?string $event = null, ?string $campaign = null, ?int $memberCents = null, ?int $nonMemberCents = null, ?string $place = null): ActivityFacts
+    {
+        return new ActivityFacts(
+            key: new ActivityKey($source, $id),
+            kind: $kind,
+            title: ucfirst($id),
+            startsAt: new DateTimeImmutable($day.' 10:00:00'),
+            place: $place,
+            eventId: $event,
+            campaignId: $campaign,
+            campaignTitle: $campaign === null ? null : 'Campaña '.$campaign,
+            memberCents: $memberCents,
+            nonMemberCents: $nonMemberCents,
+        );
+    }
+
+    /**
+     * Read with every source answering unless told which ones did
+     *
+     * @param  list<ReadActivity>  $started
+     * @param  list<ActivityFacts>  $upcoming
+     * @param  list<string>  $answered
+     * @param  list<string>  $modules  the ones that run and give people of events
+     */
+    private function compose(array $started, array $upcoming = [], ?Draft $before = null, array $answered = [self::EVENTS, self::GAMES, self::SESSIONS, self::TOURNAMENTS], ?MembershipBook $membership = null, string $until = '2027-01-01', array $modules = ['event-registrations', 'game-tables']): Draft
+    {
+        return new DraftComposer()->compose(
+            new WebReading($answered, $started, $upcoming, new DateTimeImmutable('2026-01-01'), new DateTimeImmutable($until), $modules),
+            $membership ?? $this->membership(),
+            $before->activities ?? [],
+            $before->campaigns ?? [],
+        );
+    }
+
+    /**
+     * a, b and c are members every day, x and y are not, and nobody knows about any other
+     */
+    private function membership(): MembershipBook
+    {
+        $book = new MembershipBook;
+        foreach (['2026-03-14', '2026-04-10', '2026-05-20'] as $day) {
+            $book->write($day, [
+                ...array_fill_keys(['a', 'b', 'c'], AssociationMembershipStatus::Member),
+                ...array_fill_keys(['x', 'y'], AssociationMembershipStatus::NotMember),
+            ]);
+        }
+
+        return $book;
+    }
+
+    private function find(Draft $draft, string $id): ReportActivity
+    {
+        $activity = array_find($draft->activities, static fn (ReportActivity $activity): bool => $activity->facts->key->id === $id);
+        $this->assertInstanceOf(ReportActivity::class, $activity, "There is no activity {$id}");
+
+        return $activity;
+    }
+
+    /**
+     * @return array<string, int|null>
+     */
+    private function attendanceOf(Draft $draft, string $id): array
+    {
+        $attendance = $this->find($draft, $id)->attendance;
+
+        return ['total' => $attendance->total, 'members' => $attendance->members, 'nonMembers' => $attendance->nonMembers, 'noData' => $attendance->noData];
+    }
+}

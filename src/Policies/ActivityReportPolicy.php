@@ -7,6 +7,7 @@ namespace Modules\ActivityReport\Policies;
 use App\Infrastructure\Authorization\Policies\AuthorizesWithPermissions;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Modules\ActivityReport\Application\Authorization\ActivityReportPermissions;
+use Modules\ActivityReport\Domain\Enums\ReportStatus;
 use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityReportModel;
 
 /**
@@ -36,6 +37,14 @@ final class ActivityReportPolicy
     public function update(UserModel $user, ActivityReportModel $report): bool
     {
         return $report->status->isEditable() && $this->viewAny($user);
+    }
+
+    /**
+     * Neither a closed report nor one already being generated, unless that will never end
+     */
+    public function generate(UserModel $user, ActivityReportModel $report): bool
+    {
+        return $report->status !== ReportStatus::Closed && ! $report->isBeingGenerated() && $this->viewAny($user);
     }
 
     public function delete(UserModel $user, ActivityReportModel $report): bool

@@ -1,0 +1,304 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\ActivityReport\Filament\Support;
+
+use App\Application\Services\TimezoneServiceInterface;
+use DateTimeImmutable;
+use Filament\Infolists\Components\TextEntry;
+use Filament\Schemas\Components\Callout;
+use Filament\Schemas\Components\Component;
+use Filament\Schemas\Components\Group;
+use Filament\Schemas\Components\Html;
+use Filament\Schemas\Components\Section;
+use Filament\Support\Enums\TextSize;
+use Illuminate\Support\HtmlString;
+use Modules\ActivityReport\Domain\Draft\SourceOutcome;
+use Modules\ActivityReport\Domain\Enums\GenerationProblem;
+use Modules\ActivityReport\Domain\Enums\ReportStatus;
+use Modules\ActivityReport\Domain\ValueObjects\ReportPeriod;
+use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityReportDraftModel;
+use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityReportModel;
+
+/**
+ * What a report says as a whole, only to be read: how its generation goes, its totals, the members of
+ * the association and everything the web could not answer. Built for the record as it is on each
+ * request, so while it is being generated the page asks again on its own until it ends.
+ */
+final readonly class ReportOverview
+{
+    private const string POLL = '4s';
+
+    private function __construct(
+        private ActivityReportModel $report,
+        private ?ActivityReportDraftModel $draft,
+    ) {}
+
+    /**
+     * @return list<Component>
+     */
+    public static function of(ActivityReportModel $report): array
+    {
+        $overview = new self($report, $report->draft()->first());
+
+        return [
+            // Together, so what only a screen reader finds leaves no gap
+            Group::make([
+                $overview->announcement(),
+                Group::make([
+                    ...$overview->status(),
+                    ...$overview->draft instanceof ActivityReportDraftModel ? [
+                        $overview->summary($overview->draft),
+                        $overview->members($overview->draft),
+                        ...$overview->notices($overview->draft),
+                    ] : [],
+                ])->gap(),
+            ])->gap(false),
+        ];
+    }
+
+    /**
+     * How often the page asks again; null once there is nothing to wait for
+     */
+    public static function pollingInterval(ActivityReportModel $report): ?string
+    {
+        return $report->isBeingGenerated() ? self::POLL : null;
+    }
+
+    /**
+     * @return list<Component>
+     */
+    private function status(): array
+    {
+        $callouts = [];
+        $problem = $this->report->problem();
+
+        if ($this->report->isBeingGenerated()) {
+            $callouts[] = Callout::make(DraftTexts::text('status.generating'))
+                ->description(DraftTexts::text($this->draft instanceof ActivityReportDraftModel ? 'status.generating_again' : 'status.generating_first'))
+                ->info();
+        }
+
+        if ($problem instanceof GenerationProblem) {
+            $callouts[] = Callout::make(DraftTexts::text('problems.'.$problem->value))
+                ->description(DraftTexts::text('problems.'.$problem->value.'_help'))
+                ->danger();
+        }
+
+        if ($this->draft instanceof ActivityReportDraftModel) {
+            $period = ReportPeriod::between($this->draft->starts_on, $this->draft->ends_on);
+
+            if (! $period->equals(ReportPeriod::between($this->report->starts_on, $this->report->ends_on))) {
+                $callouts[] = Callout::make(DraftTexts::text('status.period_changed'))
+                    ->description(DraftTexts::text('status.period_changed_help', ['period' => ReportTexts::period($period)]))
+                    ->warning();
+            }
+        } elseif (! $this->report->isBeingGenerated()) {
+            $callouts[] = Callout::make(DraftTexts::text('status.never_generated'))
+                ->description(DraftTexts::text($this->report->status === ReportStatus::Closed ? 'status.closed_empty' : 'status.never_generated_help'))
+                ->info();
+        }
+
+        return $callouts;
+    }
+
+    /**
+     * What a screen reader is told when the generation begins and when it ends, since the page changes on
+     * its own. Always there and first, so what changes is its text; it asks for news while it waits.
+     */
+    private function announcement(): Html
+    {
+        $problem = $this->report->problem();
+        $text = match (true) {
+            $this->report->isBeingGenerated() => DraftTexts::text('status.generating'),
+            $problem instanceof GenerationProblem => DraftTexts::text('problems.'.$problem->value),
+            $this->draft instanceof ActivityReportDraftModel => DraftTexts::text('status.generated'),
+            default => '',
+        };
+        $poll = $this->report->isBeingGenerated() ? '<div wire:poll.'.self::POLL.' role="presentation"></div>' : '';
+
+        return Html::make(new HtmlString('<div class="fi-sr-only" role="status">'.e($text).'</div>'.$poll));
+    }
+
+    private function summary(ActivityReportDraftModel $draft): Section
+    {
+        $missing = $draft->without_attendance > 0 ? DraftTexts::choice('summary.without_attendance', $draft->without_attendance) : null;
+        $unknownVolunteers = $draft->without_volunteers > 0 ? DraftTexts::choice('summary.without_volunteers', $draft->without_volunteers) : null;
+        $hasNoData = (int) $draft->attendances_no_data > 0;
+        $mixed = $draft->is_mixed ? DraftTexts::text('summary.mixed_help') : null;
+        $partial = $draft->is_partial ? DraftTexts::text('summary.partial_help') : null;
+
+        return Section::make(DraftTexts::text('summary.title'))
+            ->description(ReportTexts::period(ReportPeriod::between($draft->starts_on, $draft->ends_on)))
+            ->schema([
+                $this->figure('activities', DraftTexts::number($draft->activities), [$draft->apart > 0 ? DraftTexts::choice('summary.apart', $draft->apart) : null]),
+                $this->figure('attendances', DraftTexts::number($draft->attendances), [$missing]),
+                // Without this a 0 would pass for «no member came» when it is only that nobody knows
+                $this->figure('members', DraftTexts::number($draft->attendances_members), [$hasNoData ? DraftTexts::text('summary.members_help') : null]),
+                $this->figure('non_members', DraftTexts::number($draft->attendances_non_members), [DraftTexts::text('summary.non_members_help')]),
+                ...$hasNoData
+                    ? [$this->figure('no_data', DraftTexts::number($draft->attendances_no_data), [DraftTexts::text('summary.no_data_help')])]
+                    : [],
+                $this->figure('people', DraftTexts::atLeast($draft->people), [$this->withoutAccount('people_guests', (int) $draft->attendances_guests), DraftTexts::text('summary.people_help'), $mixed, $partial]),
+                $this->figure('volunteers', DraftTexts::atLeast($draft->volunteers), [DraftTexts::text('summary.volunteers_help'), $this->withoutAccount('volunteers_guests', $draft->volunteers_guests), $unknownVolunteers]),
+            ])
+            ->columns(['default' => 2, 'xl' => 4]);
+    }
+
+    private function withoutAccount(string $key, int $times): ?string
+    {
+        return $times > 0 ? DraftTexts::choice('summary.'.$key, $times) : null;
+    }
+
+    /**
+     * @param  list<string|null>  $help
+     */
+    private function figure(string $name, string $value, array $help = [], string $group = 'summary'): TextEntry
+    {
+        return TextEntry::make($group.'_'.$name)
+            ->label(DraftTexts::text($group.'.'.$name))
+            ->state($value)
+            ->size(TextSize::Large)
+            ->helperText(implode(' ', array_filter($help)) ?: null);
+    }
+
+    private function members(ActivityReportDraftModel $draft): Section
+    {
+        $known = $draft->members_closing !== null;
+        $day = $draft->members_closing_day;
+        $entries = [];
+
+        if ($known) {
+            $entries = [
+                $this->figure('opening', DraftTexts::number($draft->members_opening), group: 'members'),
+                $this->figure('joined', DraftTexts::number($draft->members_joined), group: 'members'),
+                $this->figure('left', DraftTexts::number($draft->members_left), group: 'members'),
+                $this->figure('closing', DraftTexts::number($draft->members_closing), [$day === null ? null : DraftTexts::text('members.closing_on', ['day' => DraftTexts::day($day)])], 'members'),
+            ];
+
+            if ($draft->members_by_age !== null) {
+                $entries[] = TextEntry::make('members_ages')
+                    ->label(DraftTexts::text('members.ages'))
+                    ->state($this->ages($draft->members_by_age, (int) $draft->members_without_age))
+                    ->listWithLineBreaks()
+                    ->columnSpanFull();
+            }
+        }
+
+        $why = implode(' ', array_filter([
+            $draft->members_gap === null ? null : DraftTexts::gap($draft->members_gap->value),
+            $draft->members_approximate ? DraftTexts::text('members.approximate') : null,
+        ]));
+
+        if ($draft->members_unreadable) {
+            $entries[] = Callout::make(DraftTexts::text('members.unreadable'))
+                ->description(DraftTexts::text($known ? 'members.unreadable_kept' : 'members.unreadable_empty'))
+                ->warning()
+                ->columnSpanFull();
+        } elseif (! $known) {
+            $entries[] = $this->figure('closing', DraftTexts::number(null), group: 'members');
+        }
+
+        return Section::make(DraftTexts::text('members.title'))
+            ->description($why === '' ? null : $why)
+            ->schema($entries)
+            ->columns(['default' => 2, 'xl' => 4]);
+    }
+
+    /**
+     * The band asked for by the registers of youth associations, and everybody else together
+     *
+     * @param  list<array{from: int, to: int|null, count: int}>  $bands
+     * @return list<string>
+     */
+    private function ages(array $bands, int $unknown): array
+    {
+        $lines = [];
+        $rest = 0;
+
+        foreach ($bands as $band) {
+            if ($band['from'] > 0 && $band['to'] !== null) {
+                $lines[] = DraftTexts::text('members.age_between', ['from' => (string) $band['from'], 'to' => (string) $band['to'], 'count' => DraftTexts::number($band['count'])]);
+            } else {
+                $rest += $band['count'];
+            }
+        }
+
+        $lines[] = DraftTexts::text('members.age_rest', ['count' => DraftTexts::number($rest)]);
+
+        return $unknown > 0 ? [...$lines, DraftTexts::text('members.age_unknown', ['count' => DraftTexts::number($unknown)])] : $lines;
+    }
+
+    /**
+     * @return list<Section>
+     */
+    private function notices(ActivityReportDraftModel $draft): array
+    {
+        $notices = [
+            ...$draft->upcoming > 0 ? [Callout::make(DraftTexts::choice('notices.upcoming', $draft->upcoming))->description(DraftTexts::text('notices.upcoming_help'))->info()] : [],
+            ...$this->sources($draft),
+            ...$draft->modules_unreadable ? [$this->notice('modules_unreadable')->danger()] : [],
+            ...$draft->unavailable_modules === [] ? [] : [$this->notice('unavailable_modules', ['modules' => DraftTexts::modules($draft->unavailable_modules)])->danger()],
+            ...$this->membership($draft),
+            ...$draft->inactive_modules === [] ? [] : [$this->notice('inactive_modules', ['modules' => DraftTexts::modules($draft->inactive_modules)])->info()],
+            ...$draft->uninstalled_modules === [] ? [] : [$this->notice('uninstalled_modules', ['modules' => implode(', ', $draft->uninstalled_modules)])->info()],
+        ];
+
+        return $notices === [] ? [] : [Section::make(DraftTexts::text('notices.title'))->schema($notices)];
+    }
+
+    /**
+     * @return list<Callout>
+     */
+    private function sources(ActivityReportDraftModel $draft): array
+    {
+        $callouts = [];
+
+        foreach ($draft->sources as $source) {
+            $outcome = SourceOutcome::from($source['outcome']);
+
+            if ($outcome === SourceOutcome::Read) {
+                continue;
+            }
+
+            $kept = $source['read_at'] === null
+                ? DraftTexts::text('notices.source_never_read')
+                : DraftTexts::text('notices.source_kept', ['date' => resolve(TimezoneServiceInterface::class)->format(new DateTimeImmutable($source['read_at']))]);
+
+            $callouts[] = $outcome === SourceOutcome::Failed
+                ? Callout::make(DraftTexts::text('notices.source_failed', ['source' => $source['label']]))->description($kept)->danger()
+                : Callout::make(DraftTexts::text('notices.source_missing', ['source' => $source['label']]))
+                    ->description(DraftTexts::text('notices.source_missing_help').' '.$kept)
+                    ->warning();
+        }
+
+        return $callouts;
+    }
+
+    /**
+     * @return list<Callout>
+     */
+    private function membership(ActivityReportDraftModel $draft): array
+    {
+        if ($draft->membership_unreadable) {
+            return [$this->notice('membership_unreadable')->warning()];
+        }
+
+        $why = array_map(DraftTexts::gap(...), $draft->membership_gaps);
+
+        if ((int) $draft->attendances_no_data > 0 && $why !== []) {
+            return [Callout::make(DraftTexts::text('notices.membership_gaps'))->description(implode(' ', $why))->warning()];
+        }
+
+        return $draft->membership_approximate ? [Callout::make(DraftTexts::text('notices.membership_approximate'))->info()] : [];
+    }
+
+    /**
+     * @param  array<string, string>  $replace
+     */
+    private function notice(string $key, array $replace = []): Callout
+    {
+        return Callout::make(DraftTexts::text('notices.'.$key, $replace))->description(DraftTexts::text('notices.'.$key.'_help'));
+    }
+}

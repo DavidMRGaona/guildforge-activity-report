@@ -1,0 +1,59 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\ActivityReport\Filament\Resources\ActivityReportResource\Pages;
+
+use Filament\Actions\Action;
+use Filament\Actions\EditAction;
+use Filament\Resources\Pages\ViewRecord;
+use Filament\Schemas\Schema;
+use Modules\ActivityReport\Filament\Resources\ActivityReportResource;
+use Modules\ActivityReport\Filament\Support\DraftTexts;
+use Modules\ActivityReport\Filament\Support\GenerateAction;
+use Modules\ActivityReport\Filament\Support\ReportOverview;
+use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityReportModel;
+
+/**
+ * A report as it is, in any status: it is generated from here and its activities are read here
+ */
+final class ViewActivityReport extends ViewRecord
+{
+    use ExplainsRefusedDeletion;
+
+    protected static string $resource = ActivityReportResource::class;
+
+    public function getTitle(): string
+    {
+        $report = $this->getRecord();
+
+        return DraftTexts::text('view_title', ['year' => $report instanceof ActivityReportModel ? $report->fiscal_year : '']);
+    }
+
+    public function infolist(Schema $schema): Schema
+    {
+        $report = $this->getRecord();
+
+        return $schema->columns(1)->components($report instanceof ActivityReportModel ? ReportOverview::of($report) : []);
+    }
+
+    /**
+     * @return array<Action>
+     */
+    protected function getHeaderActions(): array
+    {
+        return [
+            GenerateAction::make(),
+            EditAction::make(),
+            ActivityReportResource::deleteAction(),
+        ];
+    }
+
+    /**
+     * @param  array<array-key, mixed>  $context
+     */
+    protected function deletedReportId(array $context): string
+    {
+        return (string) $this->getRecord()->getKey();
+    }
+}

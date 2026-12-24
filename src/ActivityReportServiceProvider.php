@@ -6,11 +6,19 @@ namespace Modules\ActivityReport;
 
 use App\Application\Modules\DTOs\PermissionDTO;
 use App\Modules\ModuleServiceProvider;
+use Illuminate\Console\Scheduling\Schedule;
 use Modules\ActivityReport\Application\Services\ActivityReportServiceInterface;
+use Modules\ActivityReport\Application\Services\DraftGeneratorInterface;
+use Modules\ActivityReport\Application\Services\ReportGenerationServiceInterface;
+use Modules\ActivityReport\Console\ReleaseAbandonedGenerationsCommand;
 use Modules\ActivityReport\Domain\Repositories\ActivityReportRepositoryInterface;
+use Modules\ActivityReport\Domain\Repositories\DraftRepositoryInterface;
+use Modules\ActivityReport\Infrastructure\Generation\DraftGenerator;
 use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityReportModel;
 use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Repositories\EloquentActivityReportRepository;
+use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Repositories\EloquentDraftRepository;
 use Modules\ActivityReport\Infrastructure\Services\ActivityReportService;
+use Modules\ActivityReport\Infrastructure\Services\ReportGenerationService;
 use Modules\ActivityReport\Policies\ActivityReportPolicy;
 
 /**
@@ -30,7 +38,32 @@ final class ActivityReportServiceProvider extends ModuleServiceProvider
         parent::register();
 
         $this->app->bind(ActivityReportRepositoryInterface::class, EloquentActivityReportRepository::class);
+        $this->app->bind(DraftRepositoryInterface::class, EloquentDraftRepository::class);
         $this->app->bind(ActivityReportServiceInterface::class, ActivityReportService::class);
+        $this->app->bind(DraftGeneratorInterface::class, DraftGenerator::class);
+        $this->app->bind(ReportGenerationServiceInterface::class, ReportGenerationService::class);
+    }
+
+    public function boot(): void
+    {
+        parent::boot();
+
+        if ($this->app->runningInConsole()) {
+            $this->commands([ReleaseAbandonedGenerationsCommand::class]);
+        }
+
+        $this->callAfterResolving(Schedule::class, static function (Schedule $schedule): void {
+            $schedule->command(ReleaseAbandonedGenerationsCommand::class)->everyFiveMinutes()->withoutOverlapping(10);
+        });
+    }
+
+    /**
+     * Figures and the public titles of activities. Whoever took part is only counted while a report
+     * is generated, and nothing of it is kept.
+     */
+    public function keepsNoPersonalData(): bool
+    {
+        return true;
     }
 
     /**

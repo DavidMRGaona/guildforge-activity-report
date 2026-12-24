@@ -40,7 +40,7 @@ final class ReportTableFitTest extends ModuleTestCase
         $this->assertCount(1, $actions);
         $group = array_first($actions);
         $this->assertInstanceOf(ActionGroup::class, $group);
-        $this->assertSame([RowDetailsAction::NAME, 'edit', 'delete'], array_keys($group->getFlatActions()));
+        $this->assertSame([RowDetailsAction::NAME, 'view', 'edit', 'delete'], array_keys($group->getFlatActions()));
     }
 
     public function test_secondary_columns_show_from_the_width_where_they_fit(): void

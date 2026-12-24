@@ -58,6 +58,11 @@ final readonly class ReportPeriod
         return $this->startsOn <= $other->endsOn && $other->startsOn <= $this->endsOn;
     }
 
+    public function equals(self $other): bool
+    {
+        return $this->startsOn == $other->startsOn && $this->endsOn == $other->endsOn;
+    }
+
     /**
      * «2026», or «2026-2027» when it crosses into another year
      */

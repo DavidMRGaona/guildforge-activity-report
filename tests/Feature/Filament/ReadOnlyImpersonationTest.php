@@ -9,12 +9,17 @@ use App\Infrastructure\Impersonation\ImpersonationContext;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\Testing\TestAction;
+use Illuminate\Support\Facades\Queue;
 use Livewire\Livewire;
 use Modules\ActivityReport\Application\Authorization\ActivityReportPermissions;
+use Modules\ActivityReport\Domain\Enums\ReportStatus;
 use Modules\ActivityReport\Filament\Resources\ActivityReportResource;
 use Modules\ActivityReport\Filament\Resources\ActivityReportResource\Pages\CreateActivityReport;
 use Modules\ActivityReport\Filament\Resources\ActivityReportResource\Pages\EditActivityReport;
 use Modules\ActivityReport\Filament\Resources\ActivityReportResource\Pages\ListActivityReports;
+use Modules\ActivityReport\Filament\Resources\ActivityReportResource\Pages\ViewActivityReport;
+use Modules\ActivityReport\Filament\Support\GenerateAction;
+use Modules\ActivityReport\Infrastructure\Jobs\GenerateReportJob;
 use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityReportModel;
 use Modules\ActivityReport\Tests\Support\ActsWithReportPermissions;
 use Modules\ActivityReport\Tests\Support\CreatesActivityReports;
@@ -67,6 +72,22 @@ final class ReadOnlyImpersonationTest extends ModuleTestCase
             ->assertNotified($this->refusal);
 
         $this->assertSame('2026', $report->refresh()->fiscal_year);
+    }
+
+    public function test_generating_does_nothing(): void
+    {
+        Queue::fake();
+        $report = $this->report('2026');
+
+        Livewire::test(ViewActivityReport::class, ['record' => $report->getKey()])
+            ->assertOk()
+            ->mountAction(GenerateAction::NAME)
+            ->assertMountedActionModalSee('La memoria no se genera mientras impersonas')
+            ->call('callMountedAction')
+            ->assertNotified($this->refusal);
+
+        $this->assertSame(ReportStatus::Draft, $report->refresh()->status);
+        Queue::assertNotPushed(GenerateReportJob::class);
     }
 
     public function test_deleting_does_nothing(): void

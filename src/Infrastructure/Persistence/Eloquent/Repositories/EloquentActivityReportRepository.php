@@ -6,6 +6,7 @@ namespace Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Repositorie
 
 use Illuminate\Database\Eloquent\Builder;
 use Modules\ActivityReport\Domain\Entities\ActivityReport;
+use Modules\ActivityReport\Domain\Enums\ReportStatus;
 use Modules\ActivityReport\Domain\Repositories\ActivityReportRepositoryInterface;
 use Modules\ActivityReport\Domain\ValueObjects\FiscalYear;
 use Modules\ActivityReport\Domain\ValueObjects\ReportPeriod;
@@ -48,6 +49,29 @@ final readonly class EloquentActivityReportRepository implements ActivityReportR
         ActivityReportModel::query()->findOrFail($report->id)->fill($this->editable($report))->save();
     }
 
+    public function saveGeneration(ActivityReport $report): void
+    {
+        ActivityReportModel::query()->findOrFail($report->id)->forceFill([
+            'status' => $report->status,
+            'generated_at' => $report->generatedAt,
+            'generation_id' => $report->generation?->id,
+            'generation_requested_at' => $report->generation?->requestedAt,
+            'generation_started_at' => $report->generation?->startedAt,
+            'generation_problem' => $report->problem,
+        ])->save();
+    }
+
+    public function beingGenerated(): array
+    {
+        $ids = [];
+
+        foreach (ActivityReportModel::query()->where('status', ReportStatus::Generating)->get(['id']) as $report) {
+            $ids[] = $report->id;
+        }
+
+        return $ids;
+    }
+
     public function delete(string $id): void
     {
         ActivityReportModel::query()->whereKey($id)->delete();
@@ -73,6 +97,8 @@ final readonly class EloquentActivityReportRepository implements ActivityReportR
             period: ReportPeriod::between($model->starts_on, $model->ends_on),
             status: $model->status,
             generatedAt: $model->generated_at?->toDateTimeImmutable(),
+            generation: $model->generation(),
+            problem: $model->generation_problem,
         );
     }
 }
