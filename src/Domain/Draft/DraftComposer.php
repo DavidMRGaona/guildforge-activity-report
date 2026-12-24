@@ -151,7 +151,10 @@ final readonly class DraftComposer
         $people = new DistinctPeople;
         $known = false;
         $partial = false;
-        $withoutAccount = 0;
+        $groups = 0;
+        $someoneWithoutAccount = false;
+        $itself = $read[$key->value()] ?? null;
+        $guests = $itself instanceof ReadActivity ? $itself->volunteers->guests ?? 0 : $earlier[$key->value()]->volunteers->guests ?? 0;
 
         foreach ([$key, ...$within] as $part) {
             $now = $read[$part->value()] ?? null;
@@ -172,7 +175,8 @@ final readonly class DraftComposer
             if ($now->volunteers instanceof People) {
                 $people->add($now->volunteers);
                 $known = true;
-                $withoutAccount += $now->volunteers->withoutAccount() > 0 ? 1 : 0;
+                $groups++;
+                $someoneWithoutAccount = $someoneWithoutAccount || $now->volunteers->withoutAccount() > 0;
             } elseif ($now->facts->kind !== PeriodActivityKind::Event) {
                 // An event never says who organizes it, but a game or a tournament usually does
                 $partial = true;
@@ -186,7 +190,7 @@ final readonly class DraftComposer
             $known = true;
         }
 
-        return $known ? new VolunteerFigures($people->count(), $partial || $withoutAccount > 1) : new VolunteerFigures(null);
+        return $known ? new VolunteerFigures($people->count(), $partial || ($groups > 1 && $someoneWithoutAccount), $guests) : new VolunteerFigures(null);
     }
 
     /**
@@ -216,6 +220,7 @@ final readonly class DraftComposer
     {
         $count = 0;
         $attendances = $members = $nonMembers = $noData = 0;
+        $guestAttendances = $guestVolunteers = 0;
         $withoutAttendance = $withoutVolunteers = 0;
         $people = new DistinctPeople;
         $volunteers = new DistinctPeople;
@@ -228,6 +233,7 @@ final readonly class DraftComposer
 
             $now = $read[$key] ?? null;
             $partial = $partial || ! $now instanceof ReadActivity;
+            $guestVolunteers += $activity->volunteers->guests;
 
             if ($now?->volunteers instanceof People) {
                 $volunteers->add($now->volunteers);
@@ -255,6 +261,7 @@ final readonly class DraftComposer
             $members += (int) $activity->attendance->members;
             $nonMembers += (int) $activity->attendance->nonMembers;
             $noData += (int) $activity->attendance->noData;
+            $guestAttendances += (int) $activity->attendance->guests;
 
             if ($now?->attendees instanceof People) {
                 $people->add($now->attendees);
@@ -274,11 +281,14 @@ final readonly class DraftComposer
             nonMembers: $noneKnown ? null : $nonMembers,
             noData: $noneKnown ? null : $noData,
             withoutAttendance: $withoutAttendance,
+            guestAttendances: $noneKnown ? null : $guestAttendances,
             people: $noneKnown ? null : $people->count(),
             volunteers: $count > 0 && $withoutVolunteers === $count ? null : $volunteers->count(),
+            guestVolunteers: $guestVolunteers,
             withoutVolunteers: $withoutVolunteers,
             partial: $partial,
             upcoming: $this->upcoming($web, $activities),
+            apart: count(array_filter($activities, static fn (ReportActivity $activity): bool => ! $activity->state->counts())),
         );
     }
 
@@ -308,7 +318,14 @@ final readonly class DraftComposer
     {
         $before = [];
         foreach ($previous as $campaign) {
-            $before[$campaign->source.' '.$campaign->campaignId] = $campaign;
+            $before[$campaign->source.' '.$campaign->campaignId] = [
+                'players' => $campaign->players,
+                'members' => $campaign->members,
+                'nonMembers' => $campaign->nonMembers,
+                'noData' => $campaign->noData,
+                'guestAttendances' => $campaign->guestAttendances,
+                'partial' => true,
+            ];
         }
 
         $sessions = [];
@@ -322,9 +339,7 @@ final readonly class DraftComposer
         foreach ($sessions as $key => $ofCampaign) {
             usort($ofCampaign, static fn (ReportActivity $a, ReportActivity $b): int => $a->facts->startsAt <=> $b->facts->startsAt);
             $last = array_last($ofCampaign)->facts;
-            $players = $web->answered($last->key->source)
-                ? $this->players($ofCampaign, $read, $membership)
-                : ['players' => $before[$key]->players ?? null, 'members' => $before[$key]->members ?? null, 'nonMembers' => $before[$key]->nonMembers ?? null, 'noData' => $before[$key]->noData ?? null, 'partial' => true];
+            $players = $web->answered($last->key->source) ? $this->players($ofCampaign, $read, $membership) : $before[$key] ?? null;
 
             $campaigns[] = new CampaignFigures(
                 source: $last->key->source,
@@ -332,11 +347,12 @@ final readonly class DraftComposer
                 title: $last->campaignTitle ?? $last->title,
                 sessions: count($ofCampaign),
                 sessionsInEvents: count(array_filter($ofCampaign, static fn (ReportActivity $session): bool => $session->parent instanceof ActivityKey)),
-                players: $players['players'],
-                members: $players['members'],
-                nonMembers: $players['nonMembers'],
-                noData: $players['noData'],
-                partial: $players['partial'],
+                players: $players['players'] ?? null,
+                members: $players['members'] ?? null,
+                nonMembers: $players['nonMembers'] ?? null,
+                noData: $players['noData'] ?? null,
+                guestAttendances: $players['guestAttendances'] ?? null,
+                partial: $players['partial'] ?? false,
             );
         }
 
@@ -346,13 +362,14 @@ final readonly class DraftComposer
     /**
      * @param  list<ReportActivity>  $sessions  from the first to the last
      * @param  array<string, ReadActivity>  $read
-     * @return array{players: int|null, members: int|null, nonMembers: int|null, noData: int|null, partial: bool}
+     * @return array{players: int, members: int|null, nonMembers: int|null, noData: int|null, guestAttendances: int, partial: bool}|null
      */
-    private function players(array $sessions, array $read, MembershipBook $membership): array
+    private function players(array $sessions, array $read, MembershipBook $membership): ?array
     {
+        $players = new DistinctPeople;
         $lastDay = [];
-        $withoutAccount = new People;
-        $groups = 0;
+        $guestAttendances = 0;
+        $someoneWithoutAccount = false;
         $known = 0;
 
         foreach ($sessions as $session) {
@@ -363,32 +380,32 @@ final readonly class DraftComposer
             }
 
             $known++;
+            $players->add($activity->attendees);
+            $guestAttendances += $activity->attendees->guests;
+            $someoneWithoutAccount = $someoneWithoutAccount || $activity->attendees->withoutAccount() > 0;
+
             foreach ($activity->attendees->accounts as $account) {
                 $lastDay[$account] = $activity->day;
-            }
-
-            $groups += $activity->attendees->withoutAccount() > 0 ? 1 : 0;
-            if ($activity->attendees->withoutAccount() > $withoutAccount->withoutAccount()) {
-                $withoutAccount = new People([], $activity->attendees->guests, $activity->attendees->unidentified);
             }
         }
 
         if ($known === 0) {
-            return ['players' => null, 'members' => null, 'nonMembers' => null, 'noData' => null, 'partial' => false];
+            return null;
         }
 
-        $figures = AttendanceFigures::of(
-            new People(array_map(strval(...), array_keys($lastDay)), $withoutAccount->guests, $withoutAccount->unidentified),
+        $withAccount = AttendanceFigures::of(
+            new People(array_map(strval(...), array_keys($lastDay))),
             AttendanceBasis::Actual,
             static fn (string $account) => $membership->statusOf($account, $lastDay[$account]),
         );
 
         return [
-            'players' => $figures->total,
-            'members' => $figures->members,
-            'nonMembers' => $figures->nonMembers,
-            'noData' => $figures->noData,
-            'partial' => $groups > 1 || $known < count($sessions),
+            'players' => $players->count(),
+            'members' => $withAccount->members,
+            'nonMembers' => $withAccount->nonMembers,
+            'noData' => $withAccount->noData,
+            'guestAttendances' => $guestAttendances,
+            'partial' => $known < count($sessions) || ($known > 1 && $someoneWithoutAccount),
         ];
     }
 }

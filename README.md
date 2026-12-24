@@ -41,17 +41,18 @@ El trabajo pregunta a tres contratos del core, siempre fuera de una transacción
 - **Una cifra que no se conoce es `null` y se escribe "No se sabe"**, nunca 0. Pasa con un evento cuyos participantes no se pueden leer y con uno en el que nadie se apuntó por la web, porque puede que no usara inscripciones.
 - Los asistentes de un evento son inscripciones confirmadas y jugadores de sus mesas, no asistencia comprobada, y se dice en cada uno.
 - **Resumen**: suma solo las actividades de primer nivel. Cuando de alguna no se conoce la asistencia, el total es la suma de las conocidas y dice cuántas faltan. Si no se conoce ninguna, no hay total.
-- **Personas distintas**: "al menos N". Las cuentas se cuentan una vez en todo el periodo. A quien no tiene cuenta no se le puede distinguir de una actividad a otra, así que de esas personas solo suman las de la actividad que más tuvo: sumar las de todas daría una cifra que podría ser mayor que la real.
-- **Voluntarios**: quienes organizaron o dirigieron, con la misma cuenta. Quien dirige una partida de un evento cuenta como asistente del evento y también como voluntario.
-- **Jugadores de una campaña**: los distintos de sus sesiones. Socio o no, según la última sesión que jugó cada uno.
+- **Personas distintas**: "al menos N", un mínimo seguro. N es el mayor de dos números: las cuentas distintas de todo el periodo, y las personas de la actividad con más gente. No se suman cuentas e invitados: el mismo invitado puede venir diez veces, y quien vino como invitado en enero puede tener cuenta en febrero. Para la actividad con más gente valen también las cifras de una lectura anterior que sigan sumando.
+- **Asistencias de personas sin cuenta**: se dicen al lado, una por cada vez que alguien vino sin cuenta. Quien ya no se puede identificar no está ahí, sino en "sin datos".
+- **Voluntarios**: quienes organizaron o dirigieron, con la misma regla. Quien dirige una partida de un evento cuenta como asistente del evento y también como voluntario.
+- **Jugadores de una campaña**: la misma regla con sus sesiones. De quienes tienen cuenta se dice si eran socios, según la última sesión que jugó cada uno.
 - **Socios de la asociación**: al inicio, altas, bajas, al cierre y por edades (de 14 a 30 años y resto), con el motivo cuando algo no se sabe.
 
 ### Regenerar
 
 - Cada actividad se reconoce por su origen y su id en la web, y conserva su fila de una generación a otra. Regenerar solo escribe los valores de la web en `activity_report_activities`. Lo que corrija la junta irá en otro sitio, así que no se puede pisar.
 - **Solo un origen que contesta cambia lo suyo.** Si uno falla, o su módulo está desactivado, lo que ya había se queda como estaba, sigue sumando y la memoria lo dice. Si falla la lectura de eventos, las partidas siguen dentro de los eventos que ya había.
-- Lo que un origen leído ya no da se marca y deja de sumar, sin borrarse. Si vuelve, se desmarca. Tampoco suma lo que se aplaza a una fecha por llegar ni lo que queda fuera si se cambia el periodo.
-- Si no se pueden leer los participantes de un evento que ya tenía cifra, se conserva la anterior y se avisa. Lo mismo con las cifras de socios de la asociación, mientras el periodo sea el mismo.
+- Lo que un origen leído ya no da se marca y deja de sumar, sin borrarse. Si vuelve, se desmarca. Tampoco suma lo que se aplaza a una fecha por llegar ni lo que queda fuera si se cambia el periodo. El resumen dice cuántas hay que no suman.
+- Si no se pueden leer los participantes de un evento que ya tenía cifra, se conserva la anterior entera (total, socios, no socios y sin datos) y se avisa. Como no se guarda quiénes fueron, esas personas no se pueden añadir a las distintas, y el resumen lo dice. Lo mismo con las cifras de socios de la asociación, mientras el periodo sea el mismo.
 
 ### Si algo va mal
 
@@ -63,7 +64,8 @@ El trabajo pregunta a tres contratos del core, siempre fuera de una transacción
 
 ### Límites conocidos
 
-- "Al menos" no puede saber que un invitado se hizo después una cuenta: contaría dos veces. Tampoco que una cuenta desactivada, que en un evento va sin identificar, jugó también una partida suelta.
+- Las personas distintas suelen ser más que el mínimo que se dice, sobre todo si vienen muchos invitados.
+- Dentro de un mismo evento, alguien que se apuntó como invitado y además con su cuenta puede contar dos veces: lo decide el contrato de participantes, que solo los reconoce por el correo.
 - Cuando un origen no se ha podido leer, sus personas no se pueden comparar con las demás, porque no se guarda quiénes eran. Las personas distintas pueden bajar hasta que se lea otra vez, y la memoria lo dice.
 - Quién era socio se pregunta una vez por cada día con actividades (y por cada 500 cuentas de ese día), que es como lo ofrece el contrato.
 - Los módulos inactivos o desinstalados se nombran, pero no se sabe si tenían actividades.
@@ -97,4 +99,4 @@ vendor/bin/phpunit -c modules/activity-report/phpunit.xml
 sh scripts/check-module-quality.sh all activity-report
 ```
 
-El cálculo está en `src/Domain/Draft` y no toca la base de datos: `DraftComposer` recibe lo que contesta la web y lo que ya había, y devuelve cifras. `OverlapRaceTest` y `GenerationRaceTest` usan dos conexiones reales y solo corren en PostgreSQL.
+El cálculo está en `src/Domain/Draft` y no toca la base de datos. Las personas distintas se calculan solo en `DistinctPeople`. `DraftComposer` recibe lo que contesta la web y lo que ya había, y devuelve cifras. `OverlapRaceTest` y `GenerationRaceTest` usan dos conexiones reales y solo corren en PostgreSQL.

@@ -21,6 +21,7 @@ use Illuminate\Database\Eloquent\Model;
  * @property int|null $players_members
  * @property int|null $players_non_members
  * @property int|null $players_no_data
+ * @property int|null $players_guest_attendances
  * @property bool $players_partial
  */
 final class ActivityReportCampaignModel extends Model
@@ -46,6 +47,7 @@ final class ActivityReportCampaignModel extends Model
             'players_members' => 'integer',
             'players_non_members' => 'integer',
             'players_no_data' => 'integer',
+            'players_guest_attendances' => 'integer',
             'players_partial' => 'boolean',
         ];
     }

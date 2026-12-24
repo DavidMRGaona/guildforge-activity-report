@@ -77,8 +77,9 @@ final class GenerationTest extends ModuleTestCase
 
         $draft = $report->draft;
         $this->assertInstanceOf(ActivityReportDraftModel::class, $draft);
-        // Of three accounts and the most people without one in a single activity
+        // Three accounts, and six people at the event
         $this->assertSame([2, 9, 3, 5, 1, 6, 2, 0], [$draft->activities, $draft->attendances, $draft->attendances_members, $draft->attendances_non_members, $draft->attendances_no_data, $draft->people, $draft->volunteers, $draft->without_attendance]);
+        $this->assertSame([3, 0, 2, 1], [$draft->attendances_guests, $draft->volunteers_guests, $event->attendees_guests, $loose->attendees_guests]);
         // Each day as people read it, once
         $this->assertSame(['2026-03-14', '2026-05-01'], array_column($this->members->askedMembers, 'day'));
     }

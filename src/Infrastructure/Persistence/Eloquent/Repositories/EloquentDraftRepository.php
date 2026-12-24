@@ -81,8 +81,8 @@ final readonly class EloquentDraftRepository implements DraftRepositoryInterface
                     access: $model->access,
                 ),
                 state: $model->state,
-                attendance: AttendanceFigures::restore($model->attendance_basis, $model->attendees, $model->attendees_members, $model->attendees_non_members, $model->attendees_no_data, $model->attendance_notice),
-                volunteers: new VolunteerFigures($model->volunteers, $model->volunteers_partial),
+                attendance: AttendanceFigures::restore($model->attendance_basis, $model->attendees, $model->attendees_members, $model->attendees_non_members, $model->attendees_no_data, $model->attendees_guests, $model->attendance_notice),
+                volunteers: new VolunteerFigures($model->volunteers, $model->volunteers_partial, $model->volunteers_guests),
                 parent: $parent instanceof ActivityReportActivityModel ? $this->keyOf($parent) : null,
             );
         })->all());
@@ -165,8 +165,10 @@ final readonly class EloquentDraftRepository implements DraftRepositoryInterface
             'attendees_members' => $activity->attendance->members,
             'attendees_non_members' => $activity->attendance->nonMembers,
             'attendees_no_data' => $activity->attendance->noData,
+            'attendees_guests' => $activity->attendance->guests,
             'volunteers' => $activity->volunteers->count,
             'volunteers_partial' => $activity->volunteers->partial,
+            'volunteers_guests' => $activity->volunteers->guests,
         ];
     }
 
@@ -193,6 +195,7 @@ final readonly class EloquentDraftRepository implements DraftRepositoryInterface
                 'players_members' => $campaign->members,
                 'players_non_members' => $campaign->nonMembers,
                 'players_no_data' => $campaign->noData,
+                'players_guest_attendances' => $campaign->guestAttendances,
                 'players_partial' => $campaign->partial,
                 'created_at' => $now,
                 'updated_at' => $now,
@@ -212,13 +215,16 @@ final readonly class EloquentDraftRepository implements DraftRepositoryInterface
             'ends_on' => $generated->period->endsOn->format('Y-m-d'),
             'activities' => $totals->activities,
             'upcoming' => $totals->upcoming,
+            'apart' => $totals->apart,
             'attendances' => $totals->attendances,
             'attendances_members' => $totals->members,
             'attendances_non_members' => $totals->nonMembers,
             'attendances_no_data' => $totals->noData,
+            'attendances_guests' => $totals->guestAttendances,
             'without_attendance' => $totals->withoutAttendance,
             'people' => $totals->people,
             'volunteers' => $totals->volunteers,
+            'volunteers_guests' => $totals->guestVolunteers,
             'without_volunteers' => $totals->withoutVolunteers,
             'is_partial' => $totals->partial,
             'membership_unreadable' => $notes->membershipUnreadable,
@@ -260,6 +266,7 @@ final readonly class EloquentDraftRepository implements DraftRepositoryInterface
             members: $model->players_members,
             nonMembers: $model->players_non_members,
             noData: $model->players_no_data,
+            guestAttendances: $model->players_guest_attendances,
             partial: $model->players_partial,
         );
     }

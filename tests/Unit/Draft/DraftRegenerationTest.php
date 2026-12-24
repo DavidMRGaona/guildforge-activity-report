@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\ActivityReport\Tests\Unit\Draft;
 
+use App\Domain\Authorization\Enums\AssociationMembershipStatus;
 use App\Domain\PeriodActivities\PeriodActivityKind;
 use Modules\ActivityReport\Domain\Draft\ActivityState;
 use Modules\ActivityReport\Domain\Draft\AttendanceNotice;
@@ -36,6 +37,7 @@ final class DraftRegenerationTest extends TestCase
 
         $this->assertSame(ActivityState::Gone, $this->find($gone, 'g')->state);
         $this->assertSame(1, $this->attendanceOf($gone, 'g')['total']);
+        $this->assertSame(1, $gone->totals->apart);
         $this->assertSame([1, 1, 1, false], [$gone->totals->activities, $gone->totals->attendances, $gone->totals->people, $gone->totals->partial]);
 
         $back = $this->compose([$this->game('g', new People(['a', 'x'])), $this->game('other', new People(['b']))], before: $gone);
@@ -54,10 +56,10 @@ final class DraftRegenerationTest extends TestCase
         $after = $this->compose([$this->tournament('t', new People(['a']), new People(['dm']))], before: $first, answered: [self::EVENTS, self::TOURNAMENTS]);
 
         $this->assertSame(ActivityState::Kept, $this->find($after, 'g')->state);
-        $this->assertSame([2, 7], [$after->totals->activities, $after->totals->attendances]);
+        $this->assertSame([2, 7, 0], [$after->totals->activities, $after->totals->attendances, $after->totals->apart]);
         $this->assertSame(2, $this->find($after, 'g')->volunteers->count);
-        // Nobody's account is kept, so the largest activity is all that can be said
-        $this->assertSame([6, 2, true], [$after->totals->people, $after->totals->volunteers, $after->totals->partial]);
+        // Nobody's account is kept, but the busiest activity still counts, and so do its guests
+        $this->assertSame([6, 2, 4, true], [$after->totals->people, $after->totals->volunteers, $after->totals->guestAttendances, $after->totals->partial]);
     }
 
     public function test_something_gone_stays_gone_while_its_source_does_not_answer(): void
@@ -149,12 +151,16 @@ final class DraftRegenerationTest extends TestCase
     public function test_an_event_whose_attendance_cannot_be_read_now_keeps_the_figure_and_says_so(): void
     {
         $first = $this->compose([$this->event('e', new People(['a', 'x']))]);
+        $book = $this->membership();
+        // Whoever was a member is another answer now: the figure of before is not mixed with it
+        $book->write('2026-03-14', ['a' => AssociationMembershipStatus::NotMember]);
 
-        $after = $this->compose([$this->event('e', null, otherwise: AttendanceNotice::Unreadable)], before: $first);
+        $after = $this->compose([$this->event('e', null, otherwise: AttendanceNotice::Unreadable), $this->game('g', new People(['b', 'c', 'y']))], before: $first, membership: $book);
 
         $this->assertSame(['total' => 2, 'members' => 1, 'nonMembers' => 1, 'noData' => 0], $this->attendanceOf($after, 'e'));
         $this->assertSame(AttendanceNotice::Earlier, $this->find($after, 'e')->attendance->notice);
-        $this->assertSame([2, true], [$after->totals->people, $after->totals->partial]);
+        // Nobody knows who a and x were any more, so they are not added to the three of the game
+        $this->assertSame([5, 3, true], [$after->totals->attendances, $after->totals->people, $after->totals->partial]);
 
         $read = $this->compose([$this->event('e', null)], before: $after);
         $this->assertNull($this->attendanceOf($read, 'e')['total'], 'Read with nobody is an answer');
@@ -167,7 +173,7 @@ final class DraftRegenerationTest extends TestCase
         $after = $this->compose([], [$this->facts(self::GAMES, 'g', PeriodActivityKind::GameSession, '2026-11-01')], $first);
 
         $this->assertSame(ActivityState::Upcoming, $this->find($after, 'g')->state);
-        $this->assertSame([0, 1], [$after->totals->activities, $after->totals->upcoming]);
+        $this->assertSame([0, 1, 1], [$after->totals->activities, $after->totals->upcoming, $after->totals->apart]);
     }
 
     public function test_an_activity_out_of_a_shorter_period_does_not_count_whoever_answers(): void
@@ -177,7 +183,7 @@ final class DraftRegenerationTest extends TestCase
         foreach ([[self::GAMES], []] as $answered) {
             $shorter = $this->compose([], before: $first, answered: $answered, until: '2026-05-01');
             $this->assertSame(ActivityState::OutOfPeriod, $this->find($shorter, 'g')->state);
-            $this->assertSame(0, $shorter->totals->activities);
+            $this->assertSame([0, 1], [$shorter->totals->activities, $shorter->totals->apart]);
         }
     }
 

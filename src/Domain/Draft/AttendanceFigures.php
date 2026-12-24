@@ -9,7 +9,8 @@ use App\Domain\PeriodActivities\AttendanceBasis;
 
 /**
  * How many people attended, told apart in members of the association that day, non-members and those
- * of whom it is not known. The three always add up to the total. When the attendance is not known
+ * of whom it is not known. The three always add up to the total. `guests` are the non-members without
+ * an account, who cannot be told apart from one activity to another. When the attendance is not known
  * every figure is null, never a 0, and the notice says why.
  */
 final readonly class AttendanceFigures
@@ -20,6 +21,7 @@ final readonly class AttendanceFigures
         public ?int $members,
         public ?int $nonMembers,
         public ?int $noData,
+        public ?int $guests,
         public ?AttendanceNotice $notice,
     ) {}
 
@@ -42,20 +44,20 @@ final readonly class AttendanceFigures
             };
         }
 
-        return new self($basis, $members + $nonMembers + $noData, $members, $nonMembers, $noData, null);
+        return new self($basis, $members + $nonMembers + $noData, $members, $nonMembers, $noData, $people->guests, null);
     }
 
     public static function unknown(AttendanceNotice $why): self
     {
-        return new self(AttendanceBasis::Unknown, null, null, null, null, $why);
+        return new self(AttendanceBasis::Unknown, null, null, null, null, null, $why);
     }
 
     /**
      * As they were stored
      */
-    public static function restore(AttendanceBasis $basis, ?int $total, ?int $members, ?int $nonMembers, ?int $noData, ?AttendanceNotice $notice): self
+    public static function restore(AttendanceBasis $basis, ?int $total, ?int $members, ?int $nonMembers, ?int $noData, ?int $guests, ?AttendanceNotice $notice): self
     {
-        return new self($basis, $total, $members, $nonMembers, $noData, $notice);
+        return new self($basis, $total, $members, $nonMembers, $noData, $guests, $notice);
     }
 
     /**

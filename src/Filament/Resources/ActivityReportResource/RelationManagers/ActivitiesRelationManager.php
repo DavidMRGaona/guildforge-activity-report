@@ -182,7 +182,7 @@ final class ActivitiesRelationManager extends RelationManager
     }
 
     /**
-     * «12 sesiones, 2 de ellas dentro de un evento · 5 jugadores (4 socios, 1 no socio)»
+     * «12 sesiones, 2 de ellas dentro de un evento · 5 jugadores (con cuenta: 4 socios, 1 no socio)»
      */
     private function describe(ActivityReportCampaignModel $campaign): string
     {
@@ -208,7 +208,9 @@ final class ActivitiesRelationManager extends RelationManager
             $split .= ', '.DraftTexts::text('activities.players_no_data', ['count' => DraftTexts::number($campaign->players_no_data)]);
         }
 
-        return "{$sessions} · {$players} ({$split})";
+        $guests = (int) $campaign->players_guest_attendances;
+
+        return "{$sessions} · {$players} ({$split})".($guests > 0 ? ' · '.DraftTexts::choice('activities.players_guests', $guests) : '');
     }
 
     /**

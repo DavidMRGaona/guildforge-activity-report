@@ -17,13 +17,16 @@ use Illuminate\Support\Carbon;
  * @property Carbon $ends_on
  * @property int $activities
  * @property int $upcoming
+ * @property int $apart
  * @property int|null $attendances
  * @property int|null $attendances_members
  * @property int|null $attendances_non_members
  * @property int|null $attendances_no_data
+ * @property int|null $attendances_guests
  * @property int $without_attendance
  * @property int|null $people
  * @property int|null $volunteers
+ * @property int $volunteers_guests
  * @property int $without_volunteers
  * @property bool $is_partial
  * @property bool $membership_unreadable
@@ -71,13 +74,16 @@ final class ActivityReportDraftModel extends Model
             'ends_on' => 'date:Y-m-d',
             'activities' => 'integer',
             'upcoming' => 'integer',
+            'apart' => 'integer',
             'attendances' => 'integer',
             'attendances_members' => 'integer',
             'attendances_non_members' => 'integer',
             'attendances_no_data' => 'integer',
+            'attendances_guests' => 'integer',
             'without_attendance' => 'integer',
             'people' => 'integer',
             'volunteers' => 'integer',
+            'volunteers_guests' => 'integer',
             'without_volunteers' => 'integer',
             'is_partial' => 'boolean',
             'membership_unreadable' => 'boolean',

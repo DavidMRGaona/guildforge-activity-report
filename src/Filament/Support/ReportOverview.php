@@ -106,7 +106,7 @@ final readonly class ReportOverview
         return Section::make(DraftTexts::text('summary.title'))
             ->description(ReportTexts::period(ReportPeriod::between($draft->starts_on, $draft->ends_on)))
             ->schema([
-                $this->figure('activities', DraftTexts::number($draft->activities)),
+                $this->figure('activities', DraftTexts::number($draft->activities), [$draft->apart > 0 ? DraftTexts::choice('summary.apart', $draft->apart) : null]),
                 $this->figure('attendances', DraftTexts::number($draft->attendances), [$missing]),
                 // Without this a 0 would pass for «no member came» when it is only that nobody knows
                 $this->figure('members', DraftTexts::number($draft->attendances_members), [$hasNoData ? DraftTexts::text('summary.members_help') : null]),
@@ -114,10 +114,15 @@ final readonly class ReportOverview
                 ...$hasNoData
                     ? [$this->figure('no_data', DraftTexts::number($draft->attendances_no_data), [DraftTexts::text('summary.no_data_help')])]
                     : [],
-                $this->figure('people', DraftTexts::atLeast($draft->people), [DraftTexts::text('summary.people_help'), $partial]),
-                $this->figure('volunteers', DraftTexts::atLeast($draft->volunteers), [DraftTexts::text('summary.volunteers_help'), $unknownVolunteers]),
+                $this->figure('people', DraftTexts::atLeast($draft->people), [$this->withoutAccount('people_guests', (int) $draft->attendances_guests), DraftTexts::text('summary.people_help'), $partial]),
+                $this->figure('volunteers', DraftTexts::atLeast($draft->volunteers), [DraftTexts::text('summary.volunteers_help'), $this->withoutAccount('volunteers_guests', $draft->volunteers_guests), $unknownVolunteers]),
             ])
             ->columns(['default' => 2, 'xl' => 4]);
+    }
+
+    private function withoutAccount(string $key, int $times): ?string
+    {
+        return $times > 0 ? DraftTexts::choice('summary.'.$key, $times) : null;
     }
 
     /**

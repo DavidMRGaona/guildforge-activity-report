@@ -46,8 +46,10 @@ use Modules\ActivityReport\Domain\Draft\AttendanceNotice;
  * @property int|null $attendees_members
  * @property int|null $attendees_non_members
  * @property int|null $attendees_no_data
+ * @property int|null $attendees_guests
  * @property int|null $volunteers
  * @property bool $volunteers_partial
+ * @property int $volunteers_guests
  * @property-read ActivityReportActivityModel|null $parent
  * @property-read Collection<int, ActivityReportActivityModel> $within
  */
@@ -102,8 +104,10 @@ final class ActivityReportActivityModel extends Model
             'attendees_members' => 'integer',
             'attendees_non_members' => 'integer',
             'attendees_no_data' => 'integer',
+            'attendees_guests' => 'integer',
             'volunteers' => 'integer',
             'volunteers_partial' => 'boolean',
+            'volunteers_guests' => 'integer',
         ];
     }
 }

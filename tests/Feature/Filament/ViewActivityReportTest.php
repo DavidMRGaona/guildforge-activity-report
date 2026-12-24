@@ -174,9 +174,11 @@ final class ViewActivityReportTest extends ModuleTestCase
         $this->page($this->generate($this->report('2026')))
             ->assertSee('Falta 1 actividad cuya asistencia no se conoce.')
             ->assertSee('Al menos 4')
+            ->assertSee('Hay 1 asistencia de alguien sin cuenta.')
             ->assertSee('Sin datos')
             ->assertSee('Queda 1 actividad por celebrar')
             ->assertSee('No se ha podido leer: Torneos')
+            ->assertDontSee('que no suma')
             ->assertSee('Módulos que no están en marcha: forum')
             ->assertSee('Módulos desinstalados: Reservas')
             ->assertSeeInOrder(['Al inicio', '10', 'Altas', '3', 'Bajas', '2', 'Al cierre', '11', 'El 15/06/2026'])
@@ -221,6 +223,7 @@ final class ViewActivityReportTest extends ModuleTestCase
         ]);
         $report = $this->generate($report);
 
+        $this->page($report)->assertSee('Hay 1 más que no suma.');
         $this->activities($report)
             ->assertCanSeeTableRecords([$this->stored($report, self::EVENT)])
             ->assertCountTableRecords(1)
@@ -234,7 +237,7 @@ final class ViewActivityReportTest extends ModuleTestCase
             ->assertSee('De 1 persona no se sabe si era socia.')
             ->set('activeTab', 'campaigns')
             ->assertSee('La Marca del Este')
-            ->assertSee('1 sesión · 1 jugador (0 socios, 1 no socios)')
+            ->assertSee('1 sesión · 1 jugador (con cuenta: 0 socios, 1 no socios)')
             ->set('activeTab', 'within')
             ->assertCanSeeTableRecords([$this->stored($report, 'inside')])
             ->assertCountTableRecords(1)

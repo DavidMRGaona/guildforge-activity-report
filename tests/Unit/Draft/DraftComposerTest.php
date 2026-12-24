@@ -11,6 +11,7 @@ use Modules\ActivityReport\Domain\Draft\ActivityState;
 use Modules\ActivityReport\Domain\Draft\AttendanceNotice;
 use Modules\ActivityReport\Domain\Draft\MembershipBook;
 use Modules\ActivityReport\Domain\Draft\People;
+use Modules\ActivityReport\Domain\Draft\ReadActivity;
 use Modules\ActivityReport\Tests\Support\BuildsWebActivities;
 use PHPUnit\Framework\TestCase;
 
@@ -139,17 +140,59 @@ final class DraftComposerTest extends TestCase
         $this->assertSame([0, 0, 0, 0, 0, 0, 0, false], [$totals->activities, $totals->attendances, $totals->members, $totals->people, $totals->volunteers, $totals->withoutAttendance, $totals->upcoming, $totals->partial]);
     }
 
-    public function test_accounts_are_different_people_once_and_guests_only_within_an_activity(): void
+    public function test_the_different_people_are_the_larger_of_the_accounts_and_the_busiest_activity(): void
+    {
+        $games = [
+            $this->game('g1', new People(['a', 'b'], guests: 3), new People(['dm'])),
+            $this->game('g2', new People(['a', 'x'], guests: 2, unidentified: 2), new People(['dm', 'c'], guests: 1)),
+        ];
+
+        $busiest = $this->compose($games)->totals;
+        // Three accounts, and six people in the second game
+        $this->assertSame([11, 6], [$busiest->attendances, $busiest->people]);
+        // The two nobody can identify are no data, not people without an account
+        $this->assertSame([5, 2], [$busiest->guestAttendances, $busiest->noData]);
+        $this->assertSame([3, 1], [$busiest->volunteers, $busiest->guestVolunteers]);
+
+        $accounts = $this->compose([...$games, $this->game('g3', new People(['c', 'd', 'e'])), $this->game('g4', new People(['f', 'h', 'i']))])->totals;
+        $this->assertSame([17, 9, 5], [$accounts->attendances, $accounts->people, $accounts->guestAttendances]);
+    }
+
+    /**
+     * She came as a guest and opened an account later: one person, never two
+     */
+    public function test_a_guest_who_later_has_an_account_is_not_counted_twice(): void
+    {
+        $totals = $this->compose([
+            $this->game('january', new People(guests: 1), new People(guests: 1)),
+            $this->game('march', new People(['a']), new People(['a']), day: '2026-04-10'),
+        ])->totals;
+
+        $this->assertSame([2, 1, 1], [$totals->attendances, $totals->people, $totals->guestAttendances]);
+        $this->assertSame([1, 1], [$totals->volunteers, $totals->guestVolunteers]);
+    }
+
+    /**
+     * The same guest at ten games: one person and ten attendances
+     */
+    public function test_a_guest_who_comes_ten_times_is_not_ten_people(): void
+    {
+        $totals = $this->compose(array_map(fn (int $game): ReadActivity => $this->game("g{$game}", new People(guests: 1), new People(guests: 1)), range(1, 10)))->totals;
+
+        $this->assertSame([10, 1, 10], [$totals->attendances, $totals->people, $totals->guestAttendances]);
+        $this->assertSame([1, 10], [$totals->volunteers, $totals->guestVolunteers]);
+    }
+
+    public function test_the_guests_that_ran_the_games_of_an_event_are_counted_once_each_time(): void
     {
         $draft = $this->compose([
-            $this->game('g1', new People(['a', 'b'], guests: 3), new People(['dm'])),
-            $this->game('g2', new People(['a', 'x'], guests: 2, unidentified: 2), new People(['dm', 'c'])),
+            $this->event('e', new People(['a'])),
+            $this->game('g1', new People(['a']), new People(['dm'], guests: 1), 'e'),
+            $this->game('g2', new People(['a']), new People(guests: 1), 'e'),
         ]);
 
-        $this->assertSame(11, $draft->totals->attendances);
-        // a, b and x, and the four without an account of the second game: the three guests of the first may be among them
-        $this->assertSame(7, $draft->totals->people);
-        $this->assertSame(2, $draft->totals->volunteers);
+        $this->assertSame([2, true], [$this->find($draft, 'e')->volunteers->count, $this->find($draft, 'e')->volunteers->partial]);
+        $this->assertSame([2, 2], [$draft->totals->volunteers, $draft->totals->guestVolunteers]);
     }
 
     public function test_activities_still_to_come_are_only_counted(): void
@@ -181,17 +224,29 @@ final class DraftComposerTest extends TestCase
             $this->event('e', new People(['a', 'x'])),
             $this->campaignSession('s1', new People(['a', 'z'], guests: 1), 'c1'),
             $this->campaignSession('s2', new People(['a', 'x', 'z'], guests: 1), 'c1', day: '2026-04-10'),
-            $this->campaignSession('s3', new People(['a']), 'c1', 'e'),
+            $this->campaignSession('s3', new People(['a'], unidentified: 1), 'c1', 'e'),
             $this->campaignSession('other', new People(['b']), 'c2'),
         ], membership: $book);
 
         $this->assertCount(2, $draft->campaigns);
         $campaign = $draft->campaigns[0];
         $this->assertSame(['c1', 'Campaña c1', 3, 1], [$campaign->campaignId, $campaign->title, $campaign->sessions, $campaign->sessionsInEvents]);
-        $this->assertSame([4, 2, 2, 0, true], [$campaign->players, $campaign->members, $campaign->nonMembers, $campaign->noData, $campaign->partial]);
+        // The busiest session had four people; three of them have an account, and the guest came twice
+        $this->assertSame([4, 2, 1, 0, 2, true], [$campaign->players, $campaign->members, $campaign->nonMembers, $campaign->noData, $campaign->guestAttendances, $campaign->partial]);
         $this->assertSame([1, 1, false], [$draft->campaigns[1]->sessions, $draft->campaigns[1]->players, $draft->campaigns[1]->partial]);
         // Each session is an activity; the one in the event goes within it
         $this->assertSame(4, $draft->totals->activities);
+    }
+
+    public function test_a_player_who_was_a_guest_first_is_one_player_of_the_campaign(): void
+    {
+        $campaign = $this->compose([
+            $this->campaignSession('s1', new People(guests: 1), 'c1'),
+            $this->campaignSession('s2', new People(guests: 1), 'c1', day: '2026-04-10'),
+            $this->campaignSession('s3', new People(['a']), 'c1', day: '2026-05-20'),
+        ])->campaigns[0];
+
+        $this->assertSame([1, 1, 2, true], [$campaign->players, $campaign->members, $campaign->guestAttendances, $campaign->partial]);
     }
 
     public function test_volunteers_nobody_knows_are_not_a_zero(): void

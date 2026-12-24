@@ -22,13 +22,16 @@ return new class extends Migration
 
             $table->unsignedInteger('activities');
             $table->unsignedInteger('upcoming');
+            $table->unsignedInteger('apart');
             $table->unsignedInteger('attendances')->nullable();
             $table->unsignedInteger('attendances_members')->nullable();
             $table->unsignedInteger('attendances_non_members')->nullable();
             $table->unsignedInteger('attendances_no_data')->nullable();
+            $table->unsignedInteger('attendances_guests')->nullable();
             $table->unsignedInteger('without_attendance');
             $table->unsignedInteger('people')->nullable();
             $table->unsignedInteger('volunteers')->nullable();
+            $table->unsignedInteger('volunteers_guests');
             $table->unsignedInteger('without_volunteers');
             $table->boolean('is_partial');
 
@@ -71,6 +74,8 @@ return new class extends Migration
             $table->unsignedInteger('players_members')->nullable();
             $table->unsignedInteger('players_non_members')->nullable();
             $table->unsignedInteger('players_no_data')->nullable();
+            // How many times people without an account came
+            $table->unsignedInteger('players_guest_attendances')->nullable();
             $table->boolean('players_partial')->default(false);
             $table->timestamps();
 

@@ -48,8 +48,12 @@ return new class extends Migration
             $table->unsignedInteger('attendees_members')->nullable();
             $table->unsignedInteger('attendees_non_members')->nullable();
             $table->unsignedInteger('attendees_no_data')->nullable();
+            // Of the non-members, the ones without an account
+            $table->unsignedInteger('attendees_guests')->nullable();
             $table->unsignedInteger('volunteers')->nullable();
             $table->boolean('volunteers_partial')->default(false);
+            // Without an account, and of this activity alone, not of what it holds
+            $table->unsignedInteger('volunteers_guests')->default(0);
             $table->timestamps();
 
             $table->unique(['report_id', 'source', 'source_id']);
