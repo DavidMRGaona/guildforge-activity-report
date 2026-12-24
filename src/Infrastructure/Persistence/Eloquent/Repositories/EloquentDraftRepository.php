@@ -39,10 +39,7 @@ final readonly class EloquentDraftRepository implements DraftRepositoryInterface
 
         return new EarlierDraft(
             activities: $this->activities($reportId),
-            campaigns: ActivityReportCampaignModel::query()->where('report_id', $reportId)->get()
-                ->map($this->toCampaign(...))
-                ->values()
-                ->all(),
+            campaigns: array_values(ActivityReportCampaignModel::query()->where('report_id', $reportId)->get()->map($this->toCampaign(...))->all()),
             sources: $draft instanceof ActivityReportDraftModel ? $this->sources($draft) : [],
             members: $draft instanceof ActivityReportDraftModel ? $this->toMembers($draft) : null,
             period: $draft instanceof ActivityReportDraftModel ? ReportPeriod::between($draft->starts_on, $draft->ends_on) : null,

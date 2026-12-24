@@ -157,7 +157,7 @@ final class ActivitiesRelationManager extends RelationManager
     {
         return TableGroup::make('campaign_id')
             ->titlePrefixedWithLabel(false)
-            ->orderQueryUsing(static fn (Builder $query, string $direction): Builder => $query->orderBy('campaign_title', $direction)->orderBy('campaign_id', $direction))
+            ->orderQueryUsing(static fn (Builder $query): Builder => $query->orderBy('campaign_title')->orderBy('campaign_id'))
             ->getTitleFromRecordUsing(static fn (ActivityReportActivityModel $record): HtmlString => self::wrapped($record->campaign_title ?? DraftTexts::text('activities.without_campaign')))
             ->getDescriptionFromRecordUsing(function (ActivityReportActivityModel $record): ?HtmlString {
                 $campaign = $this->campaigns()[$record->source.' '.$record->campaign_id] ?? null;

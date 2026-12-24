@@ -65,10 +65,13 @@ final readonly class EloquentActivityReportRepository implements ActivityReportR
 
     public function beingGenerated(): array
     {
-        return ActivityReportModel::query()->where('status', ReportStatus::Generating)->get(['id'])
-            ->map(static fn (ActivityReportModel $report): string => $report->id)
-            ->values()
-            ->all();
+        $ids = [];
+
+        foreach (ActivityReportModel::query()->where('status', ReportStatus::Generating)->get(['id']) as $report) {
+            $ids[] = $report->id;
+        }
+
+        return $ids;
     }
 
     public function delete(string $id): void

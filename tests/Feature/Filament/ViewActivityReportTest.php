@@ -6,7 +6,6 @@ namespace Modules\ActivityReport\Tests\Feature\Filament;
 
 use App\Application\Authorization\DTOs\MemberMovementDTO;
 use App\Application\Authorization\DTOs\MembersByAgeDTO;
-use App\Application\Impersonation\Services\ImpersonationContextInterface;
 use App\Application\PeriodActivities\DTOs\ActivityCampaignDTO;
 use App\Domain\Authorization\Enums\AssociationMemberCountSource;
 use App\Domain\Authorization\ValueObjects\AgeBands;
@@ -18,6 +17,7 @@ use Illuminate\Support\Facades\Queue;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use Modules\ActivityReport\Application\Authorization\ActivityReportPermissions;
+use Modules\ActivityReport\Application\Services\ReportGenerationServiceInterface;
 use Modules\ActivityReport\Domain\Enums\GenerationProblem;
 use Modules\ActivityReport\Domain\Enums\ReportStatus;
 use Modules\ActivityReport\Filament\Resources\ActivityReportResource;
@@ -62,8 +62,8 @@ final class ViewActivityReportTest extends ModuleTestCase
 
         $this->page($report)
             ->assertSee('Esta memoria está sin generar')
-            ->assertActionHasLabel(GenerateAction::NAME, 'Generar')
-            ->assertDontSeeLivewire(ActivitiesRelationManager::class);
+            ->assertActionHasLabel(GenerateAction::NAME, 'Generar');
+        $this->assertFalse(ActivitiesRelationManager::canViewForRecord($report, ViewActivityReport::class));
     }
 
     public function test_generating_shows_it_and_asks_again_until_it_ends(): void
@@ -84,7 +84,8 @@ final class ViewActivityReportTest extends ModuleTestCase
 
         Queue::assertPushed(GenerateReportJob::class, 1);
         $job = Queue::pushed(GenerateReportJob::class)->sole();
-        $this->app->call([$job, 'handle']);
+        $this->assertInstanceOf(GenerateReportJob::class, $job);
+        $job->handle($this->app->make(ReportGenerationServiceInterface::class));
 
         $page->call('$refresh')
             ->assertDontSee('Generando…')
@@ -126,9 +127,7 @@ final class ViewActivityReportTest extends ModuleTestCase
         $report = $this->report('2026');
         $target = $this->userWith(ActivityReportPermissions::MANAGE);
         $this->actingAs($target);
-        $context = $this->app->make(ImpersonationContextInterface::class);
-        $this->assertInstanceOf(ImpersonationContext::class, $context);
-        $context->activate(UserModel::factory()->admin()->create(), $target, ImpersonationMode::Simulate, 'log-id');
+        $this->app->make(ImpersonationContext::class)->activate(UserModel::factory()->admin()->create(), $target, ImpersonationMode::Simulate, 'log-id');
 
         $this->page($report)
             ->mountAction(GenerateAction::NAME)
@@ -263,7 +262,6 @@ final class ViewActivityReportTest extends ModuleTestCase
         $report = $this->generate($this->report('2026'));
 
         $table = $this->activities($report)->instance();
-        $this->assertInstanceOf(ActivitiesRelationManager::class, $table);
         $this->assertSame(['rowDetails'], array_keys($table->getTable()->getFlatActions()));
         $this->assertSame(['title' => null, 'starts_at' => 'md', 'attendees' => null, 'attendees_members' => 'xl', 'attendees_non_members' => 'xl', 'attendees_no_data' => '2xl', 'volunteers' => 'xl'], array_map(static fn ($column): ?string => $column->getVisibleFrom(), $table->getTable()->getColumns()));
     }

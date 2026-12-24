@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\ActivityReport\Tests\Integration;
 
-use App\Application\Impersonation\Services\ImpersonationContextInterface;
 use App\Domain\Impersonation\Enums\ImpersonationMode;
 use App\Infrastructure\Impersonation\ImpersonationContext;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
@@ -29,6 +28,7 @@ use Modules\ActivityReport\Domain\Exceptions\GenerationUnavailableException;
 use Modules\ActivityReport\Domain\Exceptions\ReportLockedException;
 use Modules\ActivityReport\Domain\ValueObjects\ReportPeriod;
 use Modules\ActivityReport\Infrastructure\Jobs\GenerateReportJob;
+use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityReportModel;
 use Modules\ActivityReport\Tests\Support\CreatesActivityReports;
 use Modules\ActivityReport\Tests\Support\GeneratesReports;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -255,12 +255,12 @@ final class GenerationLifecycleTest extends ModuleTestCase
         $late = (string) $report->refresh()->generation_id;
 
         $this->travel(119)->minutes();
-        $this->artisan('activity-report:release-abandoned-generations')->assertSuccessful();
+        $this->assertSame(0, Artisan::call('activity-report:release-abandoned-generations'));
         $this->assertSame(ReportStatus::Generating, $report->refresh()->status);
 
         $this->travel(1)->minutes();
-        $this->artisan('activity-report:release-abandoned-generations')->assertSuccessful();
-        $this->assertSame([ReportStatus::Draft, GenerationProblem::NeverStarted], [$report->refresh()->status, $report->generation_problem]);
+        $this->assertSame(0, Artisan::call('activity-report:release-abandoned-generations'));
+        $this->assertGivenUp($report, GenerationProblem::NeverStarted);
 
         // Asked for again, the first job arrives and finds that it is not the one
         $this->generations()->request($report->id);
@@ -299,9 +299,7 @@ final class GenerationLifecycleTest extends ModuleTestCase
     {
         Queue::fake();
         $report = $this->report('2026');
-        $context = $this->app->make(ImpersonationContextInterface::class);
-        $this->assertInstanceOf(ImpersonationContext::class, $context);
-        $context->activate(UserModel::factory()->admin()->create(), UserModel::factory()->create(), $mode, 'log-id');
+        $this->app->make(ImpersonationContext::class)->activate(UserModel::factory()->admin()->create(), UserModel::factory()->create(), $mode, 'log-id');
 
         try {
             $this->generations()->request($report->id);
@@ -327,6 +325,12 @@ final class GenerationLifecycleTest extends ModuleTestCase
         Artisan::call('schedule:list');
 
         $this->assertStringContainsString('activity-report:release-abandoned-generations', Artisan::output());
+    }
+
+    private function assertGivenUp(ActivityReportModel $report, GenerationProblem $problem): void
+    {
+        $stored = ActivityReportModel::query()->findOrFail($report->id);
+        $this->assertSame([ReportStatus::Draft, $problem, null], [$stored->status, $stored->generation_problem, $stored->generation_id]);
     }
 
     private function generations(): ReportGenerationServiceInterface

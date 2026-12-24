@@ -193,7 +193,7 @@ final class GenerationTest extends ModuleTestCase
 
         // Of the same period: the figures known before, and it is said
         $this->assertMovement($report, [10, 3, 2, 11, true]);
-        $this->assertTrue($report->draft->membership_unreadable);
+        $this->assertTrue($report->draft?->membership_unreadable);
         $this->assertSame([2, 0, 1, 1], [$this->stored($report, 'g')->attendees, $this->stored($report, 'g')->attendees_members, $this->stored($report, 'g')->attendees_non_members, $this->stored($report, 'g')->attendees_no_data]);
         $this->assertCount(1, $this->members->askedMembers, 'It is not asked again after a failure');
 

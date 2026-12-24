@@ -80,7 +80,7 @@ final class GenerationWithTheCoreTest extends ModuleTestCase
         $this->assertSame([$stored->id, 2, 1, 0, 1], [$game->parent_id, $game->attendees, $game->attendees_members, $game->attendees_non_members, $game->attendees_no_data]);
         $this->assertSame([1, 4], [$report->draft?->activities, $report->draft?->attendances]);
         // The role tells who is a member now
-        $this->assertSame(1, $report->draft->members_closing);
+        $this->assertSame(1, $report->draft?->members_closing);
     }
 
     public function test_a_source_that_breaks_costs_neither_the_others_nor_what_it_gave(): void

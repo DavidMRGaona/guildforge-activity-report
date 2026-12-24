@@ -104,7 +104,7 @@ final readonly class DraftGenerator implements DraftGeneratorInterface
             }
         }
 
-        return new WebReading(array_values(array_column($read, 'type')), $started, $upcoming, $period->start, $period->end);
+        return new WebReading(array_column($read, 'type'), $started, $upcoming, $period->start, $period->end);
     }
 
     private function facts(string $source, PeriodActivityDTO $activity): ActivityFacts
