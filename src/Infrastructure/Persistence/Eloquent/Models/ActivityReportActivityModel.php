@@ -13,13 +13,14 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 use Modules\ActivityReport\Domain\Draft\ActivityState;
 use Modules\ActivityReport\Domain\Draft\AttendanceNotice;
 
 /**
- * An activity of a report, with the figures of the web. Written only by the generation; the panel
- * reads it.
+ * An activity of a report, with the figures of the web. Written only by the generation, except the ones
+ * the board adds, which it never touches. What the board says of the ones of the web is its `review`.
  *
  * @property string $id
  * @property string $report_id
@@ -54,7 +55,9 @@ use Modules\ActivityReport\Domain\Draft\AttendanceNotice;
  * @property bool $volunteers_partial
  * @property int|null $volunteers_own
  * @property int $volunteers_guests
+ * @property array<string, array<string, int>>|null $counted
  * @property-read ActivityReportActivityModel|null $parent
+ * @property-read ActivityReportReviewModel|null $review
  * @property-read Collection<int, ActivityReportActivityModel> $within
  */
 final class ActivityReportActivityModel extends Model
@@ -90,6 +93,14 @@ final class ActivityReportActivityModel extends Model
     }
 
     /**
+     * @return HasOne<ActivityReportReviewModel, $this>
+     */
+    public function review(): HasOne
+    {
+        return $this->hasOne(ActivityReportReviewModel::class, 'activity_id');
+    }
+
+    /**
      * @return array<string, string>
      */
     protected function casts(): array
@@ -116,6 +127,7 @@ final class ActivityReportActivityModel extends Model
             'volunteers_partial' => 'boolean',
             'volunteers_own' => 'integer',
             'volunteers_guests' => 'integer',
+            'counted' => 'array',
         ];
     }
 }

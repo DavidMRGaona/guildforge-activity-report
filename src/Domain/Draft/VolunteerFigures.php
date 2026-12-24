@@ -18,4 +18,9 @@ final readonly class VolunteerFigures
         public ?int $own = null,
         public int $guests = 0,
     ) {}
+
+    public function atLeast(?int $count): self
+    {
+        return clone ($this, ['count' => $count, 'partial' => true]);
+    }
 }

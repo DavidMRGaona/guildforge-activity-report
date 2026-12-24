@@ -78,7 +78,7 @@ final class GenerationWithTheCoreTest extends ModuleTestCase
         $this->assertSame([4, 1, 2, 1, 1], [$stored->attendees, $stored->attendees_members, $stored->attendees_non_members, $stored->attendees_no_data, $stored->volunteers]);
         $game = $report->activities()->where('source_id', 'g1')->sole();
         $this->assertSame([$stored->id, 2, 1, 0, 1], [$game->parent_id, $game->attendees, $game->attendees_members, $game->attendees_non_members, $game->attendees_no_data]);
-        $this->assertSame([1, 4], [$report->draft?->activities, $report->draft?->attendances]);
+        $this->assertSame([1, 4], [$this->totalsOf($report)->activities, $this->totalsOf($report)->attendances]);
         // The role tells who is a member now
         $this->assertSame(1, $report->draft?->members_closing);
     }

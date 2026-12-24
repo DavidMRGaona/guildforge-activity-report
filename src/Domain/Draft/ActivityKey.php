@@ -10,6 +10,12 @@ namespace Modules\ActivityReport\Domain\Draft;
  */
 final readonly class ActivityKey
 {
+    /**
+     * The source of the activities the board adds. The ones of the web are `<module>.<thing>`, so none
+     * is ever this one.
+     */
+    public const string BY_HAND = 'manual';
+
     public function __construct(
         public string $source,
         public string $id,
@@ -21,6 +27,11 @@ final readonly class ActivityKey
     public function value(): string
     {
         return $this->source.' '.$this->id;
+    }
+
+    public function isByHand(): bool
+    {
+        return $this->source === self::BY_HAND;
     }
 
     /**

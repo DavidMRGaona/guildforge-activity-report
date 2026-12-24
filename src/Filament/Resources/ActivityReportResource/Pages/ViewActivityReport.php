@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace Modules\ActivityReport\Filament\Resources\ActivityReportResource\Pages;
 
+use App\Filament\Impersonation\ReadsOnly;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
 use Filament\Resources\Pages\ViewRecord;
 use Filament\Schemas\Schema;
+use Livewire\Attributes\On;
 use Modules\ActivityReport\Filament\Resources\ActivityReportResource;
+use Modules\ActivityReport\Filament\Resources\ActivityReportResource\RelationManagers\ActivitiesRelationManager;
 use Modules\ActivityReport\Filament\Support\DraftTexts;
 use Modules\ActivityReport\Filament\Support\GenerateAction;
 use Modules\ActivityReport\Filament\Support\ReportOverview;
@@ -36,6 +39,13 @@ final class ViewActivityReport extends ViewRecord
 
         return $schema->columns(1)->components($report instanceof ActivityReportModel ? ReportOverview::of($report) : []);
     }
+
+    /**
+     * The board wrote about an activity in the table below: its figures are read again
+     */
+    #[On(ActivitiesRelationManager::REVIEWED)]
+    #[ReadsOnly]
+    public function readAgain(): void {}
 
     /**
      * @return array<Action>

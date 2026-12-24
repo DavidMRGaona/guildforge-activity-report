@@ -14,9 +14,14 @@ use Filament\Schemas\Components\Html;
 use Filament\Schemas\Components\Section;
 use Filament\Support\Enums\TextSize;
 use Illuminate\Support\HtmlString;
+use Modules\ActivityReport\Application\Services\ActivityReviewServiceInterface;
 use Modules\ActivityReport\Domain\Draft\SourceOutcome;
 use Modules\ActivityReport\Domain\Enums\GenerationProblem;
 use Modules\ActivityReport\Domain\Enums\ReportStatus;
+use Modules\ActivityReport\Domain\Review\Edition;
+use Modules\ActivityReport\Domain\Review\EditionTotals;
+use Modules\ActivityReport\Domain\Review\ReviewedActivity;
+use Modules\ActivityReport\Domain\Review\ReviewedReport;
 use Modules\ActivityReport\Domain\ValueObjects\ReportPeriod;
 use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityReportDraftModel;
 use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityReportModel;
@@ -33,6 +38,7 @@ final readonly class ReportOverview
     private function __construct(
         private ActivityReportModel $report,
         private ?ActivityReportDraftModel $draft,
+        private ReviewedReport $reviewed,
     ) {}
 
     /**
@@ -40,7 +46,7 @@ final readonly class ReportOverview
      */
     public static function of(ActivityReportModel $report): array
     {
-        $overview = new self($report, $report->draft()->first());
+        $overview = new self($report, $report->draft()->first(), resolve(ActivityReviewServiceInterface::class)->report($report->id));
 
         return [
             // Together, so what only a screen reader finds leaves no gap
@@ -49,7 +55,8 @@ final readonly class ReportOverview
                 Group::make([
                     ...$overview->status(),
                     ...$overview->draft instanceof ActivityReportDraftModel ? [
-                        $overview->summary($overview->draft),
+                        ...$overview->review(),
+                        ...$overview->summaries($overview->draft),
                         $overview->members($overview->draft),
                         ...$overview->notices($overview->draft),
                     ] : [],
@@ -121,27 +128,75 @@ final readonly class ReportOverview
         return Html::make(new HtmlString('<div class="fi-sr-only" role="status">'.e($text).'</div>'.$poll));
     }
 
-    private function summary(ActivityReportDraftModel $draft): Section
+    /**
+     * What the board has to do after writing about the activities
+     *
+     * @return list<Callout>
+     */
+    private function review(): array
     {
-        $missing = $draft->without_attendance > 0 ? DraftTexts::choice('summary.without_attendance', $draft->without_attendance) : null;
-        $unknownVolunteers = $draft->without_volunteers > 0 ? DraftTexts::choice('summary.without_volunteers', $draft->without_volunteers) : null;
-        $hasNoData = (int) $draft->attendances_no_data > 0;
-        $mixed = $draft->is_mixed ? DraftTexts::text('summary.mixed_help') : null;
-        $partial = $draft->is_partial ? DraftTexts::text('summary.partial_help') : null;
+        $callouts = [];
 
-        return Section::make(DraftTexts::text('summary.title'))
+        if ($this->report->status->isEditable() && array_any(Edition::cases(), fn (Edition $edition): bool => $this->reviewed->totals($edition)->outdated)) {
+            $callouts[] = $this->notice('outdated')->warning();
+        }
+
+        $unused = $this->reviewed->idsWhere(static fn (ReviewedActivity $activity): bool => $activity->hasUnusedInput());
+        if ($unused !== []) {
+            $callouts[] = Callout::make(DraftTexts::choice('notices.unused_input', count($unused)))
+                ->description(DraftTexts::text('notices.unused_input_help', ['activities' => implode(', ', array_map(fn (string $id): string => '"'.$this->reviewed->activity($id)?->facts->title.'"', $unused))]))
+                ->warning();
+        }
+
+        return $callouts;
+    }
+
+    /**
+     * One for both editions while they say the same, and one of each otherwise
+     *
+     * @return list<Section>
+     */
+    private function summaries(ActivityReportDraftModel $draft): array
+    {
+        $external = $this->reviewed->totals(Edition::External);
+        $members = $this->reviewed->totals(Edition::Members);
+
+        return $external == $members
+            ? [$this->summary($draft, $external, 'summary', DraftTexts::text('summary.title'))]
+            : [
+                $this->summary($draft, $external, 'summary_external', DraftTexts::text('summary.title_external')),
+                $this->summary($draft, $members, 'summary_members', DraftTexts::text('summary.title_members')),
+            ];
+    }
+
+    private function summary(ActivityReportDraftModel $draft, EditionTotals $totals, string $name, string $title): Section
+    {
+        $missing = $totals->withoutAttendance > 0 ? DraftTexts::choice('summary.without_attendance', $totals->withoutAttendance) : null;
+        $unknownVolunteers = $totals->withoutVolunteers > 0 ? DraftTexts::choice('summary.without_volunteers', $totals->withoutVolunteers) : null;
+        $hasNoData = (int) $totals->noData > 0;
+        // Nobody told apart is no 0 of each
+        $isSplitUnknown = $hasNoData && $totals->noData === $totals->attendances;
+        $mixed = $totals->mixed ? DraftTexts::text('summary.mixed_help') : null;
+        $partial = $totals->partial ? DraftTexts::text('summary.partial_help') : null;
+        $apart = count($this->reviewed->idsWhere(static fn (ReviewedActivity $activity): bool => ! $activity->counts && ! $activity->isHidden));
+        $hidden = count($this->reviewed->idsWhere(static fn (ReviewedActivity $activity): bool => $activity->isHidden));
+
+        return Section::make($title)
             ->description(ReportTexts::period(ReportPeriod::between($draft->starts_on, $draft->ends_on)))
             ->schema([
-                $this->figure('activities', DraftTexts::number($draft->activities), [$draft->apart > 0 ? DraftTexts::choice('summary.apart', $draft->apart) : null]),
-                $this->figure('attendances', DraftTexts::number($draft->attendances), [$missing]),
+                $this->figure('activities', DraftTexts::number($totals->activities), [
+                    $apart > 0 ? DraftTexts::choice('summary.apart', $apart) : null,
+                    $hidden > 0 ? DraftTexts::choice('summary.hidden', $hidden) : null,
+                ], name: $name),
+                $this->figure('attendances', DraftTexts::number($totals->attendances), [$missing], name: $name),
                 // Without this a 0 would pass for «no member came» when it is only that nobody knows
-                $this->figure('members', DraftTexts::number($draft->attendances_members), [$hasNoData ? DraftTexts::text('summary.members_help') : null]),
-                $this->figure('non_members', DraftTexts::number($draft->attendances_non_members), [DraftTexts::text('summary.non_members_help')]),
+                $this->figure('members', DraftTexts::number($isSplitUnknown ? null : $totals->members), [$hasNoData ? DraftTexts::text('summary.members_help') : null], name: $name),
+                $this->figure('non_members', DraftTexts::number($isSplitUnknown ? null : $totals->nonMembers), [DraftTexts::text('summary.non_members_help')], name: $name),
                 ...$hasNoData
-                    ? [$this->figure('no_data', DraftTexts::number($draft->attendances_no_data), [DraftTexts::text('summary.no_data_help')])]
+                    ? [$this->figure('no_data', DraftTexts::number($totals->noData), [DraftTexts::text('summary.no_data_help')], name: $name)]
                     : [],
-                $this->figure('people', DraftTexts::atLeast($draft->people), [$this->withoutAccount('people_guests', (int) $draft->attendances_guests), DraftTexts::text('summary.people_help'), $mixed, $partial]),
-                $this->figure('volunteers', DraftTexts::atLeast($draft->volunteers), [DraftTexts::text('summary.volunteers_help'), $this->withoutAccount('volunteers_guests', $draft->volunteers_guests), $unknownVolunteers]),
+                $this->figure('people', DraftTexts::atLeast($totals->people), [$this->withoutAccount('people_guests', (int) $totals->guestAttendances), DraftTexts::text('summary.people_help'), $mixed, $partial], name: $name),
+                $this->figure('volunteers', DraftTexts::atLeast($totals->volunteers), [DraftTexts::text('summary.volunteers_help'), $this->withoutAccount('volunteers_guests', $totals->guestVolunteers), $unknownVolunteers], name: $name),
             ])
             ->columns(['default' => 2, 'xl' => 4]);
     }
@@ -154,10 +209,10 @@ final readonly class ReportOverview
     /**
      * @param  list<string|null>  $help
      */
-    private function figure(string $name, string $value, array $help = [], string $group = 'summary'): TextEntry
+    private function figure(string $key, string $value, array $help = [], string $group = 'summary', ?string $name = null): TextEntry
     {
-        return TextEntry::make($group.'_'.$name)
-            ->label(DraftTexts::text($group.'.'.$name))
+        return TextEntry::make(($name ?? $group).'_'.$key)
+            ->label(DraftTexts::text($group.'.'.$key))
             ->state($value)
             ->size(TextSize::Large)
             ->helperText(implode(' ', array_filter($help)) ?: null);
@@ -287,7 +342,7 @@ final readonly class ReportOverview
 
         $why = array_map(DraftTexts::gap(...), $draft->membership_gaps);
 
-        if ((int) $draft->attendances_no_data > 0 && $why !== []) {
+        if ((int) $this->reviewed->totals(Edition::Members)->noData > 0 && $why !== []) {
             return [Callout::make(DraftTexts::text('notices.membership_gaps'))->description(implode(' ', $why))->warning()];
         }
 

@@ -13,6 +13,7 @@ use App\Domain\Authorization\ValueObjects\MembershipDay;
 use App\Domain\Impersonation\Enums\ImpersonationMode;
 use App\Infrastructure\Impersonation\ImpersonationContext;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use Filament\Actions\ActionGroup;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Support\Facades\Queue;
 use Livewire\Features\SupportTesting\Testable;
@@ -362,14 +363,19 @@ final class ViewActivityReportTest extends ModuleTestCase
         $this->activities($report)->assertTableColumnFormattedStateSet('volunteers', 'Al menos 1', $this->stored($report, self::EVENT));
     }
 
-    public function test_the_activities_are_only_to_be_read(): void
+    /**
+     * At 375, 768, 1024 and 1280 px: one menu headed by the details, and the rest from where it fits
+     */
+    public function test_the_table_of_activities_fits(): void
     {
         $this->web->read('core.event', 'Eventos', [$this->webEvent(self::EVENT)]);
-        $report = $this->generate($this->report('2026'));
+        $table = $this->activities($this->generate($this->report('2026')))->instance()->getTable();
 
-        $table = $this->activities($report)->instance();
-        $this->assertSame(['rowDetails'], array_keys($table->getTable()->getFlatActions()));
-        $this->assertSame(['title' => null, 'starts_at' => 'md', 'attendees' => null, 'attendees_members' => 'xl', 'attendees_non_members' => 'xl', 'attendees_no_data' => '2xl', 'volunteers' => 'xl'], array_map(static fn ($column): ?string => $column->getVisibleFrom(), $table->getTable()->getColumns()));
+        $this->assertCount(1, $table->getRecordActions());
+        $menu = array_first($table->getRecordActions());
+        $this->assertInstanceOf(ActionGroup::class, $menu);
+        $this->assertSame('rowDetails', array_key_first($menu->getFlatActions()));
+        $this->assertSame(['title' => null, 'starts_at' => 'md', 'attendees' => null, 'attendees_members' => 'xl', 'attendees_non_members' => 'xl', 'attendees_no_data' => '2xl', 'volunteers' => 'xl'], array_map(static fn ($column): ?string => $column->getVisibleFrom(), $table->getColumns()));
     }
 
     /**

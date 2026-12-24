@@ -74,7 +74,7 @@ final readonly class DraftGenerator implements DraftGeneratorInterface
             period: $period,
             generatedAt: $now,
             // The players of a campaign in another period would be somebody else's
-            draft: $this->composer->compose($web, $book, $earlier->activities, $earlier->period?->equals($period) === true ? $earlier->campaigns : []),
+            draft: $this->composer->compose($web, $book, $earlier->activities, $earlier->period?->equals($period) === true ? $earlier->campaigns : [], $earlier->reviews, $earlier->counted),
             members: $this->memberFigures($period, $earlier),
             notes: new ReadingNotes(
                 sources: $this->sources($answer, $earlier, $now),

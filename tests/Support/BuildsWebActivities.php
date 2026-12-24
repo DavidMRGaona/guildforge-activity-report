@@ -18,6 +18,11 @@ use Modules\ActivityReport\Domain\Draft\People;
 use Modules\ActivityReport\Domain\Draft\ReadActivity;
 use Modules\ActivityReport\Domain\Draft\ReportActivity;
 use Modules\ActivityReport\Domain\Draft\WebReading;
+use Modules\ActivityReport\Domain\Review\BoardReview;
+use Modules\ActivityReport\Domain\Review\Edition;
+use Modules\ActivityReport\Domain\Review\EditionTotals;
+use Modules\ActivityReport\Domain\Review\ReviewedActivity;
+use Modules\ActivityReport\Domain\Review\ReviewedDraft;
 
 /**
  * What the web answers, in few words: accounts are written by a letter, since the domain only
@@ -80,15 +85,41 @@ trait BuildsWebActivities
      * @param  list<ActivityFacts>  $upcoming
      * @param  list<string>  $answered
      * @param  list<string>  $modules  the ones that run and give people of events
+     * @param  array<string, BoardReview>  $reviews
      */
-    private function compose(array $started, array $upcoming = [], ?Draft $before = null, array $answered = [self::EVENTS, self::GAMES, self::SESSIONS, self::TOURNAMENTS], ?MembershipBook $membership = null, string $until = '2027-01-01', array $modules = ['event-registrations', 'game-tables']): Draft
+    private function compose(array $started, array $upcoming = [], ?Draft $before = null, array $answered = [self::EVENTS, self::GAMES, self::SESSIONS, self::TOURNAMENTS], ?MembershipBook $membership = null, string $until = '2027-01-01', array $modules = ['event-registrations', 'game-tables'], array $reviews = []): Draft
     {
         return new DraftComposer()->compose(
             new WebReading($answered, $started, $upcoming, new DateTimeImmutable('2026-01-01'), new DateTimeImmutable($until), $modules),
             $membership ?? $this->membership(),
             $before->activities ?? [],
             $before->campaigns ?? [],
+            $reviews,
+            $before->counted ?? [],
         );
+    }
+
+    /**
+     * As they stand, with whatever the board says since the report was generated
+     *
+     * @param  array<string, BoardReview>  $reviews
+     */
+    private function totals(Draft $draft, array $reviews = [], Edition $edition = Edition::External): EditionTotals
+    {
+        return $this->reviewed($draft, $reviews)->totals($edition, $draft->distinct[$edition->value]);
+    }
+
+    /**
+     * @param  array<string, BoardReview>  $reviews
+     */
+    private function reviewed(Draft $draft, array $reviews = []): ReviewedDraft
+    {
+        return ReviewedDraft::of($draft->activities, $reviews, $draft->counted);
+    }
+
+    private function apart(Draft $draft): int
+    {
+        return count(array_filter($this->reviewed($draft)->activities, static fn (ReviewedActivity $activity): bool => ! $activity->counts));
     }
 
     /**

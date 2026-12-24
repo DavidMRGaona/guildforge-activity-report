@@ -6,6 +6,12 @@ namespace Modules\ActivityReport\Domain\Draft;
 
 use App\Domain\PeriodActivities\AttendanceBasis;
 use App\Domain\PeriodActivities\PeriodActivityKind;
+use Modules\ActivityReport\Domain\Review\BoardReview;
+use Modules\ActivityReport\Domain\Review\Contribution;
+use Modules\ActivityReport\Domain\Review\DistinctFigures;
+use Modules\ActivityReport\Domain\Review\Edition;
+use Modules\ActivityReport\Domain\Review\ReviewedActivity;
+use Modules\ActivityReport\Domain\Review\ReviewedDraft;
 
 /**
  * Works out the draft of a report from what the web answers now and what the report already had. Pure:
@@ -17,10 +23,12 @@ use App\Domain\PeriodActivities\PeriodActivityKind;
 final readonly class DraftComposer
 {
     /**
-     * @param  list<ReportActivity>  $previous  what the report had
+     * @param  list<ReportActivity>  $previous  what the report had, the ones added by hand too
      * @param  list<CampaignFigures>  $previousCampaigns  only when they are of the same period
+     * @param  array<string, BoardReview>  $reviews  what the board says, by key: read, never changed
+     * @param  array<string, array<string, Contribution>>  $counted  what each activity added the last time, by key and edition
      */
-    public function compose(WebReading $web, MembershipBook $membership, array $previous = [], array $previousCampaigns = []): Draft
+    public function compose(WebReading $web, MembershipBook $membership, array $previous = [], array $previousCampaigns = [], array $reviews = [], array $counted = []): Draft
     {
         $read = [];
         foreach ($web->started as $activity) {
@@ -32,10 +40,12 @@ final readonly class DraftComposer
             $earlier[$activity->facts->key->value()] = $activity;
         }
 
-        $stayed = $this->stayed($web, $earlier, $read);
+        $stayed = $this->stayed($web, $earlier, $read, $reviews);
+        $counting = array_filter($stayed, static fn (ReportActivity $activity, string $key): bool => $activity->state->counts()
+            || ($activity->state === ActivityState::Gone && ($reviews[$key] ?? null)?->isKept === true && ! $web->givesAsAnotherKind($activity->facts->key)), ARRAY_FILTER_USE_BOTH);
         $arrangement = Arrangement::of([
             ...array_map(static fn (ReadActivity $activity): ActivityFacts => $activity->facts, array_values($read)),
-            ...$this->factsOfCounted($stayed),
+            ...array_map(static fn (ReportActivity $activity): ActivityFacts => $activity->facts, array_values($counting)),
         ]);
 
         $attendances = $this->attendances($web, $arrangement, $read, $earlier, $stayed, $membership);
@@ -55,17 +65,26 @@ final readonly class DraftComposer
                 $activity->facts,
                 $activity->state,
                 $activity->attendance,
-                $activity->state->counts() ? $this->volunteers($activity->facts->key, $arrangement, $read, $earlier) : $activity->volunteers,
-                $activity->state->counts() ? $arrangement->parentOf($activity->facts->key) : null,
+                isset($counting[$key]) ? $this->volunteers($activity->facts->key, $arrangement, $read, $earlier) : $activity->volunteers,
+                isset($counting[$key]) ? $arrangement->parentOf($activity->facts->key) : null,
             );
         }
 
         $activities = $this->oneWithItsEvent($activities);
+        $reviewed = ReviewedDraft::of($activities, $reviews);
+        $sinceBefore = ReviewedDraft::of($activities, $reviews, $counted);
+        $distinct = $campaigns = [];
+        foreach (Edition::cases() as $edition) {
+            $distinct[$edition->value] = $this->distinct($edition, $reviewed, $read);
+            $campaigns = [...$campaigns, ...$this->campaigns($edition, $web, $reviewed, $read, $membership, $sinceBefore->campaigns($edition, $previousCampaigns))];
+        }
 
         return new Draft(
             array_values($activities),
-            $this->campaigns($web, $activities, $read, $membership, $previousCampaigns),
-            $this->totals($web, $activities, $read),
+            $campaigns,
+            $distinct,
+            $this->contributions($reviewed),
+            $this->upcoming($web, $reviewed),
         );
     }
 
@@ -74,9 +93,10 @@ final readonly class DraftComposer
      *
      * @param  array<string, ReportActivity>  $earlier
      * @param  array<string, ReadActivity>  $read
+     * @param  array<string, BoardReview>  $reviews
      * @return array<string, ReportActivity>
      */
-    private function stayed(WebReading $web, array $earlier, array $read): array
+    private function stayed(WebReading $web, array $earlier, array $read, array $reviews): array
     {
         $upcoming = [];
         foreach ($web->upcoming as $facts) {
@@ -88,10 +108,14 @@ final readonly class DraftComposer
             $inPeriod = $web->covers($activity->facts->startsAt);
 
             $state = match (true) {
+                // The web knows nothing of it, so it can only be left out by the period
+                $activity->facts->key->isByHand() => $inPeriod ? ActivityState::Current : ActivityState::OutOfPeriod,
                 isset($upcoming[$key]) => ActivityState::Upcoming,
                 $inPeriod && $web->answered($activity->facts->key->source) => ActivityState::Gone,
                 // The row of the other one counts now
                 $web->givesAsAnotherKind($activity->facts->key) => ActivityState::Gone,
+                // One the board keeps leaves with the period as any other that counts
+                ! $inPeriod && ($reviews[$key] ?? null)?->isKept === true => ActivityState::OutOfPeriod,
                 // Nobody can tell: what was known of it stays. Also out of the period, or it would count
                 // again once the period takes it back
                 in_array($activity->state, [ActivityState::Gone, ActivityState::Upcoming], true) => $activity->state,
@@ -103,22 +127,6 @@ final readonly class DraftComposer
         }
 
         return $stayed;
-    }
-
-    /**
-     * @param  array<string, ReportActivity>  $activities
-     * @return list<ActivityFacts>
-     */
-    private function factsOfCounted(array $activities): array
-    {
-        $facts = [];
-        foreach ($activities as $activity) {
-            if ($activity->state->counts()) {
-                $facts[] = $activity->facts;
-            }
-        }
-
-        return $facts;
     }
 
     /**
@@ -257,147 +265,130 @@ final readonly class DraftComposer
     }
 
     /**
-     * @param  array<string, ReportActivity>  $activities
+     * The different people and volunteers of an edition. Whoever attended an activity whose attendees the
+     * board counts otherwise is not known, so it adds only its figure; as does one that is not read now.
+     *
      * @param  array<string, ReadActivity>  $read
      */
-    private function totals(WebReading $web, array $activities, array $read): DraftTotals
+    private function distinct(Edition $edition, ReviewedDraft $reviewed, array $read): DistinctFigures
     {
-        $count = 0;
-        $attendances = $members = $nonMembers = $noData = 0;
-        $guestAttendances = $guestVolunteers = 0;
-        $withoutAttendance = $withoutVolunteers = 0;
         $people = new DistinctPeople;
         $volunteers = new DistinctPeople;
         $partial = false;
-        $bases = [];
+        $isAnyKnown = $isAnyVolunteerKnown = false;
 
-        foreach ($activities as $key => $activity) {
-            if (! $activity->state->counts()) {
-                continue;
-            }
-
+        foreach ($reviewed->activities as $key => $activity) {
+            $adds = $reviewed->contribution($key, $edition);
             $now = $read[$key] ?? null;
-            $partial = $partial || ! $now instanceof ReadActivity;
-            $guestVolunteers += $activity->volunteers->guests;
+            $partial = $partial || (! $now instanceof ReadActivity && $reviewed->takesPartIn($key, $edition));
 
-            if ($now?->volunteers instanceof People) {
-                $volunteers->add($now->volunteers);
+            if ($adds->volunteers !== null) {
+                $isAnyVolunteerKnown = true;
+
+                if ($now?->volunteers instanceof People && $now->volunteers->count() === $adds->volunteers) {
+                    $volunteers->add($now->volunteers);
+                } else {
+                    $volunteers->atLeast($adds->volunteers);
+                }
             }
 
-            if (! $activity->isCounted()) {
+            if (! $activity->isOnItsOwn() || ! $activity->isShownIn($edition)) {
                 continue;
             }
 
-            $count++;
-
-            if ($activity->volunteers->count === null) {
-                $withoutVolunteers++;
-            } else {
+            if ($activity->volunteers->count !== null) {
+                $isAnyVolunteerKnown = true;
                 $volunteers->atLeast($activity->volunteers->count);
             }
 
-            if (! $activity->attendance->isKnown()) {
-                $withoutAttendance++;
-
+            if ($adds->least === null) {
                 continue;
             }
 
-            $attendances += $activity->attendance->total;
-            $members += (int) $activity->attendance->members;
-            $nonMembers += (int) $activity->attendance->nonMembers;
-            $noData += (int) $activity->attendance->noData;
-            $guestAttendances += (int) $activity->attendance->guests;
-            $bases[$activity->attendance->basis->value] = true;
+            $isAnyKnown = true;
 
-            // The people read now are not the ones of a figure known before
-            if ($now?->attendees instanceof People && ! $activity->attendance->isFromEarlier()) {
+            if ($this->isWhoeverWasRead($activity, $now)) {
                 $people->addAccounts($now->attendees);
             } else {
                 $partial = true;
             }
 
-            $people->atLeast((int) $activity->attendance->leastPeople);
+            $people->atLeast($adds->least);
         }
 
-        $noneKnown = $count > 0 && $withoutAttendance === $count;
+        return new DistinctFigures($isAnyKnown ? $people->count() : null, $isAnyVolunteerKnown ? $volunteers->count() : null, $partial);
+    }
 
-        return new DraftTotals(
-            activities: $count,
-            attendances: $noneKnown ? null : $attendances,
-            members: $noneKnown ? null : $members,
-            nonMembers: $noneKnown ? null : $nonMembers,
-            noData: $noneKnown ? null : $noData,
-            withoutAttendance: $withoutAttendance,
-            guestAttendances: $noneKnown ? null : $guestAttendances,
-            people: $noneKnown ? null : $people->count(),
-            volunteers: $count > 0 && $withoutVolunteers === $count ? null : $volunteers->count(),
-            guestVolunteers: $guestVolunteers,
-            withoutVolunteers: $withoutVolunteers,
-            partial: $partial,
-            mixed: count($bases) > 1,
-            upcoming: $this->upcoming($web, $activities),
-            apart: count(array_filter($activities, static fn (ReportActivity $activity): bool => ! $activity->state->counts())),
-        );
+    /**
+     * Whether the people read now are the ones of the figure: not when it is of an earlier generation,
+     * nor when the board says that there were more or fewer
+     *
+     * @phpstan-assert-if-true !null $now
+     * @phpstan-assert-if-true People $now->attendees
+     */
+    private function isWhoeverWasRead(ReviewedActivity $activity, ?ReadActivity $now): bool
+    {
+        return $now?->attendees instanceof People
+            && ! $activity->web->attendance->isFromEarlier()
+            && $activity->attendance->total === $activity->web->attendance->total;
+    }
+
+    /**
+     * @return array<string, array<string, Contribution>> by key and edition
+     */
+    private function contributions(ReviewedDraft $reviewed): array
+    {
+        $contributions = [];
+        foreach (array_keys($reviewed->activities) as $key) {
+            foreach (Edition::cases() as $edition) {
+                $contributions[$key][$edition->value] = $reviewed->contribution($key, $edition);
+            }
+        }
+
+        return $contributions;
     }
 
     /**
      * How many activities of the period are still to come. A game of an event that already started is
      * part of it, not one more.
-     *
-     * @param  array<string, ReportActivity>  $activities
      */
-    private function upcoming(WebReading $web, array $activities): int
+    private function upcoming(WebReading $web, ReviewedDraft $reviewed): int
     {
-        $arrangement = Arrangement::of([...$this->factsOfCounted($activities), ...$web->upcoming]);
+        $counting = array_filter($reviewed->activities, static fn (ReviewedActivity $activity): bool => $activity->counts);
+        $arrangement = Arrangement::of([...array_map(static fn (ReviewedActivity $activity): ActivityFacts => $activity->web->facts, array_values($counting)), ...$web->upcoming]);
 
         return count(array_filter($web->upcoming, static fn (ActivityFacts $facts): bool => ! $arrangement->parentOf($facts->key) instanceof ActivityKey));
     }
 
     /**
-     * One per campaign with sessions in the report. The people of a campaign whose sessions could not
-     * be read are the ones known before, as long as those sessions are the same.
+     * One per campaign with sessions in the edition. The people of a campaign whose sessions could not
+     * be read are what is still true of the ones known before.
      *
-     * @param  array<string, ReportActivity>  $activities
      * @param  array<string, ReadActivity>  $read
-     * @param  list<CampaignFigures>  $previous
+     * @param  list<CampaignFigures>  $previous  of the edition, as they stand now
      * @return list<CampaignFigures>
      */
-    private function campaigns(WebReading $web, array $activities, array $read, MembershipBook $membership, array $previous): array
+    private function campaigns(Edition $edition, WebReading $web, ReviewedDraft $reviewed, array $read, MembershipBook $membership, array $previous): array
     {
-        $before = [];
-        foreach ($previous as $campaign) {
-            $before[$campaign->source.' '.$campaign->campaignId] = [
-                'sessions' => $campaign->sessions,
-                'players' => $campaign->players,
-                'members' => $campaign->members,
-                'nonMembers' => $campaign->nonMembers,
-                'noData' => $campaign->noData,
-                'guestAttendances' => $campaign->guestAttendances,
-                'unidentifiedAttendances' => $campaign->unidentifiedAttendances,
-                'partial' => true,
-            ];
-        }
-
-        $sessions = [];
-        foreach ($activities as $activity) {
-            if ($activity->state->counts() && $activity->facts->kind === PeriodActivityKind::CampaignSession && $activity->facts->campaignId !== null) {
-                $sessions[$activity->facts->key->source.' '.$activity->facts->campaignId][] = $activity;
-            }
-        }
-
         $campaigns = [];
-        foreach ($sessions as $key => $ofCampaign) {
-            usort($ofCampaign, static fn (ReportActivity $a, ReportActivity $b): int => $a->facts->startsAt <=> $b->facts->startsAt);
+        foreach ($reviewed->sessions($edition) as $key => $ofCampaign) {
             $last = array_last($ofCampaign)->facts;
-            $known = ($before[$key]['sessions'] ?? 0) === count($ofCampaign) ? $before[$key] : null;
-            $players = $web->answered($last->key->source) ? $this->players($ofCampaign, $read, $membership) : $known;
+            $kept = $this->campaignOf($key, $previous);
+
+            if (! $web->answered($last->key->source) && $kept instanceof CampaignFigures) {
+                $campaigns[] = $kept->kept();
+
+                continue;
+            }
+
+            $players = $this->players($ofCampaign, $read, $membership);
 
             $campaigns[] = new CampaignFigures(
                 source: $last->key->source,
                 campaignId: (string) $last->campaignId,
                 title: $last->campaignTitle ?? $last->title,
                 sessions: count($ofCampaign),
-                sessionsInEvents: count(array_filter($ofCampaign, static fn (ReportActivity $session): bool => $session->parent instanceof ActivityKey)),
+                sessionsInEvents: count(array_filter($ofCampaign, static fn (ReviewedActivity $session): bool => $session->parent instanceof ActivityKey)),
                 players: $players['players'] ?? null,
                 members: $players['members'] ?? null,
                 nonMembers: $players['nonMembers'] ?? null,
@@ -405,6 +396,7 @@ final readonly class DraftComposer
                 guestAttendances: $players['guestAttendances'] ?? null,
                 unidentifiedAttendances: $players['unidentifiedAttendances'] ?? null,
                 partial: $players['partial'] ?? false,
+                edition: $edition,
             );
         }
 
@@ -412,9 +404,19 @@ final readonly class DraftComposer
     }
 
     /**
-     * @param  list<ReportActivity>  $sessions  from the first to the last
+     * @param  list<CampaignFigures>  $campaigns
+     */
+    private function campaignOf(string $key, array $campaigns): ?CampaignFigures
+    {
+        return array_find($campaigns, static fn (CampaignFigures $campaign): bool => $campaign->source.' '.$campaign->campaignId === $key);
+    }
+
+    /**
+     * How many there were in a session the board counts otherwise is known, but not who they were
+     *
+     * @param  list<ReviewedActivity>  $sessions  from the first to the last
      * @param  array<string, ReadActivity>  $read
-     * @return array{players: int, members: int|null, nonMembers: int|null, noData: int|null, guestAttendances: int, unidentifiedAttendances: int, partial: bool}|null
+     * @return array{players: int, members: int|null, nonMembers: int|null, noData: int|null, guestAttendances: int|null, unidentifiedAttendances: int|null, partial: bool}|null
      */
     private function players(array $sessions, array $read, MembershipBook $membership): ?array
     {
@@ -422,11 +424,17 @@ final readonly class DraftComposer
         $lastDay = [];
         $guestAttendances = $unidentifiedAttendances = 0;
         $known = 0;
+        $uncertain = false;
 
         foreach ($sessions as $session) {
             $activity = $read[$session->facts->key->value()] ?? null;
 
-            if (! $activity?->attendees instanceof People) {
+            if (! $this->isWhoeverWasRead($session, $activity)) {
+                if ($session->attendance->isKnown()) {
+                    $players->atLeast((int) $session->attendance->leastPeople);
+                    $uncertain = true;
+                }
+
                 continue;
             }
 
@@ -441,7 +449,9 @@ final readonly class DraftComposer
         }
 
         if ($known === 0) {
-            return null;
+            return $uncertain
+                ? ['players' => $players->count(), 'members' => null, 'nonMembers' => null, 'noData' => null, 'guestAttendances' => null, 'unidentifiedAttendances' => null, 'partial' => true]
+                : null;
         }
 
         $withAccount = AttendanceFigures::of(

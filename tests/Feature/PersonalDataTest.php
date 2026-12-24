@@ -46,6 +46,14 @@ final class PersonalDataTest extends ModuleTestCase
             'activity_report_activities.attendance_basis' => 'How the attendance was counted, from a closed list',
             'activity_report_activities.attendance_notice' => 'Why the attendance is not known, from a closed list',
             'activity_report_activities.attendance_modules' => 'Names of the modules that could tell the attendees of an event',
+            'activity_report_activities.counted' => 'How many people the activity added to the figures of each edition',
+            'activity_report_reviews.title' => 'The title the board gives the activity over the public one',
+            'activity_report_reviews.place' => 'Where the board says the activity was held',
+            'activity_report_reviews.description' => 'What was done, in a few lines of the board: its help asks not to name anybody',
+            'activity_report_reviews.access' => 'Who could take part, from a closed list',
+            'activity_report_reviews.seen' => 'What the web said of each corrected field: public titles and places, and figures',
+            'activity_report_reviews.placement' => 'Where the activity was shown, from a closed list',
+            'activity_report_campaigns.edition' => 'Which of the two editions, from a closed list',
             'activity_report_campaigns.source' => 'The type of the source of its sessions',
             'activity_report_campaigns.campaign_id' => 'The id of the campaign in its module',
             'activity_report_campaigns.title' => 'The public title of the campaign',
@@ -73,7 +81,7 @@ final class PersonalDataTest extends ModuleTestCase
         $this->generate($this->report('2026'));
 
         $tables = array_filter(array_column(Schema::getTables(), 'name'), static fn (string $table): bool => str_starts_with($table, 'activity_report_'));
-        $this->assertCount(5, $tables);
+        $this->assertCount(6, $tables);
         $stored = '';
         foreach ([...$tables, 'jobs', 'failed_jobs'] as $table) {
             $stored .= DB::table($table)->get()->toJson();

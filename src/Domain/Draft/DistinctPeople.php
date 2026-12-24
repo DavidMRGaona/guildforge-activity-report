@@ -30,7 +30,27 @@ final class DistinctPeople
      */
     public static function leastOfEvent(People $event, int $busiestWithin): int
     {
-        return min($event->count(), max(count($event->accounts), $event->guests, $busiestWithin));
+        return self::leastOf($event->count(), count($event->accounts), $event->guests, $busiestWithin);
+    }
+
+    /**
+     * The same, once only the figures are at hand
+     */
+    public static function leastOf(int $total, int $accounts, int $guests, int $busiestWithin): int
+    {
+        return min($total, max($accounts, $guests, $busiestWithin));
+    }
+
+    /**
+     * What is still true of a figure worked out before, once some of the groups it was worked out from
+     * no longer stand as they were. Nobody knows who was in them, but taking them away takes away at most
+     * the people they had; and what stands now has at least the people of its largest group.
+     *
+     * @param  int  $taken  the people of the groups that changed or went, each group whole
+     */
+    public static function stillAtLeast(int $before, int $taken, int $largestNow): int
+    {
+        return max($before - $taken, $largestNow, 0);
     }
 
     /**

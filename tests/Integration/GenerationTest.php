@@ -80,8 +80,8 @@ final class GenerationTest extends ModuleTestCase
         $draft = $report->draft;
         $this->assertInstanceOf(ActivityReportDraftModel::class, $draft);
         // Three accounts, and three people at the loose game: the event may count somebody twice
-        $this->assertSame([2, 9, 3, 5, 1, 3, 2, 0], [$draft->activities, $draft->attendances, $draft->attendances_members, $draft->attendances_non_members, $draft->attendances_no_data, $draft->people, $draft->volunteers, $draft->without_attendance]);
-        $this->assertSame([3, 0, 2, 1], [$draft->attendances_guests, $draft->volunteers_guests, $event->attendees_guests, $loose->attendees_guests]);
+        $this->assertSame([2, 9, 3, 5, 1, 3, 2, 0], [$this->totalsOf($report)->activities, $this->totalsOf($report)->attendances, $this->totalsOf($report)->members, $this->totalsOf($report)->nonMembers, $this->totalsOf($report)->noData, $this->totalsOf($report)->people, $this->totalsOf($report)->volunteers, $this->totalsOf($report)->withoutAttendance]);
+        $this->assertSame([3, 0, 2, 1], [$this->totalsOf($report)->guestAttendances, $this->totalsOf($report)->guestVolunteers, $event->attendees_guests, $loose->attendees_guests]);
         // Each day as people read it, once
         $this->assertSame(['2026-03-14', '2026-05-01'], array_column($this->members->askedMembers, 'day'));
     }
@@ -106,7 +106,7 @@ final class GenerationTest extends ModuleTestCase
         $report = $this->generate($this->report('2026'));
 
         $this->assertSame(['now'], $report->activities()->pluck('source_id')->all());
-        $this->assertSame([1, 1, 2], [$report->draft?->activities, $report->draft?->attendances, $report->draft?->upcoming]);
+        $this->assertSame([1, 1, 2], [$this->totalsOf($report)->activities, $this->totalsOf($report)->attendances, $report->draft?->upcoming]);
     }
 
     public function test_an_event_nobody_registered_for_or_that_cannot_be_read_has_no_figure(): void
@@ -122,7 +122,7 @@ final class GenerationTest extends ModuleTestCase
             $this->assertSame([null, null, null, null], [$event->attendees, $event->attendees_members, $event->attendees_non_members, $event->attendees_no_data]);
             $this->assertSame([AttendanceBasis::Unknown, $notice], [$event->attendance_basis, $event->attendance_notice]);
         }
-        $this->assertSame([2, null, null, 2], [$report->draft?->activities, $report->draft?->attendances, $report->draft?->people, $report->draft?->without_attendance]);
+        $this->assertSame([2, null, null, 2], [$this->totalsOf($report)->activities, $this->totalsOf($report)->attendances, $this->totalsOf($report)->people, $this->totalsOf($report)->withoutAttendance]);
     }
 
     /**
@@ -165,7 +165,7 @@ final class GenerationTest extends ModuleTestCase
 
         $event = $this->stored($report, self::EVENT);
         $this->assertSame([2, 2, AttendanceNotice::ModuleMissing, ['game-tables']], [$event->attendees, $event->attendees_least_people, $event->attendance_notice, $event->attendance_modules]);
-        $this->assertSame([2, 2, true], [$report->draft?->attendances, $report->draft?->people, $report->draft?->is_partial]);
+        $this->assertSame([2, 2, true], [$this->totalsOf($report)->attendances, $this->totalsOf($report)->people, $this->totalsOf($report)->partial]);
     }
 
     public function test_generating_again_writes_on_the_same_rows_and_deletes_none(): void
@@ -180,7 +180,7 @@ final class GenerationTest extends ModuleTestCase
         $stays = $this->stored($report, 'stays');
         $this->assertSame([$id, 'Otro título', 2], [$stays->id, $stays->title, $stays->attendees]);
         $this->assertSame(ActivityState::Gone, $this->stored($report, 'goes')->state);
-        $this->assertSame([3, 2], [$report->activities()->count(), $report->draft?->activities]);
+        $this->assertSame([3, 2], [$report->activities()->count(), $this->totalsOf($report)->activities]);
         $this->assertSame(1, ActivityReportDraftModel::query()->count());
     }
 
@@ -200,7 +200,7 @@ final class GenerationTest extends ModuleTestCase
         $this->assertSame($this->stored($report, self::EVENT)->id, $this->stored($report, 'g')->parent_id);
         $draft = $report->draft;
         $this->assertInstanceOf(ActivityReportDraftModel::class, $draft);
-        $this->assertSame([2, 2, true], [$draft->activities, $draft->attendances, $draft->is_partial]);
+        $this->assertSame([2, 2, true], [$this->totalsOf($report)->activities, $this->totalsOf($report)->attendances, $this->totalsOf($report)->partial]);
         $this->assertSame(['core.event' => 'failed', 'game-tables.table' => 'failed', 'tournaments.tournament' => 'missing'], array_column($draft->sources, 'outcome', 'type'));
         $this->assertSame(['Eventos', 'Partidas', 'Torneos'], array_column($draft->sources, 'label'));
         $this->assertSame([['game-tables'], ['tournaments'], ['Reservas'], false], [$draft->unavailable_modules, $draft->inactive_modules, $draft->uninstalled_modules, $draft->modules_unreadable]);
@@ -273,17 +273,19 @@ final class GenerationTest extends ModuleTestCase
 
         $report = $this->generate($this->generate($this->report('2026')));
 
-        $stored = $report->campaigns->sole();
+        // One for each edition, the same while nothing is hidden
+        $this->assertCount(2, $report->campaigns);
+        $stored = $report->campaigns->firstOrFail();
         $this->assertSame(['La Marca del Este', 2, 0, 2, 1, 1, 0, false], [$stored->title, $stored->sessions, $stored->sessions_in_events, $stored->players, $stored->players_members, $stored->players_non_members, $stored->players_no_data, $stored->players_partial]);
-        $this->assertSame([2, 3, 2], [$report->draft?->activities, $report->draft?->attendances, $report->draft?->people]);
+        $this->assertSame([2, 3, 2], [$this->totalsOf($report)->activities, $this->totalsOf($report)->attendances, $this->totalsOf($report)->people]);
 
         $this->fakeWeb();
         $this->web->failed('game-tables.campaign_session', 'Sesiones de campaña');
-        $this->assertSame(2, $this->generate($report)->campaigns->sole()->players);
+        $this->assertSame(2, $this->generate($report)->campaigns->firstOrFail()->players);
 
         // The same sessions, but there may be others in a longer period
         $report->forceFill(['starts_on' => '2025-12-01'])->save();
-        $this->assertSame([2, null], [$this->generate($report)->campaigns->sole()->sessions, $report->refresh()->campaigns->sole()->players]);
+        $this->assertSame([2, null], [$this->generate($report)->campaigns->firstOrFail()->sessions, $report->refresh()->campaigns->firstOrFail()->players]);
     }
 
     public function test_deleting_a_report_deletes_everything_it_holds(): void

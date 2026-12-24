@@ -15,21 +15,13 @@ use Illuminate\Support\Carbon;
  * @property string $report_id
  * @property Carbon $starts_on
  * @property Carbon $ends_on
- * @property int $activities
  * @property int $upcoming
- * @property int $apart
- * @property int|null $attendances
- * @property int|null $attendances_members
- * @property int|null $attendances_non_members
- * @property int|null $attendances_no_data
- * @property int|null $attendances_guests
- * @property int $without_attendance
- * @property int|null $people
- * @property int|null $volunteers
- * @property int $volunteers_guests
- * @property int $without_volunteers
- * @property bool $is_partial
- * @property bool $is_mixed
+ * @property int|null $people_external
+ * @property int|null $volunteers_external
+ * @property bool $is_partial_external
+ * @property int|null $people_members
+ * @property int|null $volunteers_members
+ * @property bool $is_partial_members
  * @property bool $membership_unreadable
  * @property bool $membership_approximate
  * @property list<string> $membership_gaps
@@ -73,21 +65,13 @@ final class ActivityReportDraftModel extends Model
         return [
             'starts_on' => 'date:Y-m-d',
             'ends_on' => 'date:Y-m-d',
-            'activities' => 'integer',
             'upcoming' => 'integer',
-            'apart' => 'integer',
-            'attendances' => 'integer',
-            'attendances_members' => 'integer',
-            'attendances_non_members' => 'integer',
-            'attendances_no_data' => 'integer',
-            'attendances_guests' => 'integer',
-            'without_attendance' => 'integer',
-            'people' => 'integer',
-            'volunteers' => 'integer',
-            'volunteers_guests' => 'integer',
-            'without_volunteers' => 'integer',
-            'is_partial' => 'boolean',
-            'is_mixed' => 'boolean',
+            'people_external' => 'integer',
+            'volunteers_external' => 'integer',
+            'is_partial_external' => 'boolean',
+            'people_members' => 'integer',
+            'volunteers_members' => 'integer',
+            'is_partial_members' => 'boolean',
             'membership_unreadable' => 'boolean',
             'membership_approximate' => 'boolean',
             'membership_gaps' => 'array',

@@ -26,7 +26,7 @@ final class DraftRegenerationTest extends TestCase
         $after = $this->compose([$this->game('g', new People(['a', 'x'])), $this->game('new', new People(['b']))], before: $before);
 
         $this->assertSame(2, $this->attendanceOf($after, 'g')['total']);
-        $this->assertSame([2, 3], [$after->totals->activities, $after->totals->attendances]);
+        $this->assertSame([2, 3], [$this->totals($after)->activities, $this->totals($after)->attendances]);
     }
 
     public function test_what_the_web_no_longer_gives_is_marked_and_comes_back(): void
@@ -37,13 +37,13 @@ final class DraftRegenerationTest extends TestCase
 
         $this->assertSame(ActivityState::Gone, $this->find($gone, 'g')->state);
         $this->assertSame(1, $this->attendanceOf($gone, 'g')['total']);
-        $this->assertSame(1, $gone->totals->apart);
-        $this->assertSame([1, 1, 1, false], [$gone->totals->activities, $gone->totals->attendances, $gone->totals->people, $gone->totals->partial]);
+        $this->assertSame(1, $this->apart($gone));
+        $this->assertSame([1, 1, 1, false], [$this->totals($gone)->activities, $this->totals($gone)->attendances, $this->totals($gone)->people, $this->totals($gone)->partial]);
 
         $back = $this->compose([$this->game('g', new People(['a', 'x'])), $this->game('other', new People(['b']))], before: $gone);
 
         $this->assertSame(ActivityState::Current, $this->find($back, 'g')->state);
-        $this->assertSame(2, $back->totals->activities);
+        $this->assertSame(2, $this->totals($back)->activities);
     }
 
     public function test_a_source_that_does_not_answer_keeps_what_it_gave(): void
@@ -56,10 +56,10 @@ final class DraftRegenerationTest extends TestCase
         $after = $this->compose([$this->tournament('t', new People(['a']), new People(['dm']))], before: $first, answered: [self::EVENTS, self::TOURNAMENTS]);
 
         $this->assertSame(ActivityState::Kept, $this->find($after, 'g')->state);
-        $this->assertSame([2, 7, 0], [$after->totals->activities, $after->totals->attendances, $after->totals->apart]);
+        $this->assertSame([2, 7, 0], [$this->totals($after)->activities, $this->totals($after)->attendances, $this->apart($after)]);
         $this->assertSame(2, $this->find($after, 'g')->volunteers->count);
         // Nobody's account is kept, but the busiest activity still counts, and so do its guests
-        $this->assertSame([6, 2, 4, true], [$after->totals->people, $after->totals->volunteers, $after->totals->guestAttendances, $after->totals->partial]);
+        $this->assertSame([6, 2, 4, true], [$this->totals($after)->people, $this->totals($after)->volunteers, $this->totals($after)->guestAttendances, $this->totals($after)->partial]);
     }
 
     public function test_something_gone_stays_gone_while_its_source_does_not_answer(): void
@@ -86,7 +86,7 @@ final class DraftRegenerationTest extends TestCase
 
         $this->assertSame(ActivityState::Kept, $this->find($after, 'e')->state);
         $this->assertSame(['e', 'e'], [$this->find($after, 'g1')->parent?->id, $this->find($after, 'g2')->parent?->id]);
-        $this->assertSame([1, 3], [$after->totals->activities, $after->totals->attendances]);
+        $this->assertSame([1, 3], [$this->totals($after)->activities, $this->totals($after)->attendances]);
         // Everything that has volunteers was read, and an event never says who organizes it
         $this->assertSame([3, false], [$this->find($after, 'e')->volunteers->count, $this->find($after, 'e')->volunteers->partial]);
     }
@@ -97,12 +97,12 @@ final class DraftRegenerationTest extends TestCase
         $first = $this->compose([$game], answered: [self::GAMES]);
 
         $this->assertNull($this->find($first, 'g')->parent);
-        $this->assertSame([1, 1], [$first->totals->activities, $first->totals->attendances]);
+        $this->assertSame([1, 1], [$this->totals($first)->activities, $this->totals($first)->attendances]);
 
         $after = $this->compose([$this->event('e', new People(['a', 'x'])), $game], before: $first);
 
         $this->assertSame('e', $this->find($after, 'g')->parent?->id);
-        $this->assertSame([1, 2], [$after->totals->activities, $after->totals->attendances]);
+        $this->assertSame([1, 2], [$this->totals($after)->activities, $this->totals($after)->attendances]);
     }
 
     public function test_when_games_cannot_be_read_the_volunteers_of_their_event_are_at_least_those_of_the_busiest(): void
@@ -118,7 +118,7 @@ final class DraftRegenerationTest extends TestCase
 
         // Nobody knows any more whether dm was c or y
         $this->assertSame([2, true], [$this->find($after, 'e')->volunteers->count, $this->find($after, 'e')->volunteers->partial]);
-        $this->assertSame([1, 3], [$after->totals->activities, $after->totals->attendances]);
+        $this->assertSame([1, 3], [$this->totals($after)->activities, $this->totals($after)->attendances]);
         $this->assertSame('e', $this->find($after, 'g1')->parent?->id);
     }
 
@@ -131,7 +131,7 @@ final class DraftRegenerationTest extends TestCase
 
         // The tournament cannot be read and the game with five directors is cancelled
         $after = $this->compose([$event], before: $first, answered: [self::EVENTS, self::GAMES]);
-        $this->assertSame([2, 2], [$this->find($after, 'cup')->volunteers->count, $after->totals->volunteers]);
+        $this->assertSame([2, 2], [$this->find($after, 'cup')->volunteers->count, $this->totals($after)->volunteers]);
         $this->assertSame('cup', $this->find($after, 'e')->parent?->id);
 
         $withGame = $this->compose([$event, $five]);
@@ -139,12 +139,12 @@ final class DraftRegenerationTest extends TestCase
 
         // The events cannot be read, and the game goes from five to one
         $one = $this->compose([$this->game('g', new People(['a']), new People(['p']), 'e')], before: $withGame, answered: [self::GAMES]);
-        $this->assertSame([1, 1], [$this->find($one, 'e')->volunteers->count, $one->totals->volunteers]);
+        $this->assertSame([1, 1], [$this->find($one, 'e')->volunteers->count, $this->totals($one)->volunteers]);
 
         // The events cannot be read, and the game is cancelled
         $none = $this->compose([], before: $withGame, answered: [self::GAMES]);
         $this->assertNull($this->find($none, 'e')->volunteers->count);
-        $this->assertNull($none->totals->volunteers);
+        $this->assertNull($this->totals($none)->volunteers);
     }
 
     /**
@@ -158,7 +158,7 @@ final class DraftRegenerationTest extends TestCase
             $after = $this->compose([$less], before: $first, modules: ['event-registrations']);
             $this->assertSame(['total' => 4, 'members' => 2, 'nonMembers' => 2, 'noData' => 0], $this->attendanceOf($after, 'e'));
             $this->assertSame([AttendanceNotice::ModuleMissing, ['event-registrations', 'game-tables']], [$this->find($after, 'e')->attendance->notice, $this->find($after, 'e')->attendance->modules]);
-            $this->assertSame([4, 3, true], [$after->totals->attendances, $after->totals->people, $after->totals->partial]);
+            $this->assertSame([4, 3, true], [$this->totals($after)->attendances, $this->totals($after)->people, $this->totals($after)->partial]);
 
             // Still off, it stays; back on, it is read again
             $this->assertSame(4, $this->attendanceOf($this->compose([$less], before: $after, modules: ['event-registrations']), 'e')['total']);
@@ -178,7 +178,7 @@ final class DraftRegenerationTest extends TestCase
             $after = $this->compose([$this->event('e', $people)], before: $first, modules: ['event-registrations']);
             $attendance = $this->find($after, 'e')->attendance;
             $this->assertSame([$total, null, ['event-registrations']], [$attendance->total, $attendance->notice, $attendance->modules]);
-            $this->assertFalse($after->totals->partial);
+            $this->assertFalse($this->totals($after)->partial);
 
             // From then on whoever withdraws is seen
             $fewer = $this->compose([$this->event('e', new People(['a']))], before: $after, modules: ['event-registrations']);
@@ -205,7 +205,7 @@ final class DraftRegenerationTest extends TestCase
 
         $this->assertSame(ActivityState::Gone, $this->find($after, 'e')->state);
         $this->assertNull($this->find($after, 'g')->parent);
-        $this->assertSame([1, 1], [$after->totals->activities, $after->totals->attendances]);
+        $this->assertSame([1, 1], [$this->totals($after)->activities, $this->totals($after)->attendances]);
     }
 
     public function test_a_tournament_becomes_part_of_its_event_when_there_are_games_and_back(): void
@@ -213,16 +213,16 @@ final class DraftRegenerationTest extends TestCase
         $tournament = $this->tournament('t', new People(['a']), null, 'e');
         $event = $this->event('e', new People(['a', 'x']));
         $alone = $this->compose([$event, $tournament]);
-        $this->assertSame([1, 1], [$alone->totals->activities, $alone->totals->attendances]);
+        $this->assertSame([1, 1], [$this->totals($alone)->activities, $this->totals($alone)->attendances]);
 
         $within = $this->compose([$event, $tournament, $this->game('g', new People(['x']), event: 'e')], before: $alone);
         $this->assertSame('e', $this->find($within, 't')->parent?->id);
         $this->assertNull($this->find($within, 'e')->parent);
-        $this->assertSame([1, 2], [$within->totals->activities, $within->totals->attendances]);
+        $this->assertSame([1, 2], [$this->totals($within)->activities, $this->totals($within)->attendances]);
 
         $again = $this->compose([$event, $tournament], before: $within);
         $this->assertSame('t', $this->find($again, 'e')->parent?->id);
-        $this->assertSame([1, 1], [$again->totals->activities, $again->totals->attendances]);
+        $this->assertSame([1, 1], [$this->totals($again)->activities, $this->totals($again)->attendances]);
     }
 
     public function test_an_event_whose_attendance_cannot_be_read_now_keeps_the_figure_and_says_so(): void
@@ -237,7 +237,7 @@ final class DraftRegenerationTest extends TestCase
         $this->assertSame(['total' => 2, 'members' => 1, 'nonMembers' => 1, 'noData' => 0], $this->attendanceOf($after, 'e'));
         $this->assertSame(AttendanceNotice::Earlier, $this->find($after, 'e')->attendance->notice);
         // Nobody knows who a and x were any more, so they are not added to the three of the game
-        $this->assertSame([5, 3, true], [$after->totals->attendances, $after->totals->people, $after->totals->partial]);
+        $this->assertSame([5, 3, true], [$this->totals($after)->attendances, $this->totals($after)->people, $this->totals($after)->partial]);
 
         $read = $this->compose([$this->event('e', null)], before: $after);
         $this->assertNull($this->attendanceOf($read, 'e')['total'], 'Read with nobody is an answer');
@@ -250,7 +250,7 @@ final class DraftRegenerationTest extends TestCase
         $after = $this->compose([], [$this->facts(self::GAMES, 'g', PeriodActivityKind::GameSession, '2026-11-01')], $first);
 
         $this->assertSame(ActivityState::Upcoming, $this->find($after, 'g')->state);
-        $this->assertSame([0, 1, 1], [$after->totals->activities, $after->totals->upcoming, $after->totals->apart]);
+        $this->assertSame([0, 1, 1], [$this->totals($after)->activities, $after->upcoming, $this->apart($after)]);
     }
 
     public function test_an_activity_out_of_a_shorter_period_does_not_count_whoever_answers(): void
@@ -260,7 +260,7 @@ final class DraftRegenerationTest extends TestCase
         foreach ([[self::GAMES], []] as $answered) {
             $shorter = $this->compose([], before: $first, answered: $answered, until: '2026-05-01');
             $this->assertSame(ActivityState::OutOfPeriod, $this->find($shorter, 'g')->state);
-            $this->assertSame([0, 1], [$shorter->totals->activities, $shorter->totals->apart]);
+            $this->assertSame([0, 1], [$this->totals($shorter)->activities, $this->apart($shorter)]);
         }
     }
 
@@ -270,11 +270,11 @@ final class DraftRegenerationTest extends TestCase
 
         foreach ([[self::GAMES], []] as $answered) {
             $out = $this->compose([], before: $gone, answered: $answered, until: '2026-05-01');
-            $this->assertSame([0, 1], [$out->totals->activities, $out->totals->apart]);
+            $this->assertSame([0, 1], [$this->totals($out)->activities, $this->apart($out)]);
 
             $in = $this->compose([], before: $out, answered: []);
             $this->assertSame(ActivityState::Gone, $this->find($in, 'g')->state);
-            $this->assertSame(0, $in->totals->activities);
+            $this->assertSame(0, $this->totals($in)->activities);
         }
     }
 
@@ -296,7 +296,7 @@ final class DraftRegenerationTest extends TestCase
             $states[$activity->facts->key->value()] = $activity->state;
         }
         $this->assertEquals([self::SESSIONS.' g' => ActivityState::Current, self::GAMES.' g' => ActivityState::Gone, self::GAMES.' other' => ActivityState::Kept], $states);
-        $this->assertSame([2, 3], [$after->totals->activities, $after->totals->attendances]);
+        $this->assertSame([2, 3], [$this->totals($after)->activities, $this->totals($after)->attendances]);
     }
 
     public function test_the_players_of_a_campaign_are_not_kept_for_other_sessions(): void
@@ -306,7 +306,8 @@ final class DraftRegenerationTest extends TestCase
 
         $after = $this->compose([], before: $first, answered: [], until: '2026-05-01');
 
-        $this->assertSame([1, null, null, null], [$after->campaigns[0]->sessions, $after->campaigns[0]->players, $after->campaigns[0]->members, $after->campaigns[0]->guestAttendances]);
+        // The two of the session that stays are still true
+        $this->assertSame([1, 2, null, null], [$after->campaigns[0]->sessions, $after->campaigns[0]->players, $after->campaigns[0]->members, $after->campaigns[0]->guestAttendances]);
     }
 
     public function test_a_campaign_that_cannot_be_read_keeps_its_players(): void

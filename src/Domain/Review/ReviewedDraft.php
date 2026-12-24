@@ -1,0 +1,394 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\ActivityReport\Domain\Review;
+
+use App\Domain\PeriodActivities\PeriodActivityKind;
+use Modules\ActivityReport\Domain\Draft\ActivityKey;
+use Modules\ActivityReport\Domain\Draft\ActivityState;
+use Modules\ActivityReport\Domain\Draft\Arrangement;
+use Modules\ActivityReport\Domain\Draft\AttendanceFigures;
+use Modules\ActivityReport\Domain\Draft\CampaignFigures;
+use Modules\ActivityReport\Domain\Draft\DistinctPeople;
+use Modules\ActivityReport\Domain\Draft\ReportActivity;
+use Modules\ActivityReport\Domain\Draft\VolunteerFigures;
+
+/**
+ * The activities of a report as they stand now, with what the board says of each over what the web
+ * gives, and the only place where they are added up: the panel and both editions ask here.
+ *
+ * - Hiding an activity, or taking it out of an edition, takes with it whatever is shown within it.
+ * - What is within an event still does not add anything: hidden or corrected, the event keeps its
+ *   figures, since those people were there. The volunteers of an event, which come from what it holds,
+ *   become a minimum when some of that is corrected.
+ */
+final readonly class ReviewedDraft
+{
+    /**
+     * @param  array<string, ReviewedActivity>  $activities  by key
+     * @param  array<string, array<string, Contribution>>  $counted  by key and edition, from the last generation
+     */
+    private function __construct(
+        public array $activities,
+        private Arrangement $arrangement,
+        private array $counted,
+    ) {}
+
+    /**
+     * @param  iterable<ReportActivity>  $activities  every one of the report
+     * @param  array<string, BoardReview>  $reviews  by key
+     * @param  array<string, array<string, Contribution>>  $counted  by key and edition
+     */
+    public static function of(iterable $activities, array $reviews, array $counted = []): self
+    {
+        $web = [];
+        foreach ($activities as $activity) {
+            $web[$activity->facts->key->value()] = $activity;
+        }
+
+        $replaced = self::replaced($web);
+        $counting = array_filter($web, static fn (ReportActivity $activity, string $key): bool => $activity->state->counts()
+            || ($activity->state === ActivityState::Gone && ! isset($replaced[$key]) && ($reviews[$key] ?? null)?->isKept === true), ARRAY_FILTER_USE_BOTH);
+        $arrangement = Arrangement::of(array_map(static fn (ReportActivity $activity) => $activity->facts, array_values($counting)));
+
+        $reviewed = [];
+        foreach ($web as $key => $activity) {
+            $review = $reviews[$key] ?? new BoardReview;
+            $parent = $arrangement->parentOf($activity->facts->key);
+            $within = array_map(static fn (ActivityKey $part): string => $part->value(), $arrangement->within($activity->facts->key));
+
+            $reviewed[$key] = new ReviewedActivity(
+                web: $activity,
+                review: $review,
+                facts: $activity->facts->correctedWith($review->corrections),
+                attendance: self::attendance($activity, $review, $within, $web, $reviews),
+                volunteers: self::volunteers($activity, $review, $within, $web, $reviews),
+                counts: isset($counting[$key]),
+                parent: $parent,
+                editions: isset($counting[$key]) ? array_values(array_filter(
+                    Edition::cases(),
+                    static fn (Edition $edition): bool => $review->isShownIn($edition)
+                        && (! $parent instanceof ActivityKey || ($reviews[$parent->value()] ?? new BoardReview)->isShownIn($edition)),
+                )) : [],
+                isHidden: $review->isHidden || (isset($counting[$key]) && $parent instanceof ActivityKey && ($reviews[$parent->value()] ?? null)?->isHidden === true),
+                isReplaced: isset($replaced[$key]),
+            );
+        }
+
+        return new self($reviewed, $arrangement, $counted);
+    }
+
+    /**
+     * @return list<ReviewedActivity>
+     */
+    public function within(ActivityKey $key): array
+    {
+        return array_map(fn (ActivityKey $part): ReviewedActivity => $this->activities[$part->value()], $this->arrangement->within($key));
+    }
+
+    public function totals(Edition $edition, DistinctFigures $generated): EditionTotals
+    {
+        $count = $attendances = $members = $nonMembers = $noData = 0;
+        $guestAttendances = $guestVolunteers = $withoutAttendance = $withoutVolunteers = 0;
+        $bases = [];
+
+        foreach ($this->activities as $key => $activity) {
+            $guestVolunteers += $this->contribution($key, $edition)->volunteers === null ? 0 : $activity->volunteers->guests;
+
+            if (! $activity->isOnItsOwn() || ! $activity->isShownIn($edition)) {
+                continue;
+            }
+
+            $count++;
+            $withoutVolunteers += $activity->volunteers->count === null ? 1 : 0;
+
+            if (! $activity->attendance->isKnown()) {
+                $withoutAttendance++;
+
+                continue;
+            }
+
+            $attendances += $activity->attendance->total;
+            $members += (int) $activity->attendance->members;
+            $nonMembers += (int) $activity->attendance->nonMembers;
+            $noData += (int) $activity->attendance->noData;
+            $guestAttendances += (int) $activity->attendance->guests;
+
+            // What the board writes is neither
+            if (! $activity->isByHand() && ! $activity->review->corrections->attendance instanceof AttendanceCorrection) {
+                $bases[$activity->attendance->basis->value] = true;
+            }
+        }
+
+        $noneKnown = $count > 0 && $withoutAttendance === $count;
+        $noVolunteerKnown = $count > 0 && $withoutVolunteers === $count;
+
+        return new EditionTotals(
+            activities: $count,
+            attendances: $noneKnown ? null : $attendances,
+            members: $noneKnown ? null : $members,
+            nonMembers: $noneKnown ? null : $nonMembers,
+            noData: $noneKnown ? null : $noData,
+            withoutAttendance: $withoutAttendance,
+            guestAttendances: $noneKnown ? null : $guestAttendances,
+            people: $noneKnown ? null : $this->people($edition, (int) $generated->people),
+            volunteers: $noVolunteerKnown ? null : $this->volunteersOf($edition, (int) $generated->volunteers),
+            guestVolunteers: $guestVolunteers,
+            withoutVolunteers: $withoutVolunteers,
+            partial: $generated->partial,
+            mixed: count($bases) > 1,
+            outdated: $this->isOutdated($edition),
+        );
+    }
+
+    /**
+     * What an activity adds now to what only a generation can work out
+     */
+    public function contribution(string $key, Edition $edition): Contribution
+    {
+        $activity = $this->activities[$key];
+        $holder = $this->holderOf($activity);
+
+        if (! $this->takesPartIn($key, $edition)) {
+            return new Contribution;
+        }
+
+        $isAttended = $activity->attendance->isKnown() && $activity->isShownIn($edition);
+        $isSession = $activity->facts->kind === PeriodActivityKind::CampaignSession && $activity->facts->campaignId !== null;
+
+        return new Contribution(
+            people: $isAttended && $activity === $holder ? $activity->attendance->total : null,
+            least: $isAttended && $activity === $holder ? $activity->attendance->leastPeople : null,
+            // Said of the whole, the figure is not made of the ones of its parts any more
+            volunteers: $activity !== $holder && $holder->review->corrections->volunteers !== null ? null : $activity->volunteers->own,
+            players: $isAttended && $isSession ? $activity->attendance->total : null,
+        );
+    }
+
+    /**
+     * Whether its people are among the ones of an edition: also when it is hidden within one that is shown
+     */
+    public function takesPartIn(string $key, Edition $edition): bool
+    {
+        return $this->activities[$key]->counts && $this->holderOf($this->activities[$key])->isShownIn($edition);
+    }
+
+    /**
+     * The campaigns with sessions in the edition, as they stand. While its sessions are the ones of the
+     * last generation its players are too; otherwise only how many there were at least is still known.
+     *
+     * @param  list<CampaignFigures>  $generated  of any edition
+     * @return list<CampaignFigures>
+     */
+    public function campaigns(Edition $edition, array $generated): array
+    {
+        $known = [];
+        foreach ($generated as $campaign) {
+            if ($campaign->edition === $edition) {
+                $known[$campaign->source.' '.$campaign->campaignId] = $campaign;
+            }
+        }
+
+        $sessions = $this->sessions($edition);
+        $campaigns = [];
+
+        foreach ($sessions as $key => $ofCampaign) {
+            $last = array_last($ofCampaign)->facts;
+            $before = $known[$key] ?? null;
+            $figures = new CampaignFigures(
+                source: $last->key->source,
+                campaignId: (string) $last->campaignId,
+                title: $last->campaignTitle ?? $last->title,
+                sessions: count($ofCampaign),
+                sessionsInEvents: count(array_filter($ofCampaign, static fn (ReviewedActivity $session): bool => $session->parent instanceof ActivityKey)),
+                players: $before?->players,
+                members: $before?->members,
+                nonMembers: $before?->nonMembers,
+                noData: $before?->noData,
+                guestAttendances: $before?->guestAttendances,
+                unidentifiedAttendances: $before?->unidentifiedAttendances,
+                partial: $before->partial ?? false,
+                edition: $edition,
+            );
+
+            $campaigns[] = $this->isCampaignOutdated($key, $edition) ? $this->sinceThen($key, $ofCampaign, $figures) : $figures;
+        }
+
+        return $campaigns;
+    }
+
+    /**
+     * The sessions of each campaign shown in an edition, from the first to the last
+     *
+     * @return array<string, non-empty-list<ReviewedActivity>> by source and campaign
+     */
+    public function sessions(Edition $edition): array
+    {
+        $sessions = [];
+        foreach ($this->activities as $activity) {
+            if ($activity->isShownIn($edition) && $this->campaignOf($activity) !== null) {
+                $sessions[$this->campaignOf($activity)][] = $activity;
+            }
+        }
+
+        foreach ($sessions as &$ofCampaign) {
+            usort($ofCampaign, static fn (ReviewedActivity $a, ReviewedActivity $b): int => $a->facts->startsAt <=> $b->facts->startsAt);
+        }
+
+        return $sessions;
+    }
+
+    /**
+     * @param  non-empty-list<ReviewedActivity>  $sessions
+     */
+    private function sinceThen(string $campaign, array $sessions, CampaignFigures $before): CampaignFigures
+    {
+        $changed = 0;
+        foreach ($this->activities as $key => $activity) {
+            $then = $this->countedThen($key, $before->edition)->players;
+            if ($this->campaignOf($activity) === $campaign && $then !== $this->contribution($key, $before->edition)->players) {
+                $changed += (int) $then;
+            }
+        }
+
+        $known = array_filter($sessions, static fn (ReviewedActivity $session): bool => $session->attendance->isKnown());
+        $busiest = max(0, ...array_map(static fn (ReviewedActivity $session): int => (int) $session->attendance->leastPeople, $known));
+
+        return $before->withPlayersAtLeast($known === [] ? null : DistinctPeople::stillAtLeast((int) $before->players, $changed, $busiest));
+    }
+
+    private function isCampaignOutdated(string $campaign, Edition $edition): bool
+    {
+        return array_any($this->activities, fn (ReviewedActivity $activity, string $key): bool => $this->campaignOf($activity) === $campaign
+            && $this->countedThen($key, $edition)->players !== $this->contribution($key, $edition)->players);
+    }
+
+    private function campaignOf(ReviewedActivity $activity): ?string
+    {
+        return $activity->facts->kind === PeriodActivityKind::CampaignSession && $activity->facts->campaignId !== null
+            ? $activity->facts->key->source.' '.$activity->facts->campaignId
+            : null;
+    }
+
+    private function people(Edition $edition, int $before): int
+    {
+        $taken = $largest = 0;
+        foreach (array_keys($this->activities) as $key) {
+            $then = $this->countedThen($key, $edition);
+            $now = $this->contribution($key, $edition);
+            $taken += $then->hasSamePeople($now) ? 0 : (int) $then->people;
+            $largest = max($largest, (int) $now->least);
+        }
+
+        return DistinctPeople::stillAtLeast($before, $taken, $largest);
+    }
+
+    private function volunteersOf(Edition $edition, int $before): int
+    {
+        $taken = $largest = 0;
+        foreach ($this->activities as $key => $activity) {
+            $then = $this->countedThen($key, $edition)->volunteers;
+            $taken += $then === $this->contribution($key, $edition)->volunteers ? 0 : (int) $then;
+
+            if ($activity->isOnItsOwn() && $activity->isShownIn($edition)) {
+                $largest = max($largest, (int) $activity->volunteers->count);
+            }
+        }
+
+        return DistinctPeople::stillAtLeast($before, $taken, $largest);
+    }
+
+    private function isOutdated(Edition $edition): bool
+    {
+        return array_any(array_keys($this->activities), fn (string $key): bool => $this->countedThen($key, $edition)->toArray() !== $this->contribution($key, $edition)->toArray());
+    }
+
+    private function holderOf(ReviewedActivity $activity): ReviewedActivity
+    {
+        return $activity->parent instanceof ActivityKey ? $this->activities[$activity->parent->value()] : $activity;
+    }
+
+    private function countedThen(string $key, Edition $edition): Contribution
+    {
+        return $this->counted[$key][$edition->value] ?? new Contribution;
+    }
+
+    /**
+     * What the web no longer gives because the same thing has another row that counts: a game that joined
+     * a campaign is one of its sessions now
+     *
+     * @param  array<string, ReportActivity>  $activities
+     * @return array<string, true>
+     */
+    private static function replaced(array $activities): array
+    {
+        $alive = [];
+        foreach ($activities as $activity) {
+            if ($activity->state !== ActivityState::Gone) {
+                $alive[$activity->facts->key->module().' '.$activity->facts->key->id] = true;
+            }
+        }
+
+        return array_fill_keys(array_keys(array_filter($activities, static fn (ReportActivity $activity): bool => $activity->state === ActivityState::Gone
+            && isset($alive[$activity->facts->key->module().' '.$activity->facts->key->id]))), true);
+    }
+
+    /**
+     * @param  list<string>  $within
+     * @param  array<string, ReportActivity>  $web
+     * @param  array<string, BoardReview>  $reviews
+     */
+    private static function attendance(ReportActivity $activity, BoardReview $review, array $within, array $web, array $reviews): AttendanceFigures
+    {
+        $correction = $review->corrections->attendance;
+        $figures = $correction instanceof AttendanceCorrection ? $activity->attendance->correctedTo($correction) : $activity->attendance;
+
+        // An activity the web and the board count alike still may have somebody twice
+        if ($activity->facts->kind !== PeriodActivityKind::Event || $figures->total !== $activity->attendance->total) {
+            return $figures;
+        }
+
+        $busiest = 0;
+        $isAnyCorrected = false;
+        foreach ($within as $part) {
+            $ofPart = ($reviews[$part] ?? null)?->corrections->attendance;
+            $isAnyCorrected = $isAnyCorrected || $ofPart instanceof AttendanceCorrection;
+            $busiest = max($busiest, (int) ($ofPart instanceof AttendanceCorrection ? $web[$part]->attendance->correctedTo($ofPart) : $web[$part]->attendance)->leastPeople);
+        }
+
+        return $isAnyCorrected ? $figures->withBusiest($busiest) : $figures;
+    }
+
+    /**
+     * @param  list<string>  $within
+     * @param  array<string, ReportActivity>  $web
+     * @param  array<string, BoardReview>  $reviews
+     */
+    private static function volunteers(ReportActivity $activity, BoardReview $review, array $within, array $web, array $reviews): VolunteerFigures
+    {
+        $corrected = $review->corrections->volunteers;
+        if ($corrected !== null) {
+            return new VolunteerFigures($corrected, own: $corrected);
+        }
+
+        $changed = 0;
+        $largest = null;
+        foreach ($within as $part) {
+            $ofPart = ($reviews[$part] ?? null)?->corrections->volunteers;
+            if ($ofPart !== null) {
+                $changed += (int) $web[$part]->volunteers->own;
+                $largest = max((int) $largest, $ofPart);
+            }
+        }
+
+        if ($largest === null) {
+            return $activity->volunteers;
+        }
+
+        $count = DistinctPeople::stillAtLeast((int) $activity->volunteers->count, $changed, $largest);
+
+        // Nobody known to run what an event holds is no 0
+        return $activity->volunteers->atLeast($count === 0 ? null : $count);
+    }
+}
