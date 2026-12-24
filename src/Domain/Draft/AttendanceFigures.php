@@ -10,11 +10,17 @@ use App\Domain\PeriodActivities\AttendanceBasis;
 /**
  * How many people attended, told apart in members of the association that day, non-members and those
  * of whom it is not known. The three always add up to the total. `guests` are the non-members without
- * an account, who cannot be told apart from one activity to another. When the attendance is not known
- * every figure is null, never a 0, and the notice says why.
+ * an account, who cannot be told apart from one activity to another; `unidentified` are, of the no
+ * data, the ones who are no account either. `leastPeople` is how many different people there were for
+ * sure, which in an event may be fewer than the total (DistinctPeople). `modules` are the ones that
+ * gave the people of an event. When the attendance is not known every figure is null, never a 0, and
+ * the notice says why.
  */
 final readonly class AttendanceFigures
 {
+    /**
+     * @param  list<string>  $modules
+     */
     private function __construct(
         public AttendanceBasis $basis,
         public ?int $total,
@@ -22,7 +28,10 @@ final readonly class AttendanceFigures
         public ?int $nonMembers,
         public ?int $noData,
         public ?int $guests,
+        public ?int $unidentified,
+        public ?int $leastPeople,
         public ?AttendanceNotice $notice,
+        public array $modules = [],
     ) {}
 
     /**
@@ -44,20 +53,44 @@ final readonly class AttendanceFigures
             };
         }
 
-        return new self($basis, $members + $nonMembers + $noData, $members, $nonMembers, $noData, $people->guests, null);
+        $total = $members + $nonMembers + $noData;
+
+        return new self($basis, $total, $members, $nonMembers, $noData, $people->guests, $people->unidentified, $total, null);
+    }
+
+    /**
+     * Those of an event, which may count somebody more than once
+     *
+     * @param  list<string>  $modules  the ones its people were asked to
+     */
+    public function ofEvent(int $leastPeople, array $modules): self
+    {
+        return clone ($this, ['leastPeople' => $leastPeople, 'modules' => $modules]);
     }
 
     public static function unknown(AttendanceNotice $why): self
     {
-        return new self(AttendanceBasis::Unknown, null, null, null, null, null, $why);
+        return new self(AttendanceBasis::Unknown, null, null, null, null, null, null, null, $why);
     }
 
     /**
      * As they were stored
+     *
+     * @param  list<string>  $modules
      */
-    public static function restore(AttendanceBasis $basis, ?int $total, ?int $members, ?int $nonMembers, ?int $noData, ?int $guests, ?AttendanceNotice $notice): self
-    {
-        return new self($basis, $total, $members, $nonMembers, $noData, $guests, $notice);
+    public static function restore(
+        AttendanceBasis $basis,
+        ?int $total,
+        ?int $members,
+        ?int $nonMembers,
+        ?int $noData,
+        ?int $guests,
+        ?int $unidentified,
+        ?int $leastPeople,
+        ?AttendanceNotice $notice,
+        array $modules,
+    ): self {
+        return new self($basis, $total, $members, $nonMembers, $noData, $guests, $unidentified, $leastPeople, $notice, $modules);
     }
 
     /**
@@ -69,10 +102,15 @@ final readonly class AttendanceFigures
     }
 
     /**
-     * The same figures, said to be the ones of an earlier generation
+     * The same figures, said to be the ones of an earlier generation and why
      */
-    public function fromEarlier(): self
+    public function fromEarlier(AttendanceNotice $why): self
     {
-        return clone ($this, ['notice' => AttendanceNotice::Earlier]);
+        return clone ($this, ['notice' => $why]);
+    }
+
+    public function isFromEarlier(): bool
+    {
+        return $this->notice === AttendanceNotice::Earlier || $this->notice === AttendanceNotice::ModuleMissing;
     }
 }

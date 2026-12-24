@@ -22,4 +22,12 @@ final readonly class ActivityKey
     {
         return $this->source.' '.$this->id;
     }
+
+    /**
+     * The module its source belongs to, which the source starts with
+     */
+    public function module(): string
+    {
+        return strstr($this->source, '.', true) ?: $this->source;
+    }
 }

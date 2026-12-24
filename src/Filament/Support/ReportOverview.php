@@ -101,6 +101,7 @@ final readonly class ReportOverview
         $missing = $draft->without_attendance > 0 ? DraftTexts::choice('summary.without_attendance', $draft->without_attendance) : null;
         $unknownVolunteers = $draft->without_volunteers > 0 ? DraftTexts::choice('summary.without_volunteers', $draft->without_volunteers) : null;
         $hasNoData = (int) $draft->attendances_no_data > 0;
+        $mixed = $draft->is_mixed ? DraftTexts::text('summary.mixed_help') : null;
         $partial = $draft->is_partial ? DraftTexts::text('summary.partial_help') : null;
 
         return Section::make(DraftTexts::text('summary.title'))
@@ -114,7 +115,7 @@ final readonly class ReportOverview
                 ...$hasNoData
                     ? [$this->figure('no_data', DraftTexts::number($draft->attendances_no_data), [DraftTexts::text('summary.no_data_help')])]
                     : [],
-                $this->figure('people', DraftTexts::atLeast($draft->people), [$this->withoutAccount('people_guests', (int) $draft->attendances_guests), DraftTexts::text('summary.people_help'), $partial]),
+                $this->figure('people', DraftTexts::atLeast($draft->people), [$this->withoutAccount('people_guests', (int) $draft->attendances_guests), DraftTexts::text('summary.people_help'), $mixed, $partial]),
                 $this->figure('volunteers', DraftTexts::atLeast($draft->volunteers), [DraftTexts::text('summary.volunteers_help'), $this->withoutAccount('volunteers_guests', $draft->volunteers_guests), $unknownVolunteers]),
             ])
             ->columns(['default' => 2, 'xl' => 4]);

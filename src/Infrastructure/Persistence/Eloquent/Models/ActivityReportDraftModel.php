@@ -29,6 +29,7 @@ use Illuminate\Support\Carbon;
  * @property int $volunteers_guests
  * @property int $without_volunteers
  * @property bool $is_partial
+ * @property bool $is_mixed
  * @property bool $membership_unreadable
  * @property bool $membership_approximate
  * @property list<string> $membership_gaps
@@ -86,6 +87,7 @@ final class ActivityReportDraftModel extends Model
             'volunteers_guests' => 'integer',
             'without_volunteers' => 'integer',
             'is_partial' => 'boolean',
+            'is_mixed' => 'boolean',
             'membership_unreadable' => 'boolean',
             'membership_approximate' => 'boolean',
             'membership_gaps' => 'array',

@@ -208,9 +208,14 @@ final class ActivitiesRelationManager extends RelationManager
             $split .= ', '.DraftTexts::text('activities.players_no_data', ['count' => DraftTexts::number($campaign->players_no_data)]);
         }
 
-        $guests = (int) $campaign->players_guest_attendances;
+        $withoutAccount = [];
+        foreach (['players_guests' => $campaign->players_guest_attendances, 'players_unidentified' => $campaign->players_unidentified_attendances] as $text => $times) {
+            if ((int) $times > 0) {
+                $withoutAccount[] = DraftTexts::choice('activities.'.$text, (int) $times);
+            }
+        }
 
-        return "{$sessions} · {$players} ({$split})".($guests > 0 ? ' · '.DraftTexts::choice('activities.players_guests', $guests) : '');
+        return implode(' · ', [$sessions, "{$players} ({$split})", ...$withoutAccount]);
     }
 
     /**

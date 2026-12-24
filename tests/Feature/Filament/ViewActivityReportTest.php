@@ -187,6 +187,54 @@ final class ViewActivityReportTest extends ModuleTestCase
             ->assertSee('Sin fecha de nacimiento: 1');
     }
 
+    public function test_what_the_modules_that_do_not_run_already_gave_is_said_to_stay(): void
+    {
+        $this->web->unavailable('tournaments')->inactive('forum')->uninstalled('Reservas');
+
+        $this->page($this->generate($this->report('2026')))
+            ->assertSee('Estos módulos no responden: tournaments')
+            ->assertSee('Deberían estar en marcha y no lo están')
+            ->assertSee('Lo que ya hubiera suyo en la memoria se queda como estaba. Si registraron algo más en este periodo, falta.')
+            ->assertDontSee('no se han contado')
+            ->assertDontSee('no se cuenta.');
+    }
+
+    public function test_an_event_that_may_count_somebody_twice_says_so(): void
+    {
+        $this->web->read('core.event', 'Eventos', [$this->webEvent(self::EVENT, unidentified: 10)]);
+        $this->web->read('game-tables.table', 'Partidas', [
+            $this->webGame('g', unidentified: 4, eventId: self::EVENT),
+            $this->webGame('loose', 'Suelta', unidentified: 4),
+        ]);
+        $report = $this->generate($this->report('2026'));
+
+        $this->page($report)
+            ->assertSee('Al menos 4')
+            ->assertSee('Junta asistencia comprobada e inscripciones confirmadas.');
+        $this->activities($report)
+            ->assertSee('puede contar a alguien más de una vez')
+            ->set('activeTab', 'games')
+            ->assertDontSee('puede contar a alguien más de una vez');
+    }
+
+    public function test_an_event_without_registrations_does_not_say_that_nobody_came_while_modules_are_off(): void
+    {
+        $this->web->read('core.event', 'Eventos', [$this->webEvent(self::EVENT)])->inactive('game-tables');
+
+        $this->activities($this->generate($this->report('2026')))
+            ->assertSee('No consta nadie apuntado, pero hay módulos que no están en marcha')
+            ->assertDontSee('Nadie se apuntó por la web');
+    }
+
+    public function test_the_attendances_of_players_without_an_account_are_told_apart(): void
+    {
+        $this->web->read('game-tables.campaign_session', 'Sesiones', [$this->webSession('s1', 'Uno', [$this->account()], new ActivityCampaignDTO('c1', 'La Marca del Este'), guests: 1, unidentified: 2)]);
+
+        $this->activities($this->generate($this->report('2026')))
+            ->set('activeTab', 'campaigns')
+            ->assertSee('1 sesión · 4 jugadores (con cuenta: 0 socios, 1 no socios) · 1 asistencia de alguien sin cuenta · 2 asistencias de personas que no se pueden identificar');
+    }
+
     public function test_what_is_not_known_is_never_written_as_a_zero(): void
     {
         $this->web->read('core.event', 'Eventos', [$this->webEvent(self::EVENT)]);

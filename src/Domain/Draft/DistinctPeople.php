@@ -11,6 +11,8 @@ namespace Modules\ActivityReport\Domain\Draft;
  * opened later. The one place where it is worked out: the people and the volunteers of a report, the
  * volunteers of an activity that holds others, and the players of a campaign.
  *
+ * Nobody is twice in a game, a session or a tournament, so each is a group with everybody in it. An
+ * event joins several, and somebody may be in it more than once: it counts with `leastOfEvent()`.
  * A group whose accounts are no longer at hand counts with its figure alone (`atLeast()`).
  */
 final class DistinctPeople
@@ -20,13 +22,31 @@ final class DistinctPeople
 
     private int $largestGroup = 0;
 
+    /**
+     * How many different people there were for sure in an event. The same guest may be at several of its
+     * games, or at one of them with an account; they are told to be one by the address, which not every
+     * guest gave and which is erased in time. So it is the largest of its accounts, its guests with an
+     * address and its busiest activity, never their sum nor the ones nobody can identify.
+     */
+    public static function leastOfEvent(People $event, int $busiestWithin): int
+    {
+        return min($event->count(), max(count($event->accounts), $event->guests, $busiestWithin));
+    }
+
+    /**
+     * A group where nobody is twice
+     */
     public function add(People $people): void
+    {
+        $this->addAccounts($people);
+        $this->atLeast($people->count());
+    }
+
+    public function addAccounts(People $people): void
     {
         foreach ($people->accounts as $account) {
             $this->accounts[$account] = true;
         }
-
-        $this->atLeast($people->count());
     }
 
     public function atLeast(int $count): void

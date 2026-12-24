@@ -34,6 +34,8 @@ return new class extends Migration
             $table->unsignedInteger('volunteers_guests');
             $table->unsignedInteger('without_volunteers');
             $table->boolean('is_partial');
+            // Checked attendances together with registrations
+            $table->boolean('is_mixed');
 
             // Who was a member at each activity
             $table->boolean('membership_unreadable');
@@ -76,6 +78,7 @@ return new class extends Migration
             $table->unsignedInteger('players_no_data')->nullable();
             // How many times people without an account came
             $table->unsignedInteger('players_guest_attendances')->nullable();
+            $table->unsignedInteger('players_unidentified_attendances')->nullable();
             $table->boolean('players_partial')->default(false);
             $table->timestamps();
 

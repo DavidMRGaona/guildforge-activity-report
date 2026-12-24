@@ -79,11 +79,12 @@ trait BuildsWebActivities
      * @param  list<ReadActivity>  $started
      * @param  list<ActivityFacts>  $upcoming
      * @param  list<string>  $answered
+     * @param  list<string>  $modules  the ones that run and give people of events
      */
-    private function compose(array $started, array $upcoming = [], ?Draft $before = null, array $answered = [self::EVENTS, self::GAMES, self::SESSIONS, self::TOURNAMENTS], ?MembershipBook $membership = null, string $until = '2027-01-01'): Draft
+    private function compose(array $started, array $upcoming = [], ?Draft $before = null, array $answered = [self::EVENTS, self::GAMES, self::SESSIONS, self::TOURNAMENTS], ?MembershipBook $membership = null, string $until = '2027-01-01', array $modules = ['event-registrations', 'game-tables']): Draft
     {
         return new DraftComposer()->compose(
-            new WebReading($answered, $started, $upcoming, new DateTimeImmutable('2026-01-01'), new DateTimeImmutable($until)),
+            new WebReading($answered, $started, $upcoming, new DateTimeImmutable('2026-01-01'), new DateTimeImmutable($until), $modules),
             $membership ?? $this->membership(),
             $before->activities ?? [],
             $before->campaigns ?? [],

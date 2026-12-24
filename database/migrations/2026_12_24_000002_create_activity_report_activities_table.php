@@ -50,9 +50,16 @@ return new class extends Migration
             $table->unsignedInteger('attendees_no_data')->nullable();
             // Of the non-members, the ones without an account
             $table->unsignedInteger('attendees_guests')->nullable();
+            // Of the no data, the ones who are no account
+            $table->unsignedInteger('attendees_unidentified')->nullable();
+            // How many different people there were for sure: an event may count somebody twice
+            $table->unsignedInteger('attendees_least_people')->nullable();
+            // The modules that gave the people of an event, by name
+            $table->json('attendance_modules');
             $table->unsignedInteger('volunteers')->nullable();
             $table->boolean('volunteers_partial')->default(false);
-            // Without an account, and of this activity alone, not of what it holds
+            // Of this activity alone, not of what it holds, and how many of them have no account
+            $table->unsignedInteger('volunteers_own')->nullable();
             $table->unsignedInteger('volunteers_guests')->default(0);
             $table->timestamps();
 

@@ -38,21 +38,24 @@ El trabajo pregunta a tres contratos del core, siempre fuera de una transacción
 ### Cómo se cuenta
 
 - **Asistentes**: socios, no socios y "sin datos", el día en que empieza cada actividad en la zona horaria del sitio. Los invitados sin cuenta son no socios. Quien ya no se puede identificar, y aquellos de quienes no se sabe si eran socios, son "sin datos", nunca no socios.
-- **Una cifra que no se conoce es `null` y se escribe "No se sabe"**, nunca 0. Pasa con un evento cuyos participantes no se pueden leer y con uno en el que nadie se apuntó por la web, porque puede que no usara inscripciones.
+- **Una cifra que no se conoce es `null` y se escribe "No se sabe"**, nunca 0. Pasa con un evento cuyos participantes no se pueden leer y con uno en el que nadie se apuntó por la web, porque puede que no usara inscripciones. Si además hay módulos que no están en marcha, no se dice que nadie se apuntó, sino que no consta nadie.
 - Los asistentes de un evento son inscripciones confirmadas y jugadores de sus mesas, no asistencia comprobada, y se dice en cada uno.
-- **Resumen**: suma solo las actividades de primer nivel. Cuando de alguna no se conoce la asistencia, el total es la suma de las conocidas y dice cuántas faltan. Si no se conoce ninguna, no hay total.
-- **Personas distintas**: "al menos N", un mínimo seguro. N es el mayor de dos números: las cuentas distintas de todo el periodo, y las personas de la actividad con más gente. No se suman cuentas e invitados: el mismo invitado puede venir diez veces, y quien vino como invitado en enero puede tener cuenta en febrero. Para la actividad con más gente valen también las cifras de una lectura anterior que sigan sumando.
+- **Resumen**: suma solo las actividades de primer nivel. Cuando de alguna no se conoce la asistencia, el total es la suma de las conocidas y dice cuántas faltan. Si no se conoce ninguna, no hay total. Las personas distintas juntan asistencia comprobada e inscripciones cuando hay de las dos, y se dice.
+- **Personas distintas**: "al menos N", un mínimo seguro. N es el mayor de dos números: las cuentas distintas de todo el periodo, y las personas que hubo seguro en la actividad con más gente. En una partida, una sesión o un torneo nadie está dos veces, así que son todas. Un evento junta varias cosas y puede contar a alguien más de una vez: ahí es el mayor de sus cuentas, sus invitados con correo y la actividad de dentro con más gente, nunca la suma. No se suman cuentas e invitados: el mismo invitado puede venir diez veces, y quien vino como invitado en enero puede tener cuenta en febrero. Para la actividad con más gente valen también las cifras de una lectura anterior que sigan sumando, porque cada fila guarda ese mínimo.
 - **Asistencias de personas sin cuenta**: se dicen al lado, una por cada vez que alguien vino sin cuenta. Quien ya no se puede identificar no está ahí, sino en "sin datos".
-- **Voluntarios**: quienes organizaron o dirigieron, con la misma regla. Quien dirige una partida de un evento cuenta como asistente del evento y también como voluntario.
-- **Jugadores de una campaña**: la misma regla con sus sesiones. De quienes tienen cuenta se dice si eran socios, según la última sesión que jugó cada uno.
+- **Voluntarios**: quienes organizaron o dirigieron, con la misma regla. Los de un evento son los de lo que contiene y sigue sumando. La web no sabe quién organiza un evento, así que si nadie consta es "No se sabe", nunca 0. Quien dirige una partida de un evento con su cuenta cuenta como asistente del evento y también como voluntario. Quien la dirige sin cuenta es solo voluntario.
+- **Jugadores de una campaña**: la misma regla con sus sesiones. De quienes tienen cuenta se dice si eran socios, según la última sesión que jugó cada uno. De quienes no la tienen se dicen las asistencias, aparte las de invitados y las de personas que no se pueden identificar.
 - **Socios de la asociación**: al inicio, altas, bajas, al cierre y por edades (de 14 a 30 años y resto), con el motivo cuando algo no se sabe.
 
 ### Regenerar
 
 - Cada actividad se reconoce por su origen y su id en la web, y conserva su fila de una generación a otra. Regenerar solo escribe los valores de la web en `activity_report_activities`. Lo que corrija la junta irá en otro sitio, así que no se puede pisar.
 - **Solo un origen que contesta cambia lo suyo.** Si uno falla, o su módulo está desactivado, lo que ya había se queda como estaba, sigue sumando y la memoria lo dice. Si falla la lectura de eventos, las partidas siguen dentro de los eventos que ya había.
-- Lo que un origen leído ya no da se marca y deja de sumar, sin borrarse. Si vuelve, se desmarca. Tampoco suma lo que se aplaza a una fecha por llegar ni lo que queda fuera si se cambia el periodo. El resumen dice cuántas hay que no suman.
-- Si no se pueden leer los participantes de un evento que ya tenía cifra, se conserva la anterior entera (total, socios, no socios y sin datos) y se avisa. Como no se guarda quiénes fueron, esas personas no se pueden añadir a las distintas, y el resumen lo dice. Lo mismo con las cifras de socios de la asociación, mientras el periodo sea el mismo.
+- Lo que un origen leído ya no da se marca y deja de sumar, sin borrarse. Si vuelve, se desmarca. Mientras su origen no conteste sigue marcado, aunque el periodo cambie. Tampoco suma lo que se aplaza a una fecha por llegar ni lo que queda fuera si se cambia el periodo. El resumen dice cuántas hay que no suman.
+- Si no se pueden leer los participantes de un evento que ya tenía cifra, se conserva la anterior entera (total, socios, no socios y sin datos) y se avisa. Como no se guarda quiénes fueron, esas personas no se pueden añadir a las distintas, y el resumen lo dice. Pasa igual si no está en marcha un módulo que dio asistentes de ese evento: con cada cifra se guarda qué módulos la dieron, y mientras falte uno se conserva. Uno que siempre ha estado desactivado no cambia nada. Lo mismo con las cifras de socios de la asociación, mientras el periodo sea el mismo.
+
+- Una partida que pasa a ser sesión de una campaña cambia de origen, y con él de fila. La antigua se marca en cuanto la web da la nueva, aunque falle su origen, así que no sale dos veces.
+- Los jugadores de una campaña que no se puede leer se conservan si el periodo y las sesiones son los mismos. Si no, "No se sabe".
 
 ### Si algo va mal
 
@@ -65,7 +68,10 @@ El trabajo pregunta a tres contratos del core, siempre fuera de una transacción
 ### Límites conocidos
 
 - Las personas distintas suelen ser más que el mínimo que se dice, sobre todo si vienen muchos invitados.
-- Dentro de un mismo evento, alguien que se apuntó como invitado y además con su cuenta puede contar dos veces: lo decide el contrato de participantes, que solo los reconoce por el correo.
+- El total de un evento puede contar a alguien más de una vez: al invitado de varias mesas, o a quien se apuntó como invitado en una y con su cuenta en otra. El contrato de participantes solo los reconoce por el correo, que no siempre se da y que se borra pasado un tiempo. Por eso el total de un evento antiguo puede subir al regenerar. Cuando hay personas sin identificar, el evento lo avisa. Las personas distintas no tienen ese problema.
+- Una cuenta desactivada es socia o no socia en una partida, y "sin datos" en un evento: cada contrato la da de una manera.
+- Si el historial de socios falla un momento, el reparto entre socios y no socios pasa a "sin datos" hasta que se vuelve a generar, aunque antes estuviera bien. El total no cambia.
+- Lo que corrija la junta irá con cada fila y no pasará a otra: ni cuando una partida se convierte en sesión de campaña, ni cuando un evento de un solo torneo gana una partida y la actividad pasa a ser el evento.
 - Cuando un origen no se ha podido leer, sus personas no se pueden comparar con las demás, porque no se guarda quiénes eran. Las personas distintas pueden bajar hasta que se lea otra vez, y la memoria lo dice.
 - Quién era socio se pregunta una vez por cada día con actividades (y por cada 500 cuentas de ese día), que es como lo ofrece el contrato.
 - Los módulos inactivos o desinstalados se nombran, pero no se sabe si tenían actividades.

@@ -72,6 +72,11 @@ final class ActivityTexts
             $notices[] = self::notice('confirmed_registrations');
         }
 
+        // Without an address nobody can tell that the guest of two games is one person
+        if ($activity->kind === PeriodActivityKind::Event && (int) $activity->attendees_unidentified > 0 && (int) $activity->attendees > 1) {
+            $notices[] = self::notice('counted_twice');
+        }
+
         if ((int) $activity->attendees_no_data > 0) {
             $notices[] = DraftTexts::choice('activities.notices.no_data', (int) $activity->attendees_no_data);
         }

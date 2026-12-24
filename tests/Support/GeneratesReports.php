@@ -101,7 +101,7 @@ trait GeneratesReports
     /**
      * @param  list<string>  $players
      */
-    protected function webSession(string $id, string $title, array $players, ActivityCampaignDTO $campaign, string $at = '2026-04-10 18:00'): PeriodActivityDTO
+    protected function webSession(string $id, string $title, array $players, ActivityCampaignDTO $campaign, string $at = '2026-04-10 18:00', int $guests = 0, int $unidentified = 0): PeriodActivityDTO
     {
         return new PeriodActivityDTO(
             id: $id,
@@ -109,7 +109,7 @@ trait GeneratesReports
             title: $title,
             startsAt: $this->at($at),
             endsAt: null,
-            attendance: ActivityAttendanceDTO::actual(new ActivityPeopleDTO($players)),
+            attendance: ActivityAttendanceDTO::actual(new ActivityPeopleDTO($players, $guests, $unidentified)),
             volunteers: new ActivityPeopleDTO([Str::uuid7()->toString()]),
             campaign: $campaign,
         );

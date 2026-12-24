@@ -21,6 +21,7 @@ final readonly class WebReading
      * @param  list<ActivityFacts>  $upcoming
      * @param  DateTimeImmutable  $from  start of the period, included
      * @param  DateTimeImmutable  $until  its end, left out
+     * @param  list<string>  $participantModules  the ones that run and tell who took part in an event
      */
     public function __construct(
         array $readSources,
@@ -28,6 +29,7 @@ final readonly class WebReading
         public array $upcoming,
         public DateTimeImmutable $from,
         public DateTimeImmutable $until,
+        public array $participantModules = [],
     ) {
         $this->read = array_fill_keys($readSources, true);
     }
@@ -35,6 +37,18 @@ final readonly class WebReading
     public function answered(string $source): bool
     {
         return isset($this->read[$source]);
+    }
+
+    /**
+     * Whether another source of the same module gives now the thing an activity was. A game that joins a
+     * campaign becomes one of its sessions, with the id it had.
+     */
+    public function givesAsAnotherKind(ActivityKey $key): bool
+    {
+        return array_any(
+            [...array_map(static fn (ReadActivity $activity): ActivityFacts => $activity->facts, $this->started), ...$this->upcoming],
+            static fn (ActivityFacts $facts): bool => $facts->key->id === $key->id && $facts->key->source !== $key->source && $facts->key->module() === $key->module(),
+        );
     }
 
     public function covers(DateTimeImmutable $instant): bool

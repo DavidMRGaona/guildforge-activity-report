@@ -7,6 +7,7 @@ namespace Modules\ActivityReport\Tests\Integration;
 use App\Application\Authorization\DTOs\MemberMovementDTO;
 use App\Application\Authorization\DTOs\MembersByAgeDTO;
 use App\Application\EventParticipants\DTOs\EventParticipantsResultDTO;
+use App\Application\EventParticipants\Services\EventParticipantSourceRegistryInterface;
 use App\Application\PeriodActivities\DTOs\ActivityCampaignDTO;
 use App\Application\PeriodActivities\DTOs\PeriodActivityDTO;
 use App\Domain\Authorization\Enums\AssociationMemberCountSource;
@@ -24,6 +25,7 @@ use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityRe
 use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityReportModel;
 use Modules\ActivityReport\Tests\Support\CreatesActivityReports;
 use Modules\ActivityReport\Tests\Support\GeneratesReports;
+use Modules\ActivityReport\Tests\Support\RegistrationSource;
 use Tests\Support\Modules\ModuleTestCase;
 
 /**
@@ -77,8 +79,8 @@ final class GenerationTest extends ModuleTestCase
 
         $draft = $report->draft;
         $this->assertInstanceOf(ActivityReportDraftModel::class, $draft);
-        // Three accounts, and six people at the event
-        $this->assertSame([2, 9, 3, 5, 1, 6, 2, 0], [$draft->activities, $draft->attendances, $draft->attendances_members, $draft->attendances_non_members, $draft->attendances_no_data, $draft->people, $draft->volunteers, $draft->without_attendance]);
+        // Three accounts, and three people at the loose game: the event may count somebody twice
+        $this->assertSame([2, 9, 3, 5, 1, 3, 2, 0], [$draft->activities, $draft->attendances, $draft->attendances_members, $draft->attendances_non_members, $draft->attendances_no_data, $draft->people, $draft->volunteers, $draft->without_attendance]);
         $this->assertSame([3, 0, 2, 1], [$draft->attendances_guests, $draft->volunteers_guests, $event->attendees_guests, $loose->attendees_guests]);
         // Each day as people read it, once
         $this->assertSame(['2026-03-14', '2026-05-01'], array_column($this->members->askedMembers, 'day'));
@@ -121,6 +123,49 @@ final class GenerationTest extends ModuleTestCase
             $this->assertSame([AttendanceBasis::Unknown, $notice], [$event->attendance_basis, $event->attendance_notice]);
         }
         $this->assertSame([2, null, null, 2], [$report->draft?->activities, $report->draft?->attendances, $report->draft?->people, $report->draft?->without_attendance]);
+    }
+
+    /**
+     * Everybody left the site or had their data erased: they still attended
+     */
+    public function test_an_event_whose_attendees_can_all_no_longer_be_identified_has_a_figure(): void
+    {
+        $this->web->read('core.event', 'Eventos', [$this->webEvent(self::EVENT, unidentified: 7)]);
+
+        $event = $this->stored($this->generate($this->report('2026')), self::EVENT);
+
+        $this->assertSame([7, 0, 0, 7, 7, 0], [$event->attendees, $event->attendees_members, $event->attendees_non_members, $event->attendees_no_data, $event->attendees_unidentified, $event->attendees_least_people]);
+        $this->assertNull($event->attendance_notice);
+    }
+
+    public function test_with_modules_that_do_not_run_nobody_can_say_that_nobody_registered(): void
+    {
+        foreach (['inactive', 'uninstalled'] as $how) {
+            $this->fakeWeb();
+            $this->web->read('core.event', 'Eventos', [$this->webEvent(self::EVENT)])->{$how}('game-tables');
+
+            $report = $this->generate($this->report('2026'));
+
+            $this->assertSame(AttendanceNotice::NobodyFound, $this->stored($report, self::EVENT)->attendance_notice);
+            $report->delete();
+        }
+    }
+
+    public function test_an_event_keeps_its_figure_when_a_module_that_gave_it_is_turned_off(): void
+    {
+        $sources = $this->app->make(EventParticipantSourceRegistryInterface::class);
+        $sources->register(RegistrationSource::class, 'game-tables');
+        $this->web->read('core.event', 'Eventos', [$this->webEvent(self::EVENT, accounts: [$this->account(), $this->account()])]);
+        $report = $this->generate($this->report('2026'));
+        $this->assertSame(['game-tables'], $this->stored($report, self::EVENT)->attendance_modules);
+
+        $sources->unregisterModule('game-tables');
+        $this->web->read('core.event', 'Eventos', [$this->webEvent(self::EVENT)])->inactive('game-tables');
+        $report = $this->generate($report);
+
+        $event = $this->stored($report, self::EVENT);
+        $this->assertSame([2, 2, AttendanceNotice::ModuleMissing, ['game-tables']], [$event->attendees, $event->attendees_least_people, $event->attendance_notice, $event->attendance_modules]);
+        $this->assertSame([2, 2, true], [$report->draft?->attendances, $report->draft?->people, $report->draft?->is_partial]);
     }
 
     public function test_generating_again_writes_on_the_same_rows_and_deletes_none(): void
@@ -231,6 +276,14 @@ final class GenerationTest extends ModuleTestCase
         $stored = $report->campaigns->sole();
         $this->assertSame(['La Marca del Este', 2, 0, 2, 1, 1, 0, false], [$stored->title, $stored->sessions, $stored->sessions_in_events, $stored->players, $stored->players_members, $stored->players_non_members, $stored->players_no_data, $stored->players_partial]);
         $this->assertSame([2, 3, 2], [$report->draft?->activities, $report->draft?->attendances, $report->draft?->people]);
+
+        $this->fakeWeb();
+        $this->web->failed('game-tables.campaign_session', 'Sesiones de campaña');
+        $this->assertSame(2, $this->generate($report)->campaigns->sole()->players);
+
+        // The same sessions, but there may be others in a longer period
+        $report->forceFill(['starts_on' => '2025-12-01'])->save();
+        $this->assertSame([2, null], [$this->generate($report)->campaigns->sole()->sessions, $report->refresh()->campaigns->sole()->players]);
     }
 
     public function test_deleting_a_report_deletes_everything_it_holds(): void

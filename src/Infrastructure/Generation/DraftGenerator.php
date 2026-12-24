@@ -7,6 +7,7 @@ namespace Modules\ActivityReport\Infrastructure\Generation;
 use App\Application\Authorization\DTOs\MemberMovementDTO;
 use App\Application\Authorization\Services\AssociationMemberHistoryInterface;
 use App\Application\EventParticipants\Services\EventParticipantsInterface;
+use App\Application\EventParticipants\Services\EventParticipantSourceRegistryInterface;
 use App\Application\PeriodActivities\DTOs\ActivityPeopleDTO;
 use App\Application\PeriodActivities\DTOs\PeriodActivitiesResultDTO;
 use App\Application\PeriodActivities\DTOs\PeriodActivityDTO;
@@ -52,6 +53,7 @@ final readonly class DraftGenerator implements DraftGeneratorInterface
     public function __construct(
         private PeriodActivitiesInterface $activities,
         private EventParticipantsInterface $participants,
+        private EventParticipantSourceRegistryInterface $participantSources,
         private AssociationMemberHistoryInterface $members,
         private TimezoneServiceInterface $timezones,
         private DraftComposer $composer,
@@ -71,7 +73,8 @@ final readonly class DraftGenerator implements DraftGeneratorInterface
         return new GeneratedDraft(
             period: $period,
             generatedAt: $now,
-            draft: $this->composer->compose($web, $book, $earlier->activities, $earlier->campaigns),
+            // The players of a campaign in another period would be somebody else's
+            draft: $this->composer->compose($web, $book, $earlier->activities, $earlier->period?->equals($period) === true ? $earlier->campaigns : []),
             members: $this->memberFigures($period, $earlier),
             notes: new ReadingNotes(
                 sources: $this->sources($answer, $earlier, $now),
@@ -91,6 +94,7 @@ final readonly class DraftGenerator implements DraftGeneratorInterface
         $read = array_filter($answer->sources, static fn (PeriodActivitySourceResultDTO $source): bool => $source->isRead());
         $started = [];
         $upcoming = [];
+        $isAnyModuleOff = $answer->inactiveModules !== [] || $answer->uninstalledModules !== [];
 
         foreach ($read as $source) {
             foreach ($source->activities as $activity) {
@@ -99,12 +103,25 @@ final readonly class DraftGenerator implements DraftGeneratorInterface
                 if ($activity->startsAt > $now) {
                     $upcoming[] = $facts;
                 } else {
-                    $started[] = $this->started($facts, $activity);
+                    $started[] = $this->started($facts, $activity, $isAnyModuleOff);
                 }
             }
         }
 
-        return new WebReading(array_column($read, 'type'), $started, $upcoming, $period->start, $period->end);
+        return new WebReading(array_column($read, 'type'), $started, $upcoming, $period->start, $period->end, $this->participantModules());
+    }
+
+    /**
+     * The modules that tell who took part in an event, by name: only which ones, never what they answer
+     *
+     * @return list<string>
+     */
+    private function participantModules(): array
+    {
+        $modules = array_values(array_unique(array_filter($this->participantSources->all())));
+        sort($modules);
+
+        return $modules;
     }
 
     private function facts(string $source, PeriodActivityDTO $activity): ActivityFacts
@@ -127,13 +144,13 @@ final readonly class DraftGenerator implements DraftGeneratorInterface
         );
     }
 
-    private function started(ActivityFacts $facts, PeriodActivityDTO $activity): ReadActivity
+    private function started(ActivityFacts $facts, PeriodActivityDTO $activity, bool $isAnyModuleOff): ReadActivity
     {
         $day = $this->timezones->toDisplay($activity->startsAt)->format('Y-m-d');
         $volunteers = $activity->volunteers instanceof ActivityPeopleDTO ? $this->people($activity->volunteers) : null;
 
         if ($activity->kind === PeriodActivityKind::Event && ! $activity->attendance->isKnown()) {
-            return $this->event($facts, $day, $volunteers);
+            return $this->event($facts, $day, $volunteers, $isAnyModuleOff);
         }
 
         return $activity->attendance->isKnown()
@@ -144,15 +161,15 @@ final readonly class DraftGenerator implements DraftGeneratorInterface
     /**
      * Who attended an event is another contract's answer, which joins its registrations and its games.
      * They are confirmed places, not arrivals. Nobody at all is no 0: most often the event took no
-     * registrations on the web.
+     * registrations on the web, and a module that does not run may have some.
      */
-    private function event(ActivityFacts $facts, string $day, ?People $volunteers): ReadActivity
+    private function event(ActivityFacts $facts, string $day, ?People $volunteers, bool $isAnyModuleOff): ReadActivity
     {
         $participants = $this->participants->participantsOf($facts->key->id);
 
         return match (true) {
             ! $participants->isRead() => ReadActivity::withoutAttendance($facts, $day, AttendanceNotice::Unreadable, $volunteers),
-            $participants->totalCount() === 0 => ReadActivity::withoutAttendance($facts, $day, AttendanceNotice::NobodyRecorded, $volunteers),
+            $participants->totalCount() === 0 => ReadActivity::withoutAttendance($facts, $day, $isAnyModuleOff ? AttendanceNotice::NobodyFound : AttendanceNotice::NobodyRecorded, $volunteers),
             default => ReadActivity::attendedBy(
                 $facts,
                 $day,

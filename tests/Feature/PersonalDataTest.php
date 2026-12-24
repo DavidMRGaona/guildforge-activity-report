@@ -45,6 +45,7 @@ final class PersonalDataTest extends ModuleTestCase
             'activity_report_activities.access' => 'Who could take part, from a closed list',
             'activity_report_activities.attendance_basis' => 'How the attendance was counted, from a closed list',
             'activity_report_activities.attendance_notice' => 'Why the attendance is not known, from a closed list',
+            'activity_report_activities.attendance_modules' => 'Names of the modules the attendees of an event came from',
             'activity_report_campaigns.source' => 'The type of the source of its sessions',
             'activity_report_campaigns.campaign_id' => 'The id of the campaign in its module',
             'activity_report_campaigns.title' => 'The public title of the campaign',

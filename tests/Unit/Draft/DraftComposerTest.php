@@ -55,7 +55,8 @@ final class DraftComposerTest extends TestCase
         $this->assertSame('e', $this->find($draft, 'g1')->parent?->id);
         $this->assertSame('e', $this->find($draft, 's')->parent?->id);
         $this->assertNull($this->find($draft, 'e')->parent);
-        $this->assertSame([1, 5, 5], [$draft->totals->activities, $draft->totals->attendances, $draft->totals->people]);
+        // Four accounts: the guest may be one of them
+        $this->assertSame([1, 5, 4], [$draft->totals->activities, $draft->totals->attendances, $draft->totals->people]);
         // Whoever ran both is one volunteer, and stays among the attendees
         $this->assertSame(1, $this->find($draft, 'e')->volunteers->count);
         $this->assertSame(1, $draft->totals->volunteers);
@@ -183,6 +184,70 @@ final class DraftComposerTest extends TestCase
         $this->assertSame([1, 10], [$totals->volunteers, $totals->guestVolunteers]);
     }
 
+    /**
+     * Four people at four tables. Once their addresses are erased the contract gives one per table each
+     * of them sat at, so the total goes up and the least people does not
+     */
+    public function test_a_guest_at_several_games_of_an_event_is_one_person_before_and_after_their_data_is_erased(): void
+    {
+        $games = array_map(fn (int $game): ReadActivity => $this->game("g{$game}", new People(guests: $game === 1 ? 4 : 2), null, 'e'), range(1, 4));
+
+        $before = $this->compose([$this->event('e', new People(guests: 4)), ...$games]);
+        $this->assertSame([4, 4], [$before->totals->attendances, $before->totals->people]);
+
+        $erased = array_map(fn (int $game): ReadActivity => $this->game("g{$game}", new People(unidentified: $game === 1 ? 4 : 2), null, 'e'), range(1, 4));
+        $after = $this->compose([$this->event('e', new People(unidentified: 10)), ...$erased], before: $before);
+        $this->assertSame([10, 4], [$after->totals->attendances, $after->totals->people]);
+        $this->assertSame([10, 4], [$this->find($after, 'e')->attendance->unidentified, $this->find($after, 'e')->attendance->leastPeople]);
+
+        // The figure kept from then on is the safe one, not the total
+        $kept = $this->compose($erased, before: $after, answered: [self::GAMES]);
+        $this->assertSame([10, 4], [$kept->totals->attendances, $kept->totals->people]);
+    }
+
+    public function test_a_guest_of_one_game_with_an_account_in_another_is_one_person_of_the_event(): void
+    {
+        $draft = $this->compose([
+            $this->event('e', new People(['a'], guests: 1)),
+            $this->game('g1', new People(guests: 1), null, 'e'),
+            $this->game('g2', new People(['a']), null, 'e'),
+        ]);
+
+        $this->assertSame([2, 1], [$draft->totals->attendances, $draft->totals->people]);
+    }
+
+    public function test_the_least_people_of_an_event_is_never_more_than_its_attendees(): void
+    {
+        $draft = $this->compose([$this->event('e', new People(['a'])), $this->game('g', new People(guests: 5), null, 'e')]);
+
+        $this->assertSame([1, 1], [$draft->totals->attendances, $draft->totals->people]);
+    }
+
+    public function test_an_event_nobody_is_known_to_run_is_not_known(): void
+    {
+        $draft = $this->compose([
+            $this->event('e', new People(['a'])),
+            $this->game('g', new People(['a']), new People, 'e'),
+            $this->event('cup', new People(['a'])),
+            $this->tournament('t', new People(['a']), new People, 'cup'),
+        ]);
+
+        $this->assertNull($this->find($draft, 'e')->volunteers->count);
+        $this->assertSame(0, $this->find($draft, 'g')->volunteers->count);
+        $this->assertNull($this->find($draft, 't')->volunteers->count);
+        $this->assertSame([null, 2], [$draft->totals->volunteers, $draft->totals->withoutVolunteers]);
+    }
+
+    public function test_checked_attendance_and_registrations_together_are_said(): void
+    {
+        $game = $this->game('g', new People(['a']));
+
+        $this->assertTrue($this->compose([$game, $this->event('e', new People(['a']))])->totals->mixed);
+        $this->assertFalse($this->compose([$game, $this->event('e', null)])->totals->mixed);
+        // The one within adds nothing
+        $this->assertFalse($this->compose([$this->game('g', new People(['a']), event: 'e'), $this->event('e', new People(['a']))])->totals->mixed);
+    }
+
     public function test_the_guests_that_ran_the_games_of_an_event_are_counted_once_each_time(): void
     {
         $draft = $this->compose([
@@ -231,8 +296,9 @@ final class DraftComposerTest extends TestCase
         $this->assertCount(2, $draft->campaigns);
         $campaign = $draft->campaigns[0];
         $this->assertSame(['c1', 'Campaña c1', 3, 1], [$campaign->campaignId, $campaign->title, $campaign->sessions, $campaign->sessionsInEvents]);
-        // The busiest session had four people; three of them have an account, and the guest came twice
-        $this->assertSame([4, 2, 1, 0, 2, true], [$campaign->players, $campaign->members, $campaign->nonMembers, $campaign->noData, $campaign->guestAttendances, $campaign->partial]);
+        // The busiest session had four people; three of them have an account, the guest came twice and
+        // somebody nobody can identify once
+        $this->assertSame([4, 2, 1, 0, 2, 1, true], [$campaign->players, $campaign->members, $campaign->nonMembers, $campaign->noData, $campaign->guestAttendances, $campaign->unidentifiedAttendances, $campaign->partial]);
         $this->assertSame([1, 1, false], [$draft->campaigns[1]->sessions, $draft->campaigns[1]->players, $draft->campaigns[1]->partial]);
         // Each session is an activity; the one in the event goes within it
         $this->assertSame(4, $draft->totals->activities);

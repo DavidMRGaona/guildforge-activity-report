@@ -81,8 +81,19 @@ final readonly class EloquentDraftRepository implements DraftRepositoryInterface
                     access: $model->access,
                 ),
                 state: $model->state,
-                attendance: AttendanceFigures::restore($model->attendance_basis, $model->attendees, $model->attendees_members, $model->attendees_non_members, $model->attendees_no_data, $model->attendees_guests, $model->attendance_notice),
-                volunteers: new VolunteerFigures($model->volunteers, $model->volunteers_partial, $model->volunteers_guests),
+                attendance: AttendanceFigures::restore(
+                    $model->attendance_basis,
+                    $model->attendees,
+                    $model->attendees_members,
+                    $model->attendees_non_members,
+                    $model->attendees_no_data,
+                    $model->attendees_guests,
+                    $model->attendees_unidentified,
+                    $model->attendees_least_people,
+                    $model->attendance_notice,
+                    $model->attendance_modules,
+                ),
+                volunteers: new VolunteerFigures($model->volunteers, $model->volunteers_partial, $model->volunteers_own, $model->volunteers_guests),
                 parent: $parent instanceof ActivityReportActivityModel ? $this->keyOf($parent) : null,
             );
         })->all());
@@ -166,8 +177,12 @@ final readonly class EloquentDraftRepository implements DraftRepositoryInterface
             'attendees_non_members' => $activity->attendance->nonMembers,
             'attendees_no_data' => $activity->attendance->noData,
             'attendees_guests' => $activity->attendance->guests,
+            'attendees_unidentified' => $activity->attendance->unidentified,
+            'attendees_least_people' => $activity->attendance->leastPeople,
+            'attendance_modules' => json_encode($activity->attendance->modules, JSON_THROW_ON_ERROR),
             'volunteers' => $activity->volunteers->count,
             'volunteers_partial' => $activity->volunteers->partial,
+            'volunteers_own' => $activity->volunteers->own,
             'volunteers_guests' => $activity->volunteers->guests,
         ];
     }
@@ -196,6 +211,7 @@ final readonly class EloquentDraftRepository implements DraftRepositoryInterface
                 'players_non_members' => $campaign->nonMembers,
                 'players_no_data' => $campaign->noData,
                 'players_guest_attendances' => $campaign->guestAttendances,
+                'players_unidentified_attendances' => $campaign->unidentifiedAttendances,
                 'players_partial' => $campaign->partial,
                 'created_at' => $now,
                 'updated_at' => $now,
@@ -227,6 +243,7 @@ final readonly class EloquentDraftRepository implements DraftRepositoryInterface
             'volunteers_guests' => $totals->guestVolunteers,
             'without_volunteers' => $totals->withoutVolunteers,
             'is_partial' => $totals->partial,
+            'is_mixed' => $totals->mixed,
             'membership_unreadable' => $notes->membershipUnreadable,
             'membership_approximate' => $notes->membershipApproximate,
             'membership_gaps' => array_column($notes->membershipGaps, 'value'),
@@ -267,6 +284,7 @@ final readonly class EloquentDraftRepository implements DraftRepositoryInterface
             nonMembers: $model->players_non_members,
             noData: $model->players_no_data,
             guestAttendances: $model->players_guest_attendances,
+            unidentifiedAttendances: $model->players_unidentified_attendances,
             partial: $model->players_partial,
         );
     }
