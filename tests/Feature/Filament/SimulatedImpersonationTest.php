@@ -7,12 +7,16 @@ namespace Modules\ActivityReport\Tests\Feature\Filament;
 use App\Application\Impersonation\Services\ImpersonationServiceInterface;
 use App\Domain\Impersonation\Enums\ImpersonationMode;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Modules\ActivityReport\Application\Authorization\ActivityReportPermissions;
+use Modules\ActivityReport\Domain\Enums\ReportStatus;
 use Modules\ActivityReport\Filament\Resources\ActivityReportResource;
 use Modules\ActivityReport\Filament\Resources\ActivityReportResource\Pages\CreateActivityReport;
 use Modules\ActivityReport\Filament\Resources\ActivityReportResource\Pages\EditActivityReport;
 use Modules\ActivityReport\Filament\Resources\ActivityReportResource\Pages\ListActivityReports;
+use Modules\ActivityReport\Filament\Resources\ActivityReportResource\Pages\ViewActivityReport;
+use Modules\ActivityReport\Filament\Support\GenerateAction;
 use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityReportModel;
 use Modules\ActivityReport\Tests\Support\ActsWithReportPermissions;
 use Modules\ActivityReport\Tests\Support\CreatesActivityReports;
@@ -84,6 +88,22 @@ final class SimulatedImpersonationTest extends ModuleTestCase
         ], [['callMountedAction', []]]);
 
         $this->assertSame($simulated ? 1 : 0, ActivityReportModel::query()->count());
+    }
+
+    /**
+     * Its work would never run in the queue, so nothing stays «generating» (ViewActivityReportTest: and it is said)
+     */
+    #[DataProvider('whoWrites')]
+    public function test_generating(bool $simulated): void
+    {
+        config(['queue.default' => 'database']);
+        $report = $this->report('2026');
+        $this->enter($simulated);
+
+        $this->write(ActivityReportResource::getUrl('view', ['record' => $report]), ViewActivityReport::class, [], [['mountAction', [GenerateAction::NAME]]]);
+
+        $this->assertSame($simulated ? ReportStatus::Draft : ReportStatus::Generating, $report->refresh()->status);
+        $this->assertSame($simulated ? 0 : 1, DB::table('jobs')->where('payload', 'like', '%GenerateReportJob%')->count());
     }
 
     private function enter(bool $simulated): void

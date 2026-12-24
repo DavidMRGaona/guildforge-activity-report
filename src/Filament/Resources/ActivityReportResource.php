@@ -7,11 +7,12 @@ namespace Modules\ActivityReport\Filament\Resources;
 use App\Filament\Actions\RowDetailsAction;
 use App\Filament\Resources\BaseResource;
 use App\Filament\Support\PanelNavigationGroup;
-use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
+use Filament\Actions\ViewAction;
 use Filament\Forms\Components\Checkbox;
+use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
@@ -25,6 +26,8 @@ use Modules\ActivityReport\Domain\ValueObjects\ReportPeriod;
 use Modules\ActivityReport\Filament\Resources\ActivityReportResource\Pages\CreateActivityReport;
 use Modules\ActivityReport\Filament\Resources\ActivityReportResource\Pages\EditActivityReport;
 use Modules\ActivityReport\Filament\Resources\ActivityReportResource\Pages\ListActivityReports;
+use Modules\ActivityReport\Filament\Resources\ActivityReportResource\Pages\ViewActivityReport;
+use Modules\ActivityReport\Filament\Resources\ActivityReportResource\RelationManagers\ActivitiesRelationManager;
 use Modules\ActivityReport\Filament\Support\ReportFields;
 use Modules\ActivityReport\Filament\Support\ReportTexts;
 use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityReportModel;
@@ -129,27 +132,15 @@ final class ActivityReportResource extends BaseResource
             ])
             ->recordActions([
                 ActionGroup::make([
-                    self::detailsAction(),
+                    RowDetailsAction::make(),
+                    ViewAction::make(),
                     EditAction::make(),
                     self::deleteAction(),
                 ]),
             ])
+            ->recordUrl(static fn (ActivityReportModel $record): string => self::getUrl('view', ['record' => $record]))
+            ->poll(static fn (): ?string => ActivityReportModel::query()->where('status', ReportStatus::Generating)->exists() ? '10s' : null)
             ->defaultSort('starts_on', 'desc');
-    }
-
-    /**
-     * «Ver detalles» hides itself from the width where every column shows, except while it is all
-     * the report offers: the menu would open empty
-     */
-    private static function detailsAction(): Action
-    {
-        return RowDetailsAction::make()
-            ->extraAttributes(static function (Action $action, ActivityReportModel $record): array {
-                $table = $action->getTable();
-                $offersMore = $record->status->isEditable() || $record->status->isDeletable();
-
-                return $table instanceof Table && $offersMore ? array_filter(['class' => RowDetailsAction::hiddenFromClass($table)]) : [];
-            });
     }
 
     /**
@@ -190,8 +181,25 @@ final class ActivityReportResource extends BaseResource
         return [
             'index' => ListActivityReports::route('/'),
             'create' => CreateActivityReport::route('/create'),
+            'view' => ViewActivityReport::route('/{record}'),
             'edit' => EditActivityReport::route('/{record}/edit'),
         ];
+    }
+
+    /**
+     * @return array<class-string<RelationManager>>
+     */
+    public static function getRelations(): array
+    {
+        return [ActivitiesRelationManager::class];
+    }
+
+    /**
+     * A report opens on its own page, which shows it whatever its status
+     */
+    public static function getGlobalSearchResultUrl(Model $record): ?string
+    {
+        return self::canView($record) ? self::getUrl('view', ['record' => $record]) : null;
     }
 
     private static function period(ActivityReportModel $record): string

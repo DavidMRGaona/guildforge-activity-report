@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace Modules\ActivityReport\Tests\Feature\Filament;
 
 use App\Application\Authorization\Services\AuthorizationServiceInterface;
-use App\Filament\Actions\RowDetailsAction;
 use App\Filament\Support\PanelNavigationGroup;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use DateTimeImmutable;
@@ -258,17 +257,13 @@ final class ActivityReportResourceTest extends ModuleTestCase
      */
     public function test_no_row_ever_has_an_empty_menu(): void
     {
-        foreach ([[ReportStatus::Draft, 'xl:hidden'], [ReportStatus::Closed, 'xl:hidden'], [ReportStatus::Generating, null]] as [$status, $class]) {
+        foreach (ReportStatus::cases() as $status) {
             $report = $this->report('2026', status: $status);
-            $list = Livewire::test(ListActivityReports::class);
-            // Its row as it is drawn, the only one in the table
-            $this->assertSame($class !== null, str_contains($list->html(), 'xl:hidden'), $status->value);
-            $page = $list->instance();
+            $page = Livewire::test(ListActivityReports::class)->instance();
             $this->assertInstanceOf(ListActivityReports::class, $page);
-            $details = $page->getTable()->getAction(RowDetailsAction::NAME)?->record($report);
 
-            $this->assertTrue($details?->isVisible());
-            $this->assertSame($class, $details->getExtraAttributes()['class'] ?? null, $status->value);
+            $this->assertTrue($page->getTable()->getAction('view')?->record($report)->isVisible(), $status->value);
+            $this->assertSame(ActivityReportResource::getUrl('view', ['record' => $report]), $page->getTable()->getRecordUrl($report));
             $report->delete();
         }
     }

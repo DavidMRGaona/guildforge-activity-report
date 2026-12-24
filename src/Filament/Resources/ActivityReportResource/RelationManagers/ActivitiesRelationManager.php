@@ -1,0 +1,222 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\ActivityReport\Filament\Resources\ActivityReportResource\RelationManagers;
+
+use App\Filament\Actions\RowDetailsAction;
+use Filament\Resources\RelationManagers\RelationManager;
+use Filament\Schemas\Components\Component;
+use Filament\Schemas\Components\Tabs\Tab;
+use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Grouping\Group;
+use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\HtmlString;
+use Modules\ActivityReport\Filament\Resources\ActivityReportResource;
+use Modules\ActivityReport\Filament\Support\ActivitySection;
+use Modules\ActivityReport\Filament\Support\ActivityTexts;
+use Modules\ActivityReport\Filament\Support\DraftTexts;
+use Modules\ActivityReport\Filament\Support\ReportOverview;
+use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityReportActivityModel;
+use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityReportCampaignModel;
+use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityReportModel;
+
+/**
+ * The activities of a report by section, only to be read. The ones within another are in a section of
+ * their own, and so are the ones that no longer count, each with the reason.
+ */
+final class ActivitiesRelationManager extends RelationManager
+{
+    protected static string $relationship = 'activities';
+
+    /** @var array<string, ActivityReportCampaignModel>|null by source and campaign */
+    private ?array $campaigns = null;
+
+    /** @var array<string, int>|null */
+    private ?array $counts = null;
+
+    public static function getTitle(Model $ownerRecord, string $pageClass): string
+    {
+        return DraftTexts::text('activities.title');
+    }
+
+    /**
+     * Whoever sees the reports sees what they hold. Before the first generation there is nothing.
+     */
+    public static function canViewForRecord(Model $ownerRecord, string $pageClass): bool
+    {
+        return ActivityReportResource::canViewAny() && $ownerRecord instanceof ActivityReportModel && $ownerRecord->generated_at !== null;
+    }
+
+    public function isReadOnly(): bool
+    {
+        return true;
+    }
+
+    /**
+     * @return array<string, Tab>
+     */
+    public function getTabs(): array
+    {
+        $tabs = [];
+
+        foreach (ActivitySection::cases() as $section) {
+            $count = $this->counts()[$section->value] ?? 0;
+
+            if ($count === 0 && ! $section->showsEmpty()) {
+                continue;
+            }
+
+            $tabs[$section->value] = Tab::make($section->label())
+                ->badge(DraftTexts::number($count))
+                ->modifyQueryUsing(static fn (Builder $query): Builder => $section->only($query));
+        }
+
+        return $tabs;
+    }
+
+    /**
+     * On a phone they go on several lines instead of scrolling sideways
+     */
+    public function getTabsContentComponent(): Component
+    {
+        return parent::getTabsContentComponent()->extraAttributes(['style' => 'flex-wrap: wrap; overflow-x: visible']);
+    }
+
+    public function table(Table $table): Table
+    {
+        return $table
+            ->heading(null)
+            ->modifyQueryUsing(static fn (Builder $query): Builder => $query->with(['within:id,parent_id,kind,title', 'parent:id,title']))
+            ->columns([
+                TextColumn::make('title')
+                    ->label(DraftTexts::text('activities.columns.title'))
+                    ->description(self::description(...))
+                    ->searchable()
+                    ->wrap(),
+
+                TextColumn::make('starts_at')
+                    ->label(DraftTexts::text('activities.columns.starts_at'))
+                    ->dateTime('d/m/Y H:i')
+                    ->sortable()
+                    ->visibleFrom('md'),
+
+                $this->figure('attendees', 'attendees'),
+                $this->figure('attendees_members', 'members')->visibleFrom('xl'),
+                $this->figure('attendees_non_members', 'non_members')->visibleFrom('xl'),
+                $this->figure('attendees_no_data', 'no_data')->visibleFrom('2xl'),
+                $this->figure('volunteers', 'volunteers')->visibleFrom('xl'),
+            ])
+            ->recordActions([RowDetailsAction::makeIconButton()])
+            ->defaultSort('starts_at')
+            ->defaultGroup(fn (): ?Group => match ($this->activeTab) {
+                ActivitySection::Campaigns->value => $this->byCampaign(),
+                ActivitySection::Within->value => $this->byParent(),
+                default => null,
+            })
+            ->groupingSettingsHidden()
+            ->emptyStateHeading(DraftTexts::text('activities.empty'))
+            ->poll(fn (): ?string => ReportOverview::pollingInterval($this->report()));
+    }
+
+    private function figure(string $column, string $label): TextColumn
+    {
+        return TextColumn::make($column)
+            ->label(DraftTexts::text('activities.columns.'.$label))
+            ->formatStateUsing(static fn (?int $state): string => DraftTexts::number($state))
+            ->placeholder(DraftTexts::text('numbers.unknown'))
+            ->alignCenter()
+            ->sortable();
+    }
+
+    private static function description(ActivityReportActivityModel $record): ?HtmlString
+    {
+        $lines = [
+            ...array_map(static fn (string $line): string => '<span class="block">'.e($line).'</span>', array_filter([ActivityTexts::facts($record), ActivityTexts::includes($record)])),
+            // The colour is the panel theme's own, which compiles no class of a module
+            ...array_map(static fn (string $line): string => '<span class="block" style="color: var(--warning-700)">'.e($line).'</span>', ActivityTexts::notices($record)),
+        ];
+
+        return $lines === [] ? null : new HtmlString(implode('', $lines));
+    }
+
+    private function byCampaign(): Group
+    {
+        return Group::make('campaign_id')
+            ->titlePrefixedWithLabel(false)
+            ->orderQueryUsing(static fn (Builder $query, string $direction): Builder => $query->orderBy('campaign_title', $direction)->orderBy('campaign_id', $direction))
+            ->getTitleFromRecordUsing(static fn (ActivityReportActivityModel $record): string => $record->campaign_title ?? DraftTexts::text('activities.without_campaign'))
+            ->getDescriptionFromRecordUsing(function (ActivityReportActivityModel $record): ?string {
+                $campaign = $this->campaigns()[$record->source.' '.$record->campaign_id] ?? null;
+
+                return $campaign instanceof ActivityReportCampaignModel ? self::describe($campaign) : null;
+            });
+    }
+
+    private function byParent(): Group
+    {
+        return Group::make('parent_id')
+            ->titlePrefixedWithLabel(false)
+            ->getTitleFromRecordUsing(static fn (ActivityReportActivityModel $record): string => $record->parent->title ?? '');
+    }
+
+    /**
+     * «12 sesiones, 2 de ellas dentro de un evento · 5 jugadores (4 socios, 1 no socio)»
+     */
+    private static function describe(ActivityReportCampaignModel $campaign): string
+    {
+        $sessions = DraftTexts::choice('activities.sessions', $campaign->sessions);
+
+        if ($campaign->sessions_in_events > 0) {
+            $sessions .= ', '.DraftTexts::choice('activities.sessions_in_events', $campaign->sessions_in_events);
+        }
+
+        if ($campaign->players === null) {
+            return $sessions;
+        }
+
+        $players = $campaign->players_partial && $campaign->players > 0
+            ? DraftTexts::text('activities.players_at_least', ['count' => DraftTexts::number($campaign->players)])
+            : DraftTexts::choice('activities.players', $campaign->players);
+        $split = DraftTexts::text('activities.players_split', [
+            'members' => DraftTexts::number($campaign->players_members),
+            'non_members' => DraftTexts::number($campaign->players_non_members),
+        ]);
+
+        if ((int) $campaign->players_no_data > 0) {
+            $split .= ', '.DraftTexts::text('activities.players_no_data', ['count' => DraftTexts::number($campaign->players_no_data)]);
+        }
+
+        return "{$sessions} · {$players} ({$split})";
+    }
+
+    /**
+     * @return array<string, ActivityReportCampaignModel>
+     */
+    private function campaigns(): array
+    {
+        return $this->campaigns ??= $this->report()->campaigns()->get()
+            ->keyBy(static fn (ActivityReportCampaignModel $campaign): string => $campaign->source.' '.$campaign->campaign_id)
+            ->all();
+    }
+
+    /**
+     * @return array<string, int>
+     */
+    private function counts(): array
+    {
+        return $this->counts ??= $this->report()->activities()->get(['id', 'state', 'parent_id', 'kind'])
+            ->countBy(static fn (ActivityReportActivityModel $activity): string => ActivitySection::of($activity)->value)
+            ->all();
+    }
+
+    private function report(): ActivityReportModel
+    {
+        $report = $this->getOwnerRecord();
+        assert($report instanceof ActivityReportModel);
+
+        return $report;
+    }
+}

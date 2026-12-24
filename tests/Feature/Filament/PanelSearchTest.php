@@ -51,17 +51,17 @@ final class PanelSearchTest extends ModuleTestCase
         $this->assertCount(1, $results);
         $this->assertSame('Curso 2026', $results[0]->title);
         $this->assertSame(['Periodo' => '01/01/2026 – 31/12/2026', 'Estado' => 'Borrador'], $results[0]->details);
-        $this->assertSame(ActivityReportResource::getUrl('edit', ['record' => $report]), $results[0]->url);
+        $this->assertSame(ActivityReportResource::getUrl('view', ['record' => $report]), $results[0]->url);
     }
 
-    public function test_a_closed_report_leads_to_the_list(): void
+    public function test_a_closed_report_leads_to_its_page_too(): void
     {
-        $this->report('2025', status: ReportStatus::Closed);
+        $report = $this->report('2025', status: ReportStatus::Closed);
 
         $results = $this->search('2025');
 
         $this->assertCount(1, $results);
-        $this->assertSame(ActivityReportResource::getUrl('index', ['search' => '2025']), $results[0]->url);
+        $this->assertSame(ActivityReportResource::getUrl('view', ['record' => $report]), $results[0]->url);
     }
 
     public function test_nobody_without_the_permission_finds_a_report(): void
