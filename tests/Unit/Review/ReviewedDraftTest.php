@@ -4,23 +4,17 @@ declare(strict_types=1);
 
 namespace Modules\ActivityReport\Tests\Unit\Review;
 
-use App\Domain\PeriodActivities\AttendanceBasis;
 use App\Domain\PeriodActivities\PeriodActivityAccess;
 use App\Domain\PeriodActivities\PeriodActivityKind;
-use DateTimeImmutable;
-use Modules\ActivityReport\Domain\Draft\ActivityFacts;
-use Modules\ActivityReport\Domain\Draft\ActivityKey;
 use Modules\ActivityReport\Domain\Draft\ActivityState;
-use Modules\ActivityReport\Domain\Draft\AttendanceFigures;
-use Modules\ActivityReport\Domain\Draft\AttendanceNotice;
 use Modules\ActivityReport\Domain\Draft\Draft;
 use Modules\ActivityReport\Domain\Draft\People;
-use Modules\ActivityReport\Domain\Draft\ReportActivity;
-use Modules\ActivityReport\Domain\Draft\VolunteerFigures;
 use Modules\ActivityReport\Domain\Review\AttendanceCorrection;
 use Modules\ActivityReport\Domain\Review\BoardReview;
+use Modules\ActivityReport\Domain\Review\Contribution;
 use Modules\ActivityReport\Domain\Review\CorrectedField;
 use Modules\ActivityReport\Domain\Review\Corrections;
+use Modules\ActivityReport\Domain\Review\DistinctFigures;
 use Modules\ActivityReport\Domain\Review\Edition;
 use Modules\ActivityReport\Domain\Review\Placement;
 use Modules\ActivityReport\Domain\Review\ReviewedActivity;
@@ -181,7 +175,8 @@ final class ReviewedDraftTest extends TestCase
         $reviews = [self::GAMES.' g' => $this->corrected(attendance: AttendanceCorrection::of(3, 3, 0, 0))];
         $draft = $this->compose($games, reviews: $reviews);
 
-        $this->assertSame([4, 1, false], [$this->totals($draft, $reviews)->people, $this->totals($draft, $reviews)->guestAttendances, $this->totals($draft, $reviews)->partial]);
+        // Everybody is a member for the board, so how many came without an account is not known
+        $this->assertSame([4, 0, false], [$this->totals($draft, $reviews)->people, $this->totals($draft, $reviews)->guestAttendances, $this->totals($draft, $reviews)->partial]);
     }
 
     /**
@@ -210,7 +205,7 @@ final class ReviewedDraftTest extends TestCase
         $reviews = [self::GAMES.' g1' => $this->corrected(volunteers: 1)];
 
         // p and s, and whoever ran the first may be one of them
-        $this->assertSame([1, true], [$this->activity($draft, 'e', $reviews)->volunteers->count, $this->activity($draft, 'e', $reviews)->volunteers->partial]);
+        $this->assertSame([2, true], [$this->activity($draft, 'e', $reviews)->volunteers->count, $this->activity($draft, 'e', $reviews)->volunteers->partial]);
         $this->assertLessThanOrEqual(2, $this->totals($draft, $reviews)->volunteers);
         $this->assertSame(2, $this->totals($this->compose($activities, before: $draft, reviews: $reviews), $reviews)->volunteers);
     }
@@ -250,6 +245,21 @@ final class ReviewedDraftTest extends TestCase
         $again = $this->compose([$event], before: $gone, reviews: $kept);
         $this->assertSame('e', $this->find($again, 'g')->parent?->id);
         $this->assertSame(1, $this->find($again, 'e')->volunteers->count);
+    }
+
+    /**
+     * Whether whoever ran the one kept is among the ones of the others cannot be told
+     */
+    public function test_an_event_with_a_game_kept_since_has_only_a_minimum_of_volunteers(): void
+    {
+        $event = $this->event('e', new People(['a', 'b', 'x']));
+        $other = $this->game('other', new People(['a']), new People(['p']), 'e');
+        $first = $this->compose([$event, $other, $this->game('g', new People(['a', 'b']), new People(['q', 'r']), 'e')]);
+        $gone = $this->compose([$event, $other], before: $first);
+        $this->assertSame([1, false], [$this->activity($gone, 'e')->volunteers->count, $this->activity($gone, 'e')->volunteers->partial]);
+
+        $kept = $this->activity($gone, 'e', [self::GAMES.' g' => new BoardReview(isKept: true)]);
+        $this->assertSame([2, true], [$kept->volunteers->count, $kept->volunteers->partial]);
     }
 
     public function test_a_game_that_is_a_session_now_is_not_kept_or_it_would_count_twice(): void
@@ -370,6 +380,139 @@ final class ReviewedDraftTest extends TestCase
         $this->assertFalse($this->activity($after, 't', $within)->hasUnusedInput());
     }
 
+    /**
+     * A fair of two hundred people written by hand, counted and then deleted
+     */
+    public function test_one_that_is_deleted_takes_what_it_added_with_it(): void
+    {
+        $games = [$this->game('g', new People(['a', 'b']), new People(['c']))];
+        $draft = $this->compose($games, before: $this->withManual($this->withManual($this->compose($games), 200, 30), 150, 20, 'other'));
+        $this->assertSame([200, 30], [$this->totals($draft)->people, $this->totals($draft)->volunteers]);
+
+        $left = $draft;
+        foreach (['by-hand', 'other'] as $id) {
+            $left = $this->withoutManual($left, $id);
+            $this->assertTrue($this->totals($left)->outdated);
+        }
+        $this->assertSame([2, 1], [$this->totals($left)->people, $this->totals($left)->volunteers]);
+        $this->assertFalse($this->totals($this->compose($games, before: $left))->outdated);
+    }
+
+    public function test_deleting_one_that_was_never_counted_changes_nothing(): void
+    {
+        $distinct = new DistinctFigures(5, 2);
+
+        $this->assertEquals($distinct, $distinct->without(new Contribution));
+        $this->assertSame([0, 0, true], [$distinct->without(new Contribution(9, 9, 9))->people, $distinct->without(new Contribution(9, 9, 9))->volunteers, $distinct->without(new Contribution(9, 9, 9))->outdated]);
+    }
+
+    public function test_a_campaign_left_with_no_known_session_has_no_players(): void
+    {
+        $known = $this->campaignSession('s1', new People(['a', 'x']), 'c1');
+        $unknown = $this->campaignSession('s2', null, 'c1', day: '2026-04-10');
+        $draft = $this->compose([$known, $unknown]);
+        $hidden = [self::SESSIONS.' s1' => new BoardReview(isHidden: true)];
+
+        $campaign = $this->reviewed($draft, $hidden)->campaigns(Edition::External, $draft->campaigns)[0];
+        $this->assertSame([1, null, false], [$campaign->sessions, $campaign->players, $campaign->partial]);
+
+        // The web no longer gives the only known one
+        $this->assertNull($this->compose([$unknown], before: $draft)->campaigns[0]->players);
+        $this->assertNull($this->compose([$unknown], before: $draft, reviews: $hidden)->campaigns[0]->players);
+    }
+
+    /**
+     * Its people and its volunteers were counted in the event while it was kept
+     */
+    public function test_letting_go_of_a_game_takes_what_the_event_had_only_from_it(): void
+    {
+        $event = $this->event('e', new People(unidentified: 10));
+        $kept = [self::GAMES.' g' => new BoardReview(isKept: true)];
+        $first = $this->compose([$event, $this->game('g', new People(unidentified: 4), new People(['p', 'q']), 'e'), $this->game('h', new People(unidentified: 1), new People(['r']), 'e')]);
+        $draft = $this->compose([$event, $this->game('h', new People(unidentified: 1), new People(['r']), 'e')], before: $first, reviews: $kept);
+        // Who ran the one that is kept is not known any more: they may be the one of the other
+        $this->assertSame([4, 2], [$this->totals($draft, $kept)->people, $this->activity($draft, 'e', $kept)->volunteers->count]);
+
+        $this->assertSame([10, 1, 1], [$this->totals($draft)->attendances, $this->totals($draft)->people, $this->activity($draft, 'e')->volunteers->count]);
+        $this->assertSame([1, 1], [$this->totals($draft)->volunteers, $this->totals($this->compose([$event, $this->game('h', new People(unidentified: 1), new People(['r']), 'e')], before: $draft))->volunteers]);
+    }
+
+    public function test_a_kept_event_keeps_the_volunteers_last_known(): void
+    {
+        $kept = [self::EVENTS.' e' => new BoardReview(isKept: true)];
+        $first = $this->compose([$this->event('e', new People(['a', 'x'])), $this->game('g', new People(['a']), new People(['p', 'q']), 'e')]);
+        $gone = $this->compose([], before: $first);
+        $this->assertSame(2, $this->activity($gone, 'e', $kept)->volunteers->count);
+
+        $again = $this->compose([], before: $gone, reviews: $kept);
+        $this->assertSame([2, 2], [$this->activity($again, 'e', $kept)->volunteers->count, $this->totals($again, $kept)->volunteers]);
+        $this->assertSame(2, $this->activity($this->compose([], before: $again, reviews: $kept), 'e', $kept)->volunteers->count);
+    }
+
+    /**
+     * The game goes on without its event and with fewer people running it
+     */
+    public function test_a_kept_event_does_not_bring_back_volunteers_its_games_no_longer_have(): void
+    {
+        $kept = [self::EVENTS.' e' => new BoardReview(isKept: true)];
+        $first = $this->compose([$this->event('e', new People(['a', 'x'])), $this->game('g', new People(['a']), new People(['p', 'q', 'r']), 'e')]);
+        $gone = $this->compose([$this->game('g', new People(['a']), new People(['p']), 'e')], before: $first);
+
+        $this->assertSame([1, true, 1], [$this->activity($gone, 'e', $kept)->volunteers->count, $this->activity($gone, 'e', $kept)->volunteers->partial, $this->totals($gone, $kept)->volunteers]);
+    }
+
+    /**
+     * It is a session of a campaign still to come: held and to be held at once
+     */
+    public function test_one_that_is_something_else_still_to_come_is_not_kept(): void
+    {
+        $first = $this->compose([$this->game('g', new People(['a']))]);
+        $kept = [self::GAMES.' g' => new BoardReview(isKept: true)];
+        $session = $this->facts(self::SESSIONS, 'g', PeriodActivityKind::CampaignSession, '2026-11-01', null, 'c1');
+
+        $after = $this->compose([], [$session], $first, reviews: $kept);
+        $this->assertSame([false, false], [$this->activity($after, 'g', $kept)->canBeKept(), $this->activity($after, 'g', $kept)->counts]);
+        // Nor while the source that says so does not answer
+        $this->assertFalse($this->activity($this->compose([], before: $after, answered: [self::GAMES], reviews: $kept), 'g', $kept)->canBeKept());
+        $this->assertTrue($this->activity($this->compose([], before: $after, reviews: $kept), 'g', $kept)->canBeKept());
+    }
+
+    public function test_people_without_an_account_are_never_more_than_the_non_members_of_the_board(): void
+    {
+        $draft = $this->compose([$this->game('g', new People(['a', 'b', 'c'], guests: 7))]);
+        $guests = fn (AttendanceCorrection $correction): ?int => $this->totals($draft, [self::GAMES.' g' => $this->corrected(attendance: $correction)])->guestAttendances;
+
+        $this->assertSame([0, 7, 7, 0], [$guests(AttendanceCorrection::of(10, 8, 2, 0)), $guests(AttendanceCorrection::of(10, 3, 7, 0)), $guests(AttendanceCorrection::of(10)), $guests(AttendanceCorrection::of(11))]);
+    }
+
+    public function test_people_nobody_can_identify_are_never_more_than_the_ones_the_board_has_no_data_of(): void
+    {
+        $draft = $this->compose([$this->game('g', new People(['a', 'b'], unidentified: 3))]);
+        $unidentified = fn (AttendanceCorrection $correction): ?int => $this->activity($draft, 'g', [self::GAMES.' g' => $this->corrected(attendance: $correction)])->attendance->unidentified;
+
+        $this->assertSame([null, 3, 3], [$unidentified(AttendanceCorrection::of(5, 3, 0, 2)), $unidentified(AttendanceCorrection::of(5, 1, 1, 3)), $unidentified(AttendanceCorrection::of(5))]);
+    }
+
+    /**
+     * Ten attendees counted more than once, four of them for sure. Said to be ten again with another split
+     */
+    public function test_an_event_with_the_same_total_keeps_its_least_people(): void
+    {
+        $draft = $this->compose([$this->event('e', new People(unidentified: 10)), $this->game('g', new People(unidentified: 4), null, 'e')]);
+        $same = [self::EVENTS.' e' => $this->corrected(attendance: AttendanceCorrection::of(10, 5, 5, 0))];
+
+        $this->assertSame([10, 4], [$this->totals($draft, $same)->attendances, $this->totals($draft, $same)->people]);
+        $this->assertSame(2, $this->totals($draft, [...$same, self::GAMES.' g' => $this->corrected(attendance: AttendanceCorrection::of(2))])->people);
+    }
+
+    public function test_what_was_written_of_one_that_did_not_count_is_not_told_as_left_behind(): void
+    {
+        $gone = $this->compose([], before: $this->compose([$this->game('g', new People(['a']))]));
+
+        $this->assertFalse($this->activity($gone, 'g', [self::GAMES.' g' => new BoardReview(new Corrections('Otra'), placement: Placement::Apart)])->hasUnusedInput());
+        $this->assertTrue($this->activity($gone, 'g', [self::GAMES.' g' => $this->corrected('Otra')])->hasUnusedInput());
+    }
+
     private function corrected(mixed ...$corrections): BoardReview
     {
         return new BoardReview(new Corrections(...$corrections));
@@ -381,18 +524,5 @@ final class ReviewedDraftTest extends TestCase
     private function activity(Draft $draft, string $id, array $reviews = []): ReviewedActivity
     {
         return $this->reviewed($draft, $reviews)->activities[$this->find($draft, $id)->facts->key->value()];
-    }
-
-    private function withManual(Draft $draft, int $attendees): Draft
-    {
-        $manual = new ReportActivity(
-            new ActivityFacts(new ActivityKey(ActivityKey::BY_HAND, 'by-hand'), PeriodActivityKind::Event, 'Mesa redonda', new DateTimeImmutable('2026-03-20 18:00')),
-            ActivityState::Current,
-            AttendanceFigures::unknown(AttendanceNotice::NotKnown)->correctedTo(AttendanceCorrection::of($attendees)),
-            new VolunteerFigures(null),
-        );
-        $this->assertSame(AttendanceBasis::Unknown, $manual->attendance->basis);
-
-        return new Draft([...$draft->activities, $manual], $draft->campaigns, $draft->distinct, $draft->counted, $draft->upcoming);
     }
 }

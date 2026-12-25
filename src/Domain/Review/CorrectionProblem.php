@@ -29,4 +29,9 @@ enum CorrectionProblem: string
     case StillToCome = 'still_to_come';
 
     case EndsBeforeItStarts = 'ends_before_it_starts';
+
+    case TooLong = 'too_long';
+
+    /** A price with fractions of a cent */
+    case PriceDecimals = 'price_decimals';
 }

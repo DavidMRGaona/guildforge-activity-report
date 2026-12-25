@@ -14,6 +14,9 @@ use Modules\ActivityReport\Domain\Review\CorrectionProblem;
  */
 final readonly class ActivityByHandDTO
 {
+    /** A course or an exhibition may last months; more than a year is a slip in the date */
+    private const string LONGEST = '+1 year';
+
     /**
      * @param  ActivityReviewDTO  $values  the same fields as one of the web
      *
@@ -31,6 +34,10 @@ final readonly class ActivityByHandDTO
 
         if ($endsAt instanceof DateTimeImmutable && $endsAt < $startsAt) {
             throw InvalidCorrectionException::because(CorrectionProblem::EndsBeforeItStarts);
+        }
+
+        if ($endsAt instanceof DateTimeImmutable && $endsAt > $startsAt->modify(self::LONGEST)) {
+            throw InvalidCorrectionException::because(CorrectionProblem::TooLong);
         }
     }
 }

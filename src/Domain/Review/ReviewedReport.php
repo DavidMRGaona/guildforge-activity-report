@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\ActivityReport\Domain\Review;
 
+use DateTimeImmutable;
 use Modules\ActivityReport\Domain\Draft\CampaignFigures;
 
 /**
@@ -22,7 +23,20 @@ final readonly class ReviewedReport
         private array $keys = [],
         private array $distinct = [],
         private array $campaigns = [],
+        private ?DateTimeImmutable $generatedAt = null,
     ) {}
+
+    /**
+     * Which version of the activity this is, read with it: another once anybody writes about it, or once the
+     * report is generated again, when what the web says may be another thing than what was corrected. Null
+     * when it is not in the report.
+     */
+    public function version(string $id): ?string
+    {
+        $activity = $this->activity($id);
+
+        return $activity instanceof ReviewedActivity ? $activity->review->revision.' '.$this->generatedAt?->getTimestamp() : null;
+    }
 
     /**
      * By the id of its row; null when it is not in the report

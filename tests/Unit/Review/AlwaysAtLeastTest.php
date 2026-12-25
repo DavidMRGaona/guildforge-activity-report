@@ -18,7 +18,7 @@ use Random\Randomizer;
 
 /**
  * «Al menos N» against who was really there, in years made at random: whatever the board hides, takes
- * out of an edition or corrects, before or after generating, N is never more than the people there were.
+ * out of an edition, corrects, keeps, adds or deletes, before or after generating, N is never more than the people there were.
  * Always the same years, so a failure repeats.
  */
 final class AlwaysAtLeastTest extends TestCase
@@ -30,30 +30,77 @@ final class AlwaysAtLeastTest extends TestCase
     /** @var array<string, array{web: ReadActivity, came: list<string>, ran: list<string>, event: string|null}> by key */
     private array $year = [];
 
+    /** @var array<string, true> what the web no longer gives, by key */
+    private array $gone = [];
+
+    /** @var array<string, array{came: int, ran: int}> what the board added, by id */
+    private array $byHand = [];
+
     public function test_it_is_never_more_than_there_were(): void
     {
-        $changed = 0;
+        $seen = ['outdated' => 0, 'kept event' => 0, 'deleted' => 0];
 
-        for ($seed = 1; $seed <= 400; $seed++) {
+        for ($seed = 1; $seed <= 500; $seed++) {
             $this->random = new Randomizer(new Mt19937($seed));
             $this->makeYear();
             $web = array_column($this->year, 'web');
-            $before = $this->someReviews();
-            $after = $this->someReviews();
+            [$before, $after, $last] = [$this->someReviews(), $this->someReviews(), $this->someReviews()];
 
-            $draft = $this->compose($web, reviews: $before);
+            $draft = $this->addByHand($this->compose($web, reviews: $before), 'before');
             $this->assertHolds($draft, $before, $seed);
-            // The board goes on, and then generates again, perhaps with a source that fails
+            $draft = $this->deleteByHand($this->compose($web, before: $draft, reviews: $before), 'before');
+            $seen['deleted'] += $this->byHand === [] ? 1 : 0;
+            $this->assertHolds($draft, $before, $seed);
+
+            // The board goes on, and then generates again, perhaps with a source that fails and without
+            // some of what the web gave
+            $draft = $this->addByHand($draft, 'after');
             $this->assertHolds($draft, $after, $seed);
-            $changed += $this->totals($draft, $after)->outdated ? 1 : 0;
-            $answered = $this->random->getInt(0, 1) === 1 ? [self::EVENTS, self::GAMES] : [self::EVENTS];
-            $read = array_values(array_filter($web, static fn (ReadActivity $activity): bool => in_array($activity->facts->key->source, $answered, true)));
+            $seen['outdated'] += $this->totals($draft, $after)->outdated ? 1 : 0;
+            $answered = $this->maybe(2) ? [self::EVENTS, self::GAMES] : [self::EVENTS];
+            $this->gone = array_filter(array_map(fn (array $activity): bool => in_array($activity['web']->facts->key->source, $answered, true) && $this->maybe(3), $this->year));
+            $read = array_values(array_filter($web, fn (ReadActivity $activity): bool => in_array($activity->facts->key->source, $answered, true) && ! isset($this->gone[$activity->facts->key->value()])));
+
             $again = $this->compose($read, before: $draft, answered: $answered, reviews: $after);
-            $this->assertHolds($again, $after, $seed);
-            $this->assertHolds($again, $before, $seed);
+            foreach ([$after, $last, $before] as $reviews) {
+                $this->assertHolds($again, $reviews, $seed);
+                $seen['kept event'] += isset($this->gone[self::EVENTS.' e1']) && $reviews[self::EVENTS.' e1']->isKept ? 1 : 0;
+            }
+            $again = $this->deleteByHand($again, 'after');
+            $this->assertHolds($again, $last, $seed);
+            $this->assertHolds($this->compose($read, before: $again, answered: $answered, reviews: $last), $last, $seed);
         }
 
-        $this->assertGreaterThan(300, $changed);
+        foreach ($seen as $what => $times) {
+            $this->assertGreaterThan(100, $times, $what);
+        }
+    }
+
+    private function addByHand(Draft $draft, string $id): Draft
+    {
+        if (! $this->maybe(2)) {
+            return $draft;
+        }
+
+        $this->byHand[$id] = ['came' => $this->random->getInt(0, 15), 'ran' => $this->random->getInt(0, 6)];
+
+        return $this->withManual($draft, $this->byHand[$id]['came'], $this->byHand[$id]['ran'], $id);
+    }
+
+    private function deleteByHand(Draft $draft, string $id): Draft
+    {
+        if (! isset($this->byHand[$id]) || ! $this->maybe(2)) {
+            return $draft;
+        }
+
+        unset($this->byHand[$id]);
+
+        return $this->withoutManual($draft, $id);
+    }
+
+    private function maybe(int $oneIn): bool
+    {
+        return $this->random->getInt(1, $oneIn) === 1;
     }
 
     /**
@@ -61,7 +108,7 @@ final class AlwaysAtLeastTest extends TestCase
      */
     private function makeYear(): void
     {
-        $this->year = [];
+        $this->year = $this->gone = $this->byHand = [];
         $everybody = range('a', 'l');
 
         foreach (range(1, $this->random->getInt(2, 6)) as $number) {
@@ -108,6 +155,7 @@ final class AlwaysAtLeastTest extends TestCase
                 ),
                 isHidden: $this->random->getInt(0, 4) === 0,
                 inExternal: $this->random->getInt(0, 4) !== 0,
+                isKept: $this->maybe(2),
             );
         }
 
@@ -139,11 +187,12 @@ final class AlwaysAtLeastTest extends TestCase
     private function fewest(string $what, array $reviews, Edition $edition): int
     {
         $sure = [];
-        $corrected = [];
+        $figures = array_column($this->byHand, $what);
 
         foreach ($this->year as $key => $activity) {
-            $holder = $activity['event'] ?? $key;
-            if (! $reviews[$holder]->isShownIn($edition) || $activity['event'] !== null) {
+            $event = $activity['event'];
+            // Within its event while that one counts, and on its own but as shown as the event after it goes
+            if (! $this->counts($key, $reviews) || ! $reviews[$key]->isShownIn($edition) || ($event !== null && ($this->counts($event, $reviews) || ! $reviews[$event]->isShownIn($edition)))) {
                 continue;
             }
 
@@ -152,13 +201,36 @@ final class AlwaysAtLeastTest extends TestCase
             $isCorrected = $figure !== null && $figure !== ($what === 'came' ? $activity['web']->attendees?->count() : count($activity['ran']));
 
             if ($isCorrected) {
-                $corrected[] = $figure;
+                $figures[] = $figure;
             } else {
-                $sure = [...$sure, ...$activity[$what]];
+                $sure = [...$sure, ...($what === 'ran' && $key === self::EVENTS.' e1' ? $this->whoRanTheEvent($reviews) : $activity[$what])];
             }
         }
 
-        return max(count(array_unique($sure)), 0, ...$corrected);
+        return max([count(array_unique($sure)), ...$figures]);
+    }
+
+    /**
+     * @param  array<string, BoardReview>  $reviews
+     */
+    private function counts(string $key, array $reviews): bool
+    {
+        return ! isset($this->gone[$key]) || $reviews[$key]->isKept;
+    }
+
+    /**
+     * Whoever ran what it still holds. Of one that is kept and holds nothing any more, the ones last known.
+     *
+     * @param  array<string, BoardReview>  $reviews
+     * @return list<string>
+     */
+    private function whoRanTheEvent(array $reviews): array
+    {
+        $held = array_filter($this->year, fn (array $game, string $key): bool => $game['event'] !== null && $this->counts($key, $reviews), ARRAY_FILTER_USE_BOTH);
+
+        return $held === [] && isset($this->gone[self::EVENTS.' e1'])
+            ? $this->year[self::EVENTS.' e1']['ran']
+            : array_merge(...array_column($held, 'ran'));
     }
 
     /**

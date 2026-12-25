@@ -9,8 +9,6 @@ use Modules\ActivityReport\Domain\ValueObjects\ReportPeriod;
 
 interface ActivityReportRepositoryInterface
 {
-    public function find(string $id): ?ActivityReport;
-
     /**
      * The report with its row locked until the surrounding transaction ends
      */

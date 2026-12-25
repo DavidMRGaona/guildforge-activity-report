@@ -51,6 +51,14 @@ final readonly class WebReading
         );
     }
 
+    /**
+     * Whether any of the sources that could give it as something else answered
+     */
+    public function answeredOfAnotherKind(ActivityKey $key): bool
+    {
+        return array_any(array_keys($this->read), static fn (string $source): bool => $source !== $key->source && new ActivityKey($source, $key->id)->module() === $key->module());
+    }
+
     public function covers(DateTimeImmutable $instant): bool
     {
         return $instant >= $this->from && $instant < $this->until;

@@ -21,8 +21,10 @@ final readonly class ReviewedActivity
      * @param  bool  $counts  whether it is one of the activities of the report
      * @param  ActivityKey|null  $parent  the one it is shown within
      * @param  list<Edition>  $editions  the ones it is shown in; one within another, only where that one is
-     * @param  bool  $isHidden  by itself or with the one it is shown within
-     * @param  bool  $isReplaced  the web gives it now as something else, which has its own row
+     * @param  bool  $isHidden  by itself, with the one it is shown within or with its former event
+     * @param  bool  $isReplaced  the web gives it now as something else
+     * @param  ActivityKey|null  $formerEvent  its event, which no longer counts, when what the board said of it still
+     *                                         keeps this one out of some edition
      */
     public function __construct(
         public ReportActivity $web,
@@ -35,6 +37,7 @@ final readonly class ReviewedActivity
         public array $editions,
         public bool $isHidden,
         public bool $isReplaced,
+        public ?ActivityKey $formerEvent = null,
     ) {}
 
     public function isByHand(): bool

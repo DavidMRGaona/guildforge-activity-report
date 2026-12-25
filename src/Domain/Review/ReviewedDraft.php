@@ -19,6 +19,8 @@ use Modules\ActivityReport\Domain\Draft\VolunteerFigures;
  * gives, and the only place where they are added up: the panel and both editions ask here.
  *
  * - Hiding an activity, or taking it out of an edition, takes with it whatever is shown within it.
+ * - That holds after the event goes: while its row is there and the activity still says to be of that event,
+ *   what the board said of the event counts for it, though it stands on its own.
  * - What is within an event still does not add anything: hidden or corrected, the event keeps its
  *   figures, since those people were there. The volunteers of an event, which come from what it holds,
  *   become a minimum when some of that is corrected.
@@ -52,27 +54,47 @@ final readonly class ReviewedDraft
             || ($activity->state === ActivityState::Gone && ! isset($replaced[$key]) && ($reviews[$key] ?? null)?->isKept === true), ARRAY_FILTER_USE_BOTH);
         $arrangement = Arrangement::of(array_map(static fn (ReportActivity $activity) => $activity->facts, array_values($counting)));
 
+        $events = [];
+        foreach ($web as $activity) {
+            if ($activity->facts->kind === PeriodActivityKind::Event) {
+                $events[$activity->facts->key->id] = $activity->facts->key;
+            }
+        }
+
+        $goneEvents = $letGo = [];
+        foreach (array_diff_key($web, $counting) as $key => $activity) {
+            if ($activity->wasCounted && $activity->facts->eventId !== null) {
+                $letGo[($events[$activity->facts->eventId] ?? null)?->value() ?? ''][] = $key;
+            }
+
+            if ($activity->facts->kind === PeriodActivityKind::Event) {
+                $goneEvents[$activity->facts->key->id] = $activity->facts->key;
+            }
+        }
+
         $reviewed = [];
         foreach ($web as $key => $activity) {
             $review = $reviews[$key] ?? new BoardReview;
             $parent = $arrangement->parentOf($activity->facts->key);
+            $formerEvent = isset($counting[$key]) && ! $parent instanceof ActivityKey ? $goneEvents[$activity->facts->eventId ?? ''] ?? null : null;
+            $holder = $reviews[($parent ?? $formerEvent)?->value() ?? ''] ?? new BoardReview;
             $within = array_map(static fn (ActivityKey $part): string => $part->value(), $arrangement->within($activity->facts->key));
 
             $reviewed[$key] = new ReviewedActivity(
                 web: $activity,
                 review: $review,
                 facts: $activity->facts->correctedWith($review->corrections),
-                attendance: self::attendance($activity, $review, $within, $web, $reviews),
-                volunteers: self::volunteers($activity, $review, $within, $web, $reviews),
+                attendance: self::attendance($activity, $review, $within, isset($letGo[$key]), $web, $reviews),
+                volunteers: self::volunteers($activity, $review, $within, $letGo[$key] ?? [], $web, $reviews),
                 counts: isset($counting[$key]),
                 parent: $parent,
                 editions: isset($counting[$key]) ? array_values(array_filter(
                     Edition::cases(),
-                    static fn (Edition $edition): bool => $review->isShownIn($edition)
-                        && (! $parent instanceof ActivityKey || ($reviews[$parent->value()] ?? new BoardReview)->isShownIn($edition)),
+                    static fn (Edition $edition): bool => $review->isShownIn($edition) && $holder->isShownIn($edition),
                 )) : [],
-                isHidden: $review->isHidden || (isset($counting[$key]) && $parent instanceof ActivityKey && ($reviews[$parent->value()] ?? null)?->isHidden === true),
+                isHidden: $review->isHidden || (isset($counting[$key]) && $holder->isHidden),
                 isReplaced: isset($replaced[$key]),
+                formerEvent: $holder->isShownIn(Edition::External) && $holder->isShownIn(Edition::Members) ? null : $formerEvent,
             );
         }
 
@@ -138,7 +160,7 @@ final readonly class ReviewedDraft
             withoutVolunteers: $withoutVolunteers,
             partial: $generated->partial,
             mixed: count($bases) > 1,
-            outdated: $this->isOutdated($edition),
+            outdated: $generated->outdated || $this->isOutdated($edition),
         );
     }
 
@@ -253,7 +275,7 @@ final readonly class ReviewedDraft
         }
 
         $known = array_filter($sessions, static fn (ReviewedActivity $session): bool => $session->attendance->isKnown());
-        $busiest = max(0, ...array_map(static fn (ReviewedActivity $session): int => (int) $session->attendance->leastPeople, $known));
+        $busiest = max([0, ...array_map(static fn (ReviewedActivity $session): int => (int) $session->attendance->leastPeople, array_values($known))]);
 
         return $before->withPlayersAtLeast($known === [] ? null : DistinctPeople::stillAtLeast((int) $before->players, $changed, $busiest));
     }
@@ -316,7 +338,8 @@ final readonly class ReviewedDraft
 
     /**
      * What the web no longer gives because the same thing has another row that counts: a game that joined
-     * a campaign is one of its sessions now
+     * a campaign is one of its sessions now, or will be: one still to come has no row, and the last
+     * generation said so
      *
      * @param  array<string, ReportActivity>  $activities
      * @return array<string, true>
@@ -331,15 +354,16 @@ final readonly class ReviewedDraft
         }
 
         return array_fill_keys(array_keys(array_filter($activities, static fn (ReportActivity $activity): bool => $activity->state === ActivityState::Gone
-            && isset($alive[$activity->facts->key->module().' '.$activity->facts->key->id]))), true);
+            && ($activity->isReplaced || isset($alive[$activity->facts->key->module().' '.$activity->facts->key->id])))), true);
     }
 
     /**
      * @param  list<string>  $within
+     * @param  bool  $hasLetGo  some of what it held no longer counts
      * @param  array<string, ReportActivity>  $web
      * @param  array<string, BoardReview>  $reviews
      */
-    private static function attendance(ReportActivity $activity, BoardReview $review, array $within, array $web, array $reviews): AttendanceFigures
+    private static function attendance(ReportActivity $activity, BoardReview $review, array $within, bool $hasLetGo, array $web, array $reviews): AttendanceFigures
     {
         $correction = $review->corrections->attendance;
         $figures = $correction instanceof AttendanceCorrection ? $activity->attendance->correctedTo($correction) : $activity->attendance;
@@ -350,39 +374,48 @@ final readonly class ReviewedDraft
         }
 
         $busiest = 0;
-        $isAnyCorrected = false;
+        $isAnyChanged = $hasLetGo;
         foreach ($within as $part) {
             $ofPart = ($reviews[$part] ?? null)?->corrections->attendance;
-            $isAnyCorrected = $isAnyCorrected || $ofPart instanceof AttendanceCorrection;
+            $isAnyChanged = $isAnyChanged || $ofPart instanceof AttendanceCorrection;
             $busiest = max($busiest, (int) ($ofPart instanceof AttendanceCorrection ? $web[$part]->attendance->correctedTo($ofPart) : $web[$part]->attendance)->leastPeople);
         }
 
-        return $isAnyCorrected ? $figures->withBusiest($busiest) : $figures;
+        return $isAnyChanged ? $figures->withBusiest($busiest, $activity->attendance) : $figures;
     }
 
     /**
+     * The ones of an event come from what it holds. Once some of that is corrected, let go or kept, what is
+     * left is a minimum.
+     *
      * @param  list<string>  $within
+     * @param  list<string>  $letGo  what it held when the report was generated and does not count now
      * @param  array<string, ReportActivity>  $web
      * @param  array<string, BoardReview>  $reviews
      */
-    private static function volunteers(ReportActivity $activity, BoardReview $review, array $within, array $web, array $reviews): VolunteerFigures
+    private static function volunteers(ReportActivity $activity, BoardReview $review, array $within, array $letGo, array $web, array $reviews): VolunteerFigures
     {
         $corrected = $review->corrections->volunteers;
         if ($corrected !== null) {
             return new VolunteerFigures($corrected, own: $corrected);
         }
 
-        $changed = 0;
-        $largest = null;
+        $changed = array_sum(array_map(static fn (string $part): int => (int) $web[$part]->volunteers->own, $letGo));
+        $isAnyChanged = $letGo !== [];
+        $largest = 0;
+
         foreach ($within as $part) {
             $ofPart = ($reviews[$part] ?? null)?->corrections->volunteers;
+            $largest = max($largest, $ofPart ?? (int) $web[$part]->volunteers->own);
+
             if ($ofPart !== null) {
                 $changed += (int) $web[$part]->volunteers->own;
-                $largest = max((int) $largest, $ofPart);
             }
+
+            $isAnyChanged = $isAnyChanged || $ofPart !== null || ! $web[$part]->wasCounted;
         }
 
-        if ($largest === null) {
+        if (! $isAnyChanged) {
             return $activity->volunteers;
         }
 

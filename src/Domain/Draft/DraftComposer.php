@@ -42,10 +42,19 @@ final readonly class DraftComposer
 
         $stayed = $this->stayed($web, $earlier, $read, $reviews);
         $counting = array_filter($stayed, static fn (ReportActivity $activity, string $key): bool => $activity->state->counts()
-            || ($activity->state === ActivityState::Gone && ($reviews[$key] ?? null)?->isKept === true && ! $web->givesAsAnotherKind($activity->facts->key)), ARRAY_FILTER_USE_BOTH);
+            || ($activity->state === ActivityState::Gone && ($reviews[$key] ?? null)?->isKept === true && ! $activity->isReplaced), ARRAY_FILTER_USE_BOTH);
         $arrangement = Arrangement::of([
             ...array_map(static fn (ReadActivity $activity): ActivityFacts => $activity->facts, array_values($read)),
             ...array_map(static fn (ReportActivity $activity): ActivityFacts => $activity->facts, array_values($counting)),
+        ]);
+
+        $arrangementWithGone = Arrangement::of([
+            ...array_map(static fn (ReadActivity $activity): ActivityFacts => $activity->facts, array_values($read)),
+            ...array_map(static fn (ReportActivity $activity): ActivityFacts => $activity->facts, array_values(array_filter(
+                $stayed,
+                static fn (ReportActivity $activity, string $key): bool => isset($counting[$key]) || ($activity->state === ActivityState::Gone && $activity->facts->kind === PeriodActivityKind::Event),
+                ARRAY_FILTER_USE_BOTH,
+            ))),
         ]);
 
         $attendances = $this->attendances($web, $arrangement, $read, $earlier, $stayed, $membership);
@@ -65,12 +74,22 @@ final readonly class DraftComposer
                 $activity->facts,
                 $activity->state,
                 $activity->attendance,
-                isset($counting[$key]) ? $this->volunteers($activity->facts->key, $arrangement, $read, $earlier) : $activity->volunteers,
+                match (true) {
+                    // Also of an event nobody keeps yet: whoever keeps it takes what its games say now
+                    $activity->state === ActivityState::Gone && $activity->facts->kind === PeriodActivityKind::Event => $this->lastVolunteers($activity, $arrangementWithGone, $read, $earlier),
+                    isset($counting[$key]) => $this->volunteers($activity->facts->key, $arrangement, $read, $earlier),
+                    default => $activity->volunteers,
+                },
                 isset($counting[$key]) ? $arrangement->parentOf($activity->facts->key) : null,
+                $activity->isReplaced,
             );
         }
 
-        $activities = $this->oneWithItsEvent($activities);
+        foreach ($activities as $key => $activity) {
+            $activities[$key] = $activity->counted(isset($read[$key]) || isset($counting[$key]));
+        }
+
+        $activities = $this->markEscaped($this->oneWithItsEvent($activities), $previous, $reviews);
         $reviewed = ReviewedDraft::of($activities, $reviews);
         $sinceBefore = ReviewedDraft::of($activities, $reviews, $counted);
         $distinct = $campaigns = [];
@@ -123,7 +142,8 @@ final readonly class DraftComposer
                 default => ActivityState::Kept,
             };
 
-            $stayed[$key] = $activity->become($state);
+            $stayed[$key] = $activity->become($state)->replaced($state === ActivityState::Gone
+                && ($web->givesAsAnotherKind($activity->facts->key) || ($activity->isReplaced && ! $web->answeredOfAnotherKind($activity->facts->key))));
         }
 
         return $stayed;
@@ -243,6 +263,52 @@ final readonly class DraftComposer
         return $groups === 0 || ($holdsAnEvent && $people->count() === 0)
             ? new VolunteerFigures(null, own: $own, guests: $guests)
             : new VolunteerFigures($people->count(), $partial || ($groups > 1 && ! $comparable), $own, $guests);
+    }
+
+    /**
+     * Of an event the web no longer gives: whoever runs what still says to be of it, or, when nothing does,
+     * the ones last known
+     *
+     * @param  array<string, ReadActivity>  $read
+     * @param  array<string, ReportActivity>  $earlier
+     */
+    private function lastVolunteers(ReportActivity $event, Arrangement $arrangement, array $read, array $earlier): VolunteerFigures
+    {
+        $now = $this->volunteers($event->facts->key, $arrangement, $read, $earlier);
+
+        return match (true) {
+            $now->count === null => $event->volunteers,
+            $now->count < (int) $event->volunteers->count => $now->atLeast($now->count),
+            default => $now,
+        };
+    }
+
+    /**
+     * What the board kept out of an edition with the one it was within, and is in it now although the
+     * board said nothing else: it left that one and nobody can tell from here that it should follow it.
+     * It is marked until the board says something of it.
+     *
+     * @param  array<string, ReportActivity>  $activities
+     * @param  list<ReportActivity>  $previous
+     * @param  array<string, BoardReview>  $reviews
+     * @return array<string, ReportActivity>
+     */
+    private function markEscaped(array $activities, array $previous, array $reviews): array
+    {
+        $before = ReviewedDraft::of($previous, $reviews)->activities;
+
+        foreach (ReviewedDraft::of($activities, $reviews)->activities as $key => $now) {
+            $then = $before[$key] ?? null;
+            if (! $then instanceof ReviewedActivity || ! $now->counts) {
+                continue;
+            }
+
+            $came = array_any($now->editions, static fn (Edition $edition): bool => $then->counts && ! $then->isShownIn($edition));
+            $isStillOut = $then->web->hasEscaped && array_all(Edition::cases(), static fn (Edition $edition): bool => $now->isShownIn($edition) === $now->review->isShownIn($edition));
+            $activities[$key] = $activities[$key]->escaped($came || $isStillOut);
+        }
+
+        return $activities;
     }
 
     /**

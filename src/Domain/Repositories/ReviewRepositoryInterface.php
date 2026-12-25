@@ -32,7 +32,7 @@ interface ReviewRepositoryInterface
     public function arrange(string $reportId, ReviewedReport $report): void;
 
     /**
-     * Only one added by the board
+     * Only one added by the board. What it had added to the different people goes with it.
      */
-    public function deleteByHand(string $activityId): void;
+    public function deleteByHand(string $reportId, string $activityId): void;
 }

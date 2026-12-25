@@ -84,8 +84,10 @@ final readonly class AttendanceFigures
             $correction->members ?? 0,
             $correction->nonMembers ?? 0,
             $correction->noData ?? $correction->total,
-            $isSameTotal ? $this->guests : null,
-            $isSameTotal ? $this->unidentified : null,
+            // Guests are non-members, and whoever nobody can identify is no data: with fewer of those than
+            // the web says, how many there were is not known
+            $isSameTotal && (! $correction->hasSplit() || $this->guests <= $correction->nonMembers) ? $this->guests : null,
+            $isSameTotal && (! $correction->hasSplit() || $this->unidentified <= $correction->noData) ? $this->unidentified : null,
             $isSameTotal ? $this->leastPeople : $correction->total,
             null,
             $this->modules,
@@ -95,16 +97,18 @@ final readonly class AttendanceFigures
     /**
      * Of an event the board says something of what it holds: its figure stays, but the least people it had
      * for sure may have come from there
+     *
+     * @param  self  $web  as the web tells them apart
      */
-    public function withBusiest(int $busiestWithin): self
+    public function withBusiest(int $busiestWithin, self $web): self
     {
-        if ($this->total === null || $this->leastPeople === null) {
+        if ($web->total === null || $this->leastPeople === null) {
             return $this;
         }
 
-        $accounts = $this->total - (int) $this->guests - (int) $this->unidentified;
+        $accounts = $web->total - (int) $web->guests - (int) $web->unidentified;
 
-        return clone ($this, ['leastPeople' => min($this->leastPeople, DistinctPeople::leastOf($this->total, $accounts, (int) $this->guests, $busiestWithin))]);
+        return clone ($this, ['leastPeople' => min($this->leastPeople, DistinctPeople::leastOf($web->total, $accounts, (int) $web->guests, $busiestWithin))]);
     }
 
     /**
