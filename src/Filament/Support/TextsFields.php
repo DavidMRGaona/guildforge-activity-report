@@ -14,12 +14,16 @@ use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Section;
+use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
+use Illuminate\Support\Js;
 use Modules\ActivityReport\Domain\Exceptions\InvalidTextsException;
 use Modules\ActivityReport\Domain\Review\Edition;
 use Modules\ActivityReport\Domain\Texts\BoardTexts;
 use Modules\ActivityReport\Domain\Texts\Signature;
 use Modules\ActivityReport\Domain\Texts\TextProblem;
 use Modules\ActivityReport\Domain\Texts\TextSection;
+use Modules\ActivityReport\Filament\Resources\ActivityReportResource\Pages\EditReportTexts;
 
 /**
  * The texts of the board in a form: what is stored turned into its fields, and back. Plain text in all of
@@ -28,6 +32,11 @@ use Modules\ActivityReport\Domain\Texts\TextSection;
 final class TextsFields
 {
     public const string REVISION = 'revision';
+
+    public const string CLEAR_DAY = 'clearDay';
+
+    /** The fields that are lists of items */
+    public const array LISTS = ['sections', 'signature_roles'];
 
     /**
      * @return list<Component>
@@ -50,7 +59,17 @@ final class TextsFields
                 ->schema([
                     self::roles()->columnSpanFull(),
                     TextInput::make('signature_place')->label(self::text('signature_place'))->maxLength(Signature::MAX_PLACE),
-                    DatePicker::make('signature_day')->label(self::text('signature_day'))->native(false)->displayFormat('d/m/Y'),
+                    DatePicker::make('signature_day')->label(self::text('signature_day'))->native(false)->displayFormat('d/m/Y')
+                        // The picker only lets a day be taken away with a keyboard
+                        ->live()
+                        ->hintAction(Action::make(self::CLEAR_DAY)
+                            ->label(self::text('signature_day_clear'))
+                            ->visible(static fn (Get $get): bool => filled($get('signature_day')))
+                            ->action(static function (DatePicker $component, EditReportTexts $livewire, Set $set): void {
+                                $set('signature_day', null);
+                                // The button goes, and with it the focus of whoever uses a keyboard
+                                $livewire->js('document.getElementById('.Js::from($component->getId()).')?.focus()');
+                            })),
                 ])
                 ->columns(2),
         ];
@@ -158,6 +177,7 @@ final class TextsFields
                     ])
                     ->default([Edition::External->value, Edition::Members->value])
                     ->required()
+                    ->validationMessages(['required' => self::problem(TextProblem::NoEdition)])
                     ->columns(2),
             ])
             ->itemLabel(static fn (array $state): string => is_string($state['title'] ?? null) && $state['title'] !== '' ? $state['title'] : self::text('section_new'))

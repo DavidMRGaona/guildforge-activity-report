@@ -7,9 +7,11 @@ namespace Modules\ActivityReport\Filament\Resources\ActivityReportResource\Pages
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
 use Filament\Schemas\Schema;
+use Filament\Support\Components\Attributes\Unexposed;
 use Filament\Support\Exceptions\Halt;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Validation\ValidationException;
+use Livewire\Attributes\Locked;
 use Modules\ActivityReport\Application\Services\ReportTextsServiceInterface;
 use Modules\ActivityReport\Domain\Enums\ReportStatus;
 use Modules\ActivityReport\Domain\Exceptions\ActivityReportNotFoundException;
@@ -23,17 +25,25 @@ use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityRe
 
 /**
  * The introduction, the sections and who signs, all at once. Opened only for a draft. Whatever happens
- * while it is open, what is written stays on the screen and a notice says why it was not saved.
+ * while it is open, what is written stays on the screen and a notice says why it was not saved, also when
+ * the report is deleted: the page goes on without its row.
  */
 final class EditReportTexts extends EditRecord
 {
+    #[Locked]
+    public string $reportId = '';
+
+    #[Locked]
+    public string $fiscalYear = '';
+
     protected static string $resource = ActivityReportResource::class;
+
+    /** Several texts, written slowly: leaving with any unsaved asks first */
+    protected ?bool $hasUnsavedDataChangesAlert = true;
 
     public function getTitle(): string
     {
-        $report = $this->getRecord();
-
-        return DraftTexts::text('texts.title', ['year' => $report instanceof ActivityReportModel ? $report->fiscal_year : '']);
+        return DraftTexts::text('texts.title', ['year' => $this->fiscalYear]);
     }
 
     public function getBreadcrumb(): string
@@ -44,6 +54,22 @@ final class EditReportTexts extends EditRecord
     public function form(Schema $schema): Schema
     {
         return $schema->columns(1)->components(TextsFields::all());
+    }
+
+    /**
+     * A list that is not one, or with something in it that is no item, comes from no browser: Filament would
+     * break drawing it
+     */
+    #[Unexposed]
+    public function updated(): void
+    {
+        $data = is_array($this->data) ? $this->data : [];
+
+        foreach (TextsFields::LISTS as $list) {
+            $data[$list] = array_filter(is_array($data[$list] ?? null) ? $data[$list] : [], is_array(...));
+        }
+
+        $this->data = $data;
     }
 
     /**
@@ -70,7 +96,26 @@ final class EditReportTexts extends EditRecord
 
     protected function beforeFill(): void
     {
-        abort_unless(ActivityReportResource::canEdit($this->getRecord()), 403);
+        $report = $this->getRecord();
+        abort_unless($report instanceof ActivityReportModel && ActivityReportResource::canEdit($report), 403);
+
+        $this->reportId = $report->id;
+        $this->fiscalYear = $report->fiscal_year;
+    }
+
+    /**
+     * Filament answers a 404 once the row is gone, and what is written would be lost with it
+     */
+    protected function resolveRecordPropertyFromLivewire(): void
+    {
+        if ($this->reportId === '' || ActivityReportModel::query()->whereKey($this->reportId)->exists()) {
+            parent::resolveRecordPropertyFromLivewire();
+
+            return;
+        }
+
+        $this->record = new ActivityReportModel;
+        $this->hasResolvedRecordForRequest = true;
     }
 
     /**
@@ -79,7 +124,7 @@ final class EditReportTexts extends EditRecord
      */
     protected function mutateFormDataBeforeFill(array $data): array
     {
-        return TextsFields::fill(resolve(ReportTextsServiceInterface::class)->of((string) $this->getRecord()->getKey()));
+        return TextsFields::fill(resolve(ReportTextsServiceInterface::class)->of($this->reportId));
     }
 
     /**
@@ -88,7 +133,7 @@ final class EditReportTexts extends EditRecord
     protected function handleRecordUpdate(Model $record, array $data): Model
     {
         try {
-            resolve(ReportTextsServiceInterface::class)->save((string) $record->getKey(), TextsFields::revision($data), TextsFields::read($data));
+            resolve(ReportTextsServiceInterface::class)->save($this->reportId, TextsFields::revision($data), TextsFields::read($data));
         } catch (InvalidTextsException $refused) {
             // As Filament does with its own rules: the field may be out of sight
             $this->dispatch('form-validation-error', livewireId: $this->getId());

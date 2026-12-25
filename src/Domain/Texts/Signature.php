@@ -10,7 +10,7 @@ use Modules\ActivityReport\Domain\Text\PlainText;
 
 /**
  * Who signs a report, by role only: the name is written by hand on the paper, over the space left for it,
- * and never kept. Optional, and so are the place and the day.
+ * and never kept. Optional, and so are the place and the day, which are nothing without a role that signs.
  */
 final readonly class Signature
 {
@@ -25,16 +25,19 @@ final readonly class Signature
 
     public ?string $place;
 
+    public ?DateTimeImmutable $day;
+
     /**
      * @param  list<string>  $roles  a blank one is none
      * @param  DateTimeImmutable|null  $day  a day of the calendar, without a time
      *
      * @throws InvalidTextsException
      */
-    public function __construct(array $roles = [], ?string $place = null, public ?DateTimeImmutable $day = null)
+    public function __construct(array $roles = [], ?string $place = null, ?DateTimeImmutable $day = null)
     {
         $this->roles = array_values(array_filter(array_map(PlainText::line(...), $roles), static fn (?string $role): bool => $role !== null));
-        $this->place = PlainText::line($place);
+        $this->place = $this->roles === [] ? null : PlainText::line($place);
+        $this->day = $this->roles === [] ? null : $day;
 
         if (count($this->roles) > self::MAX_ROLES) {
             throw InvalidTextsException::because(TextProblem::TooMany, 'signature_roles');
@@ -46,10 +49,6 @@ final readonly class Signature
 
         if (mb_strlen((string) $this->place) > self::MAX_PLACE) {
             throw InvalidTextsException::because(TextProblem::TooLong, 'signature_place');
-        }
-
-        if ($this->roles === [] && ($this->place !== null || $day instanceof DateTimeImmutable)) {
-            throw InvalidTextsException::because(TextProblem::NobodySigns, 'signature_roles');
         }
     }
 

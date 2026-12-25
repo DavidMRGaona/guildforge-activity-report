@@ -16,7 +16,4 @@ enum TextProblem: string
     case TooMany = 'too_many';
 
     case NoEdition = 'no_edition';
-
-    /** A place or a day to sign, and no role that signs */
-    case NobodySigns = 'nobody_signs';
 }

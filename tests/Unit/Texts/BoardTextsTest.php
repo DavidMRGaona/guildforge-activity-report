@@ -69,6 +69,17 @@ final class BoardTextsTest extends TestCase
     }
 
     /**
+     * Nobody signs, so there is nothing to put a place or a day to
+     */
+    public function test_a_place_and_a_day_without_who_signs_are_let_go(): void
+    {
+        $signature = new Signature(['', " \u{200B}"], 'Madrid', new DateTimeImmutable('2027-01-15'));
+
+        $this->assertSame([[], null, null, true], [$signature->roles, $signature->place, $signature->day, $signature->isEmpty()]);
+        $this->assertTrue(new BoardTexts(signature: $signature)->isEmpty());
+    }
+
+    /**
      * @return array<string, array{Closure(): mixed, TextProblem, string}>
      */
     public static function whatIsRefused(): array
@@ -86,8 +97,6 @@ final class BoardTextsTest extends TestCase
             'too many roles' => [static fn () => new Signature(array_fill(0, Signature::MAX_ROLES + 1, 'a')), TextProblem::TooMany, 'signature_roles'],
             'a long role' => [static fn () => new Signature([$long(Signature::MAX_ROLE)]), TextProblem::TooLong, 'signature_roles'],
             'a long place' => [static fn () => new Signature(['a'], $long(Signature::MAX_PLACE)), TextProblem::TooLong, 'signature_place'],
-            'a place and nobody to sign' => [static fn () => new Signature(['', " \u{200B}"], 'Madrid'), TextProblem::NobodySigns, 'signature_roles'],
-            'a day and nobody to sign' => [static fn () => new Signature(day: new DateTimeImmutable('2027-01-15')), TextProblem::NobodySigns, 'signature_roles'],
         ];
     }
 

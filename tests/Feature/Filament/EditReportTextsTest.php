@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace Modules\ActivityReport\Tests\Feature\Filament;
 
 use Closure;
+use Filament\Actions\Testing\TestAction;
 use Filament\Forms\Components\Repeater;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use Modules\ActivityReport\Application\Authorization\ActivityReportPermissions;
+use Modules\ActivityReport\Application\Services\ActivityReportServiceInterface;
 use Modules\ActivityReport\Application\Services\ReportTextsServiceInterface;
 use Modules\ActivityReport\Domain\Enums\ReportStatus;
 use Modules\ActivityReport\Domain\Texts\BoardTexts;
@@ -17,6 +19,7 @@ use Modules\ActivityReport\Domain\Texts\TextSection;
 use Modules\ActivityReport\Filament\Resources\ActivityReportResource;
 use Modules\ActivityReport\Filament\Resources\ActivityReportResource\Pages\EditReportTexts;
 use Modules\ActivityReport\Filament\Resources\ActivityReportResource\Pages\ViewActivityReport;
+use Modules\ActivityReport\Filament\Support\TextsFields;
 use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityReportModel;
 use Modules\ActivityReport\Tests\Support\ActsWithReportPermissions;
 use Modules\ActivityReport\Tests\Support\CreatesActivityReports;
@@ -106,8 +109,6 @@ final class EditReportTextsTest extends ModuleTestCase
             [['sections' => array_fill(0, BoardTexts::MAX_SECTIONS + 1, $section)], 'sections'],
             // What only the domain sees: a title of which nothing is seen, and nobody to sign
             [['sections' => [$section, [...$section, 'title' => "\u{200B}"]]], 'sections.1.title'],
-            [['signature_place' => 'Madrid'], 'signature_roles'],
-            [['signature_day' => '2027-01-15'], 'signature_roles'],
             [['signature_roles' => [['role' => $long(Signature::MAX_ROLE)]]], 'signature_roles.0.role'],
             [['signature_roles' => array_fill(0, Signature::MAX_ROLES + 1, ['role' => 'a'])], 'signature_roles'],
             [['signature_roles' => [['role' => 'a']], 'signature_place' => $long(Signature::MAX_PLACE)], 'signature_place'],
@@ -115,6 +116,82 @@ final class EditReportTextsTest extends ModuleTestCase
             $this->page($report)->fillForm($data)->call('save')->assertHasFormErrors([$field])->assertNoRedirect();
         }
         $this->assertSame(0, $this->texts($report)->revision);
+    }
+
+    public function test_a_section_in_no_edition_is_told_so(): void
+    {
+        $page = $this->page($this->report('2026'))
+            ->fillForm(['sections' => [['title' => 'Balance', 'body' => 'Bien', 'editions' => []]]])
+            ->call('save');
+
+        $this->assertSame(['Elige al menos una edición.'], $page->errors()->get('data.sections.0.editions'));
+    }
+
+    /**
+     * The picker of a phone has no way to take a day away
+     */
+    public function test_the_day_can_be_taken_away_and_without_roles_goes_with_the_place(): void
+    {
+        $report = $this->report('2026');
+        $clear = TestAction::make(TextsFields::CLEAR_DAY)->schemaComponent('signature_day', 'form');
+        $this->page($report)
+            ->assertSee('Sin ningún cargo no hay firma')
+            ->assertDontSee('Quitar la fecha')
+            ->fillForm(['signature_roles' => [['role' => 'Presidencia']], 'signature_place' => 'Madrid', 'signature_day' => '2027-01-15'])
+            ->assertSee('Quitar la fecha')
+            ->callAction($clear)
+            ->assertSchemaStateSet(['signature_day' => null, 'signature_place' => 'Madrid'])
+            ->call('save')
+            ->assertHasNoFormErrors();
+        $this->assertSame(['Madrid', null], [$this->texts($report)->signature->place, $this->texts($report)->signature->day]);
+
+        $this->page($report)
+            ->fillForm(['introduction' => 'Se guarda igual', 'signature_roles' => [], 'signature_day' => '2027-01-15'])
+            ->call('save')
+            ->assertHasNoFormErrors()
+            ->assertRedirect();
+        $this->assertSame(['Se guarda igual', null, null], [$this->texts($report)->introduction, $this->texts($report)->signature->place, $this->texts($report)->signature->day]);
+    }
+
+    public function test_leaving_with_something_unsaved_asks_first(): void
+    {
+        $this->get(ActivityReportResource::getUrl('texts', ['record' => $this->report('2026')]))
+            ->assertOk()
+            ->assertSee('setUpFilamentUnsavedDataChangesAlert({', false);
+    }
+
+    /**
+     * Its row really goes, as when somebody else deletes it from the list
+     */
+    public function test_a_report_deleted_meanwhile_says_so_and_loses_nothing(): void
+    {
+        $report = $this->report('2026');
+        $page = $this->page($report)->fillForm(['introduction' => 'Escrita antes']);
+        $this->app->make(ActivityReportServiceInterface::class)->delete($report->id);
+
+        // More than once: the page goes on without its row
+        foreach ([1, 2] as $time) {
+            $page->call('save')
+                ->assertOk()
+                ->assertNotified('Esta memoria ya no existe')
+                ->assertNoRedirect()
+                ->assertSee('Textos y firma de la memoria 2026')
+                ->assertSchemaStateSet(['introduction' => 'Escrita antes']);
+        }
+        $this->page($report)->assertNotFound();
+        $this->assertDatabaseCount('activity_report_reports', 0);
+        $this->assertDatabaseCount('activity_report_texts', 0);
+    }
+
+    /**
+     * No browser sends them so
+     */
+    public function test_a_list_that_is_not_one_is_an_empty_one(): void
+    {
+        $page = $this->page($this->report('2026'));
+        foreach (['data.sections', 'data.signature_roles', 'data.sections.one', 'data.signature_roles.one'] as $path) {
+            $page->set($path, 'forged')->assertOk();
+        }
     }
 
     /**
