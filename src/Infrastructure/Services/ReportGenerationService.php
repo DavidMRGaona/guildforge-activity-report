@@ -51,7 +51,7 @@ final readonly class ReportGenerationService implements ReportGenerationServiceI
             $report = $this->reports->findForUpdate($reportId) ?? throw ActivityReportNotFoundException::withId($reportId);
             $abandoned = $report->abandonedBecause($this->now());
             $report->startGeneration($generationId, $this->now());
-            $this->reports->saveGeneration($report);
+            $this->reports->saveStatus($report);
 
             if ($abandoned instanceof GenerationProblem) {
                 $this->logAbandoned($reportId, $abandoned);
@@ -128,7 +128,7 @@ final readonly class ReportGenerationService implements ReportGenerationServiceI
             }
 
             $report->giveUpGeneration($problem);
-            $this->reports->saveGeneration($report);
+            $this->reports->saveStatus($report);
             $this->logAbandoned($reportId, $problem);
 
             return true;
@@ -171,7 +171,7 @@ final readonly class ReportGenerationService implements ReportGenerationServiceI
             }
 
             $change($report);
-            $this->reports->saveGeneration($report);
+            $this->reports->saveStatus($report);
 
             return true;
         });

@@ -8,6 +8,7 @@ use DateTimeImmutable;
 use Modules\ActivityReport\Domain\Enums\GenerationProblem;
 use Modules\ActivityReport\Domain\Enums\ReportStatus;
 use Modules\ActivityReport\Domain\Exceptions\ReportLockedException;
+use Modules\ActivityReport\Domain\Exceptions\ReportNotClosedException;
 use Modules\ActivityReport\Domain\ValueObjects\FiscalYear;
 use Modules\ActivityReport\Domain\ValueObjects\Generation;
 use Modules\ActivityReport\Domain\ValueObjects\ReportPeriod;
@@ -26,6 +27,7 @@ final class ActivityReport
         public private(set) ?DateTimeImmutable $generatedAt,
         public private(set) ?Generation $generation,
         public private(set) ?GenerationProblem $problem,
+        public private(set) ?DateTimeImmutable $closedAt = null,
     ) {}
 
     public static function draft(string $id, FiscalYear $fiscalYear, ReportPeriod $period): self
@@ -36,9 +38,9 @@ final class ActivityReport
     /**
      * A report as it was stored
      */
-    public static function restore(string $id, FiscalYear $fiscalYear, ReportPeriod $period, ReportStatus $status, ?DateTimeImmutable $generatedAt, ?Generation $generation = null, ?GenerationProblem $problem = null): self
+    public static function restore(string $id, FiscalYear $fiscalYear, ReportPeriod $period, ReportStatus $status, ?DateTimeImmutable $generatedAt, ?Generation $generation = null, ?GenerationProblem $problem = null, ?DateTimeImmutable $closedAt = null): self
     {
-        return new self($id, $fiscalYear, $period, $status, $generatedAt, $generation, $problem);
+        return new self($id, $fiscalYear, $period, $status, $generatedAt, $generation, $problem, $closedAt);
     }
 
     /**
@@ -55,8 +57,8 @@ final class ActivityReport
     }
 
     /**
-     * What the board says of its activities is written like the rest of it: a generation under way has
-     * already read it
+     * What the board says of its activities and its own texts are written like the rest of it: a generation
+     * under way has already read what is said of them, and a closed report is final
      *
      * @throws ReportLockedException unless it is a draft
      */
@@ -65,6 +67,35 @@ final class ActivityReport
         if (! $this->status->isEditable()) {
             throw ReportLockedException::whileItIs($this->status);
         }
+    }
+
+    /**
+     * Final until it is reopened. If its last generation went wrong, it is closed with what it had.
+     *
+     * @throws ReportLockedException unless it is a draft
+     */
+    public function close(DateTimeImmutable $now): void
+    {
+        if (! $this->status->isEditable()) {
+            throw ReportLockedException::whileItIs($this->status);
+        }
+
+        $this->status = ReportStatus::Closed;
+        $this->closedAt = $now;
+        $this->problem = null;
+    }
+
+    /**
+     * @throws ReportNotClosedException
+     */
+    public function reopen(): void
+    {
+        if ($this->status !== ReportStatus::Closed) {
+            throw ReportNotClosedException::withId($this->id);
+        }
+
+        $this->status = ReportStatus::Draft;
+        $this->closedAt = null;
     }
 
     /**

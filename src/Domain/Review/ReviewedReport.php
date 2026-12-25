@@ -6,6 +6,7 @@ namespace Modules\ActivityReport\Domain\Review;
 
 use DateTimeImmutable;
 use Modules\ActivityReport\Domain\Draft\CampaignFigures;
+use Modules\ActivityReport\Domain\ValueObjects\ReportPeriod;
 
 /**
  * A report as it stands: its activities with what the board says, and what the last generation left of
@@ -17,6 +18,7 @@ final readonly class ReviewedReport
      * @param  array<string, string>  $keys  the key of each activity by the id of its row
      * @param  array<string, DistinctFigures>  $distinct  by edition
      * @param  list<CampaignFigures>  $campaigns  of each edition
+     * @param  ReportPeriod|null  $period  the one it was generated for; null when it never was
      */
     public function __construct(
         public ReviewedDraft $draft,
@@ -24,6 +26,7 @@ final readonly class ReviewedReport
         private array $distinct = [],
         private array $campaigns = [],
         private ?DateTimeImmutable $generatedAt = null,
+        public ?ReportPeriod $period = null,
     ) {}
 
     /**
@@ -36,6 +39,22 @@ final readonly class ReviewedReport
         $activity = $this->activity($id);
 
         return $activity instanceof ReviewedActivity ? $activity->review->revision.' '.$this->generatedAt?->getTimestamp() : null;
+    }
+
+    /**
+     * What tells it from what it says once anybody writes about any activity, adds or deletes one, or
+     * generates it again
+     */
+    public function fingerprint(): string
+    {
+        $versions = [];
+        foreach (array_keys($this->keys) as $id) {
+            $versions[] = $id.' '.$this->version($id);
+        }
+
+        sort($versions);
+
+        return hash('sha256', implode("\n", [$this->generatedAt?->getTimestamp(), ...$versions]));
     }
 
     /**

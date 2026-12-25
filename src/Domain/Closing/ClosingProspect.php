@@ -1,0 +1,43 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\ActivityReport\Domain\Closing;
+
+use DateTimeImmutable;
+use Modules\ActivityReport\Domain\Entities\ActivityReport;
+use Modules\ActivityReport\Domain\Review\Edition;
+use Modules\ActivityReport\Domain\Review\ReviewedReport;
+use Modules\ActivityReport\Domain\Texts\BoardTexts;
+
+/**
+ * What closing a report would freeze, all of one reading: `version` tells it from what it says after anybody
+ * changes something, so what is closed is what was looked at.
+ */
+final readonly class ClosingProspect
+{
+    private function __construct(
+        public string $version,
+        public ?ClosingBlocker $blocker,
+        public ReviewedReport $reviewed,
+    ) {}
+
+    public static function of(ActivityReport $report, BoardTexts $texts, ReviewedReport $reviewed): self
+    {
+        return new self(
+            hash('sha256', implode("\n", [
+                // Its period too can be edited, and until it is generated again that is a blocker
+                $report->fiscalYear->value,
+                $texts->revision,
+                $reviewed->fingerprint(),
+            ])),
+            match (true) {
+                ! $report->generatedAt instanceof DateTimeImmutable => ClosingBlocker::NeverGenerated,
+                $reviewed->period?->equals($report->period) !== true => ClosingBlocker::PeriodChanged,
+                array_any(Edition::cases(), static fn (Edition $edition): bool => $reviewed->totals($edition)->outdated) => ClosingBlocker::Outdated,
+                default => null,
+            },
+            $reviewed,
+        );
+    }
+}

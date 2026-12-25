@@ -69,6 +69,7 @@ final readonly class EloquentDraftRepository implements DraftRepositoryInterface
             $draft instanceof ActivityReportDraftModel ? $this->distinct($draft) : [],
             $this->campaigns($reportId),
             $generatedAt,
+            $draft instanceof ActivityReportDraftModel ? ReportPeriod::between($draft->starts_on, $draft->ends_on) : null,
         );
     }
 
