@@ -13,10 +13,10 @@ final readonly class ReadingNotes
 {
     /**
      * @param  list<SourceAnswer>  $sources
-     * @param  list<string>  $unavailableModules  should be running and are not, or cannot be asked
+     * @param  list<string>  $unavailableModules  should be running and are not, or cannot be asked; by the name people read, as all of them
      * @param  bool  $modulesUnreadable  nobody can tell which modules should be running
      * @param  list<string>  $inactiveModules  installed and turned off, or refused by the core
-     * @param  list<string>  $uninstalledModules  by the name people read
+     * @param  list<string>  $uninstalledModules
      * @param  bool  $membershipUnreadable  who was a member at some activity could not be read
      * @param  bool  $membershipApproximate  who was a member at some activity is approximate
      * @param  list<MemberHistoryGap>  $membershipGaps  why who was a member some day is not known

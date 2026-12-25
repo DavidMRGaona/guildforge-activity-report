@@ -8,6 +8,7 @@ use App\Application\Authorization\DTOs\MemberMovementDTO;
 use App\Application\Authorization\Services\AssociationMemberHistoryInterface;
 use App\Application\EventParticipants\Services\EventParticipantsInterface;
 use App\Application\EventParticipants\Services\EventParticipantSourceRegistryInterface;
+use App\Application\Modules\Services\ModuleManagerServiceInterface;
 use App\Application\PeriodActivities\DTOs\ActivityPeopleDTO;
 use App\Application\PeriodActivities\DTOs\PeriodActivitiesResultDTO;
 use App\Application\PeriodActivities\DTOs\PeriodActivityDTO;
@@ -19,6 +20,7 @@ use App\Domain\Authorization\Exceptions\AssociationMemberHistoryUnavailableExcep
 use App\Domain\Authorization\ValueObjects\AgeBands;
 use App\Domain\Authorization\ValueObjects\MembershipDay;
 use App\Domain\Authorization\ValueObjects\MembershipPeriod;
+use App\Domain\Modules\ValueObjects\ModuleName;
 use App\Domain\PeriodActivities\AttendanceBasis;
 use App\Domain\PeriodActivities\PeriodActivityKind;
 use App\Domain\PeriodActivities\ValueObjects\ActivityPeriod;
@@ -39,6 +41,7 @@ use Modules\ActivityReport\Domain\Draft\SourceAnswer;
 use Modules\ActivityReport\Domain\Draft\SourceOutcome;
 use Modules\ActivityReport\Domain\Draft\WebReading;
 use Modules\ActivityReport\Domain\ValueObjects\ReportPeriod;
+use Throwable;
 
 /**
  * Turns what the core's contracts answer into a draft. The ids of the accounts live only here and in
@@ -57,6 +60,7 @@ final readonly class DraftGenerator implements DraftGeneratorInterface
         private AssociationMemberHistoryInterface $members,
         private TimezoneServiceInterface $timezones,
         private DraftComposer $composer,
+        private ModuleManagerServiceInterface $modules,
     ) {}
 
     public function generate(ReportPeriod $period, EarlierDraft $earlier, DateTimeImmutable $now): GeneratedDraft
@@ -78,15 +82,37 @@ final readonly class DraftGenerator implements DraftGeneratorInterface
             members: $this->memberFigures($period, $earlier),
             notes: new ReadingNotes(
                 sources: $this->sources($answer, $earlier, $now),
-                unavailableModules: $answer->unavailableModules,
+                unavailableModules: $this->named($answer->unavailableModules),
                 modulesUnreadable: $answer->modulesUnreadable,
-                inactiveModules: $answer->inactiveModules,
+                inactiveModules: $this->named($answer->inactiveModules),
                 uninstalledModules: $answer->uninstalledModules,
                 membershipUnreadable: $membership['unreadable'],
                 membershipApproximate: $membership['approximate'],
                 membershipGaps: $membership['gaps'],
             ),
         );
+    }
+
+    /**
+     * By the name people read, as it is now: a report goes on saying the same when the module is gone. The
+     * core is the site itself.
+     *
+     * @param  list<string>  $modules
+     * @return list<string>
+     */
+    private function named(array $modules): array
+    {
+        return array_map(function (string $module): string {
+            if ($module === 'core') {
+                return (string) __('activity-report::messages.draft.notices.core');
+            }
+
+            try {
+                return $this->modules->find(new ModuleName($module))?->displayName() ?? $module;
+            } catch (Throwable) {
+                return $module;
+            }
+        }, $modules);
     }
 
     private function reading(PeriodActivitiesResultDTO $answer, ActivityPeriod $period, DateTimeImmutable $now): WebReading
