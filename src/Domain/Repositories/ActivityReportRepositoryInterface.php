@@ -20,6 +20,12 @@ interface ActivityReportRepositoryInterface
     public function findForUpdate(string $id): ?ActivityReport;
 
     /**
+     * The report, with nobody able to write anything of it until the surrounding transaction ends. Others may
+     * read it so at the same time.
+     */
+    public function findForReading(string $id): ?ActivityReport;
+
+    /**
      * The earliest report sharing a day with the period, leaving one out (the one being edited)
      */
     public function findOverlapping(ReportPeriod $period, ?string $exceptId = null): ?ActivityReport;

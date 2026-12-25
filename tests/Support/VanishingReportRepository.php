@@ -23,6 +23,11 @@ final class VanishingReportRepository implements ActivityReportRepositoryInterfa
         return null;
     }
 
+    public function findForReading(string $id): ?ActivityReport
+    {
+        return null;
+    }
+
     public function findOverlapping(ReportPeriod $period, ?string $exceptId = null): ?ActivityReport
     {
         return null;

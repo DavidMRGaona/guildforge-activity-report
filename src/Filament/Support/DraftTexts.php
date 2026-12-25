@@ -52,6 +52,30 @@ final class DraftTexts
         return $more > 0 ? self::choice('and_more', $more, ['names' => $shown]) : $shown;
     }
 
+    /**
+     * The band asked for by the registers of youth associations, and everybody else together
+     *
+     * @param  list<array{from: int, to: int|null, count: int}>  $bands
+     * @return list<string>
+     */
+    public static function ages(array $bands, int $unknown): array
+    {
+        $lines = [];
+        $rest = 0;
+
+        foreach ($bands as $band) {
+            if ($band['from'] > 0 && $band['to'] !== null) {
+                $lines[] = self::text('members.age_between', ['from' => (string) $band['from'], 'to' => (string) $band['to'], 'count' => self::number($band['count'])]);
+            } else {
+                $rest += $band['count'];
+            }
+        }
+
+        $lines[] = self::text('members.age_rest', ['count' => self::number($rest)]);
+
+        return $unknown > 0 ? [...$lines, self::text('members.age_unknown', ['count' => self::number($unknown)])] : $lines;
+    }
+
     public static function gap(string $gap): string
     {
         return self::text('gaps.'.$gap);
