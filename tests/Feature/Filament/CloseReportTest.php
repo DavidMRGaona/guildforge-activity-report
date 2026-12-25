@@ -6,6 +6,7 @@ namespace Modules\ActivityReport\Tests\Feature\Filament;
 
 use App\Application\PeriodActivities\DTOs\ActivityCampaignDTO;
 use App\Application\PeriodActivities\DTOs\PeriodActivityDTO;
+use App\Domain\Authorization\Enums\MemberHistoryGap;
 use App\Infrastructure\Persistence\Eloquent\Models\ModuleModel;
 use Filament\Actions\Testing\TestAction;
 use Illuminate\Support\Facades\DB;
@@ -25,6 +26,7 @@ use Modules\ActivityReport\Filament\Resources\ActivityReportResource\RelationMan
 use Modules\ActivityReport\Filament\Support\ClosingActions;
 use Modules\ActivityReport\Filament\Support\GenerateAction;
 use Modules\ActivityReport\Filament\Support\ReviewActions;
+use Modules\ActivityReport\Filament\Support\ReviewFilter;
 use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityReportModel;
 use Modules\ActivityReport\Tests\Support\ActsWithReportPermissions;
 use Modules\ActivityReport\Tests\Support\CreatesActivityReports;
@@ -103,6 +105,14 @@ final class CloseReportTest extends ModuleTestCase
         $report = $this->generate($report);
         $report->forceFill(['ends_on' => '2026-11-30'])->save();
         $this->page($report)->mountAction(ClosingActions::CLOSE)->assertMountedActionModalSee('El periodo ha cambiado');
+
+        $this->travelTo($this->at('2026-12-01 10:00'));
+        $report->forceFill(['ends_on' => '2026-12-31'])->save();
+        $this->generate($report);
+        $this->travelTo($this->at('2027-02-01 10:00'));
+        $this->page($report)->mountAction(ClosingActions::CLOSE)
+            ->assertMountedActionModalSee('La última vez se generó el 01/12/2026 10:00, antes de que acabara el periodo')
+            ->assertMountedActionModalDontSeeHtml('type="submit"');
         $this->assertSame(0, ActivityReportModel::query()->where('status', ReportStatus::Closed)->count());
     }
 
@@ -124,19 +134,21 @@ final class CloseReportTest extends ModuleTestCase
             ->failed('tournaments.tournament', 'Torneos')
             ->unavailable('tournaments');
         $report = $this->generate($report);
+        $report->draft()->update(['members_unreadable' => true]);
         $report->forceFill(['generation_problem' => GenerationProblem::Failed])->save();
 
         $this->page($report)->mountAction(ClosingActions::CLOSE)
             ->assertMountedActionModalSee([
                 'Antes de cerrarla, revisa esto',
                 'La última generación no llegó a acabar.',
-                'El periodo termina el 31/12/2026.',
-                'Queda 1 actividad por celebrar',
+                'El periodo termina el 31/12/2026, y la memoria llega hasta el 15/06/2026 10:00, cuando se generó.',
+                'Al generarla quedaba 1 actividad por celebrar.',
                 'Vuelve a salir una actividad que habías ocultado o quitado de una edición: "Ahora es sesión".',
                 'No se usa lo que escribiste de una actividad: "Oculta".',
                 'No se sabe cuánta gente asistió a una actividad: "Asamblea".',
                 'La última vez no se pudo leer de la web: Torneos.',
                 'Algún módulo de la web no respondía',
+                'No se pudo leer bien el historial de socios',
             ])
             ->callMountedAction()
             ->assertNotified('Memoria cerrada');
@@ -151,11 +163,10 @@ final class CloseReportTest extends ModuleTestCase
      */
     public function test_the_last_day_of_the_period_is_not_over(): void
     {
-        $report = $this->generated();
         foreach ([['2026-12-31 23:30', true], ['2027-01-01 00:10', false]] as [$now, $isSaid]) {
             $this->travelTo($this->at($now));
-            $page = $this->page($report)->mountAction(ClosingActions::CLOSE);
-            $isSaid ? $page->assertMountedActionModalSee('El periodo termina el 31/12/2026.') : $page->assertMountedActionModalDontSee('El periodo termina');
+            $page = $this->page($this->generated())->mountAction(ClosingActions::CLOSE)->assertMountedActionModalSee('Cerrar la memoria');
+            $isSaid ? $page->assertMountedActionModalSee('El periodo termina el 31/12/2026') : $page->assertMountedActionModalDontSee('El periodo termina');
         }
     }
 
@@ -215,6 +226,73 @@ final class CloseReportTest extends ModuleTestCase
         $this->actingAs($this->userWith());
         $reopening->call('callMountedAction')->assertForbidden();
         $this->assertSame(ReportStatus::Closed, $report->refresh()->status);
+    }
+
+    /**
+     * Whatever the last generation could not read or had to warn about, a closed report tells it as what
+     * happened: it asks nobody to do anything, nor speaks of today
+     */
+    public function test_a_closed_report_asks_for_nothing(): void
+    {
+        $report = $this->generated();
+        $source = static fn (string $label, string $outcome, ?string $readAt): array => ['type' => 'a.'.strtolower($label), 'label' => $label, 'outcome' => $outcome, 'read_at' => $readAt];
+        $everything = [
+            'upcoming' => 2,
+            'sources' => [$source('Uno', 'failed', null), $source('Dos', 'failed', '2026-06-15 10:00:00'), $source('Tres', 'missing', null), $source('Cuatro', 'missing', '2026-06-15 10:00:00')],
+            'unavailable_modules' => ['Torneos'],
+            'modules_unreadable' => true,
+            'inactive_modules' => ['Foro'],
+            'uninstalled_modules' => ['Encuestas'],
+            'membership_unreadable' => true,
+            'members_unreadable' => true,
+        ];
+        $drafts = [$everything, [...$everything, 'members_closing' => 5], ['membership_approximate' => true, 'members_approximate' => true]];
+        foreach (MemberHistoryGap::cases() as $gap) {
+            $drafts[] = ['members_gap' => $gap, 'membership_gaps' => [$gap->value]];
+        }
+        $asks = '/regen|genéra|vuelve a|avisa a|comprueba|repite|pulsa|todavía|ahora no/iu';
+
+        $report->draft()->sole()->forceFill($everything)->save();
+        $this->assertMatchesRegularExpression($asks, $this->text($this->page($report)));
+
+        $report->forceFill(['status' => ReportStatus::Closed, 'generation_problem' => GenerationProblem::Failed])->save();
+        foreach ($drafts as $draft) {
+            $report->draft()->sole()->forceFill($draft)->save();
+            $read = $this->text($this->page($report));
+            $this->assertStringContainsString('Al generarla quedaban 2 actividades por celebrar', $read);
+            $this->assertDoesNotMatchRegularExpression($asks, $read);
+        }
+    }
+
+    /**
+     * What is no longer said of any activity is not offered to look for
+     */
+    public function test_the_filters_of_a_closed_report_find_only_what_it_says(): void
+    {
+        $this->web->read('game-tables.table', 'Partidas', [$this->webGame('g', 'Oculta', [$this->account()])]);
+        $report = $this->generate($this->report('2026'));
+        $this->activities($report)->set('activeTab', 'games')->callAction(TestAction::make(ReviewActions::HIDE)->table($this->stored($report, 'g')));
+        $this->web->read('game-tables.table', 'Partidas', [])
+            ->read('game-tables.campaign_session', 'Sesiones', [$this->webSession('g', 'Ahora es sesión', [$this->account()], new ActivityCampaignDTO('c1', 'La Marca del Este'))]);
+        $report = $this->generate($report);
+        $session = $report->activities()->where('title', 'Ahora es sesión')->sole();
+        $notices = fn () => $this->activities($report)->filterTable(ActivitiesRelationManager::FILTER, ReviewFilter::WithNotice->value);
+        $unused = fn () => $this->activities($report)->filterTable(ActivitiesRelationManager::FILTER, ReviewFilter::Unused->value);
+
+        $notices()->assertCanSeeTableRecords([$session]);
+        $this->assertArrayHasKey(ReviewFilter::Unused->value, ReviewFilter::options());
+        $unused()->assertCanNotSeeTableRecords([$session])->assertCountTableRecords(1);
+
+        $this->close($report);
+        $notices()->assertCanNotSeeTableRecords([$session]);
+        // One that was already chosen when it was closed looks for nothing
+        $this->activities($report)->set('activeTab', 'all')->filterTable(ActivitiesRelationManager::FILTER, ReviewFilter::Unused->value)->assertCanSeeTableRecords([$session]);
+        $this->assertArrayNotHasKey(ReviewFilter::Unused->value, ReviewFilter::options(isFinal: true));
+    }
+
+    public function test_it_says_when_it_was_generated(): void
+    {
+        $this->page($this->generated())->assertSee('01/01/2026 – 31/12/2026. Generada el 20/01/2027 10:00.');
     }
 
     /**

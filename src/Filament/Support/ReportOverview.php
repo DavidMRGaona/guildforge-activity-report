@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\ActivityReport\Filament\Support;
 
-use App\Application\Services\TimezoneServiceInterface;
 use Closure;
 use DateTimeImmutable;
 use Filament\Infolists\Components\TextEntry;
@@ -84,12 +83,12 @@ final readonly class ReportOverview
     private function status(): array
     {
         $callouts = [];
-        $problem = $this->report->problem();
+        $problem = $this->problem();
 
-        if ($this->report->status === ReportStatus::Closed) {
+        if ($this->isFinal()) {
             $callouts[] = Callout::make(DraftTexts::text('status.closed'))
                 ->description(implode(' ', array_filter([
-                    $this->report->closed_at === null ? null : DraftTexts::text('status.closed_at', ['date' => resolve(TimezoneServiceInterface::class)->format($this->report->closed_at)]),
+                    $this->report->closed_at === null ? null : DraftTexts::text('status.closed_at', ['date' => DraftTexts::moment($this->report->closed_at)]),
                     DraftTexts::text('status.closed_help'),
                 ])))
                 ->icon('heroicon-o-lock-closed')
@@ -131,11 +130,11 @@ final readonly class ReportOverview
      */
     private function announcement(): Html
     {
-        $problem = $this->report->problem();
+        $problem = $this->problem();
         $text = match (true) {
             $this->report->isBeingGenerated() => DraftTexts::text('status.generating'),
             $problem instanceof GenerationProblem => DraftTexts::text('problems.'.$problem->value),
-            $this->report->status === ReportStatus::Closed => DraftTexts::text('status.closed'),
+            $this->isFinal() => DraftTexts::text('status.closed'),
             $this->draft instanceof ActivityReportDraftModel => DraftTexts::text('status.generated'),
             default => '',
         };
@@ -151,7 +150,7 @@ final readonly class ReportOverview
      */
     private function review(): array
     {
-        if ($this->report->status === ReportStatus::Closed) {
+        if ($this->isFinal()) {
             return [];
         }
 
@@ -213,7 +212,7 @@ final readonly class ReportOverview
         $hidden = count($this->reviewed->idsWhere(static fn (ReviewedActivity $activity): bool => $activity->isHidden));
 
         return Section::make($title)
-            ->description(ReportTexts::period(ReportPeriod::between($draft->starts_on, $draft->ends_on)))
+            ->description(DraftTexts::text('summary.generated_at', ['period' => ReportTexts::period(ReportPeriod::between($draft->starts_on, $draft->ends_on)), 'date' => DraftTexts::moment($this->reviewed->generatedAt)]))
             ->schema([
                 $this->figure('activities', DraftTexts::number($totals->activities), [
                     $apart > 0 ? DraftTexts::choice('summary.apart', $apart) : null,
@@ -279,7 +278,7 @@ final readonly class ReportOverview
 
         if ($draft->members_unreadable) {
             $entries[] = Callout::make(DraftTexts::text('members.unreadable'))
-                ->description(DraftTexts::text($known ? 'members.unreadable_kept' : 'members.unreadable_empty'))
+                ->description($known ? DraftTexts::text('members.unreadable_kept') : $this->ask('members.unreadable_empty'))
                 ->warning()
                 ->columnSpanFull();
         } elseif (! $known) {
@@ -340,7 +339,7 @@ final readonly class ReportOverview
         }
 
         return Section::make(DraftTexts::text('texts.section'))
-            ->description($entries === [] ? DraftTexts::text('texts.none') : null)
+            ->description($entries === [] ? DraftTexts::text($this->isFinal() ? 'texts.none_closed' : 'texts.none') : null)
             ->schema($entries);
     }
 
@@ -355,10 +354,10 @@ final readonly class ReportOverview
     private function notices(ActivityReportDraftModel $draft): array
     {
         $notices = [
-            ...$draft->upcoming > 0 ? [Callout::make(DraftTexts::choice('notices.upcoming', $draft->upcoming))->description(DraftTexts::text('notices.upcoming_help'))->info()] : [],
+            ...$draft->upcoming > 0 ? [Callout::make(DraftTexts::choice('notices.upcoming', $draft->upcoming))->description($this->help('upcoming', asks: true))->info()] : [],
             ...$this->sources($draft),
-            ...$draft->modules_unreadable ? [$this->notice('modules_unreadable')->danger()] : [],
-            ...$draft->unavailable_modules === [] ? [] : [$this->notice('unavailable_modules', ['modules' => implode(', ', $draft->unavailable_modules)])->danger()],
+            ...$draft->modules_unreadable ? [$this->notice('modules_unreadable', asks: true)->danger()] : [],
+            ...$draft->unavailable_modules === [] ? [] : [$this->notice('unavailable_modules', ['modules' => implode(', ', $draft->unavailable_modules)], asks: true)->danger()],
             ...$this->membership($draft),
             ...$draft->inactive_modules === [] ? [] : [$this->notice('inactive_modules', ['modules' => implode(', ', $draft->inactive_modules)])->info()],
             ...$draft->uninstalled_modules === [] ? [] : [$this->notice('uninstalled_modules', ['modules' => implode(', ', $draft->uninstalled_modules)])->info()],
@@ -383,7 +382,7 @@ final readonly class ReportOverview
 
             $kept = $source['read_at'] === null
                 ? DraftTexts::text('notices.source_never_read')
-                : DraftTexts::text('notices.source_kept', ['date' => resolve(TimezoneServiceInterface::class)->format(new DateTimeImmutable($source['read_at']))]);
+                : DraftTexts::text('notices.source_kept', ['date' => DraftTexts::moment(new DateTimeImmutable($source['read_at']))]);
 
             $callouts[] = $outcome === SourceOutcome::Failed
                 ? Callout::make(DraftTexts::text('notices.source_failed', ['source' => $source['label']]))->description($kept)->danger()
@@ -401,7 +400,7 @@ final readonly class ReportOverview
     private function membership(ActivityReportDraftModel $draft): array
     {
         if ($draft->membership_unreadable) {
-            return [$this->notice('membership_unreadable')->warning()];
+            return [$this->notice('membership_unreadable', asks: true)->warning()];
         }
 
         $why = array_map(DraftTexts::gap(...), $draft->membership_gaps);
@@ -416,8 +415,37 @@ final readonly class ReportOverview
     /**
      * @param  array<string, string>  $replace
      */
-    private function notice(string $key, array $replace = []): Callout
+    private function notice(string $key, array $replace = [], bool $asks = false): Callout
     {
-        return Callout::make(DraftTexts::text('notices.'.$key, $replace))->description(DraftTexts::text('notices.'.$key.'_help'));
+        return Callout::make(DraftTexts::text('notices.'.$key, $replace))->description($this->help($key, $asks));
+    }
+
+    /**
+     * What a notice means and, when something can be done about it, what
+     */
+    private function help(string $key, bool $asks): string
+    {
+        return implode(' ', array_filter([DraftTexts::text('notices.'.$key.'_help'), $asks ? $this->ask('notices.'.$key.'_ask') : null]));
+    }
+
+    /**
+     * What the board is asked to do. Of a closed report nothing can be done: it only tells what happened.
+     */
+    private function ask(string $key): ?string
+    {
+        return $this->isFinal() ? null : DraftTexts::text($key);
+    }
+
+    private function isFinal(): bool
+    {
+        return $this->report->status === ReportStatus::Closed;
+    }
+
+    /**
+     * Why the last generation went wrong; a closed report does not say it, and is as it was once reopened
+     */
+    private function problem(): ?GenerationProblem
+    {
+        return $this->isFinal() ? null : $this->report->problem();
     }
 }

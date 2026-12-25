@@ -52,7 +52,7 @@ final class ActivitiesRelationManager extends RelationManager
     /** What the page listens to, to read again the figures of the report */
     public const string REVIEWED = 'activity-report-reviewed';
 
-    private const string FILTER = 'review';
+    public const string FILTER = 'review';
 
     /** As it stands in this request */
     private ?ReviewedReport $reviewed = null;
@@ -250,12 +250,13 @@ final class ActivitiesRelationManager extends RelationManager
             ->filters([
                 SelectFilter::make(self::FILTER)
                     ->label(DraftTexts::text('activities.filters.label'))
-                    ->options(ReviewFilter::options())
+                    ->options(fn (): array => ReviewFilter::options($this->isFinal()))
                     ->native(false)
                     ->query(function (Builder $query, array $data): Builder {
-                        $filter = ReviewFilter::tryFrom(is_string($data['value'] ?? null) ? $data['value'] : '');
+                        $isFinal = $this->isFinal();
+                        $filter = ReviewFilter::chosen($data['value'] ?? null, $isFinal);
 
-                        return $filter instanceof ReviewFilter ? $query->whereKey($this->reviewed()->idsWhere($filter->passes(...))) : $query;
+                        return $filter instanceof ReviewFilter ? $query->whereKey($this->reviewed()->idsWhere(static fn (ReviewedActivity $activity): bool => $filter->passes($activity, $isFinal))) : $query;
                     }),
             ])
             ->headerActions([ReviewActions::add()])
@@ -317,9 +318,15 @@ final class ActivitiesRelationManager extends RelationManager
 
     private function filter(): ?ReviewFilter
     {
-        $value = $this->tableFilters[self::FILTER]['value'] ?? null;
+        return ReviewFilter::chosen($this->tableFilters[self::FILTER]['value'] ?? null, $this->isFinal());
+    }
 
-        return ReviewFilter::tryFrom(is_string($value) ? $value : '');
+    /**
+     * Of a closed report nothing is said that asks to do something
+     */
+    private function isFinal(): bool
+    {
+        return $this->report()->status === ReportStatus::Closed;
     }
 
     /**
@@ -370,7 +377,7 @@ final class ActivitiesRelationManager extends RelationManager
         $lines = [
             ...array_map(static fn (string $line): string => '<span class="block">'.e($line).'</span>', array_filter($facts)),
             // The colours of the panel theme, light and dark, which compiles no class of a module
-            ...array_map(static fn (string $line): string => '<span class="block" style="color: light-dark(var(--warning-700), var(--warning-400))">'.e($line).'</span>', ActivityTexts::notices($activity, $this->report()->status === ReportStatus::Closed)),
+            ...array_map(static fn (string $line): string => '<span class="block" style="color: light-dark(var(--warning-700), var(--warning-400))">'.e($line).'</span>', ActivityTexts::notices($activity, $this->isFinal())),
         ];
 
         return $lines === [] ? null : new HtmlString(implode('', $lines));
