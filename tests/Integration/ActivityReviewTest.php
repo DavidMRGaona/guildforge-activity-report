@@ -27,6 +27,7 @@ use Modules\ActivityReport\Domain\Review\CorrectedField;
 use Modules\ActivityReport\Domain\Review\CorrectionProblem;
 use Modules\ActivityReport\Domain\Review\Corrections;
 use Modules\ActivityReport\Domain\Review\Edition;
+use Modules\ActivityReport\Domain\Review\EditionTotals;
 use Modules\ActivityReport\Domain\Review\ReviewedActivity;
 use Modules\ActivityReport\Infrastructure\Jobs\GenerateReportJob;
 use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityReportActivityModel;
@@ -421,8 +422,15 @@ final class ActivityReviewTest extends ModuleTestCase
         $report = $this->generate($report);
         $this->assertSame([true, true, 0], [$this->activity($report, 'g')->isHidden, $this->activity($report, 'g')->formerEvent instanceof ActivityKey, $this->totalsOf($report)->activities]);
 
-        // Without saying its event it comes out, and that is told until something of it is saved
+        // Deleted, the website keeps the game without saying its event, and the report still knows it
         $game(null);
+        foreach (range(1, 2) as $time) {
+            $report = $this->generate($report);
+            $this->assertSame([true, self::EVENT, 0], [$this->activity($report, 'g')->isHidden, $this->stored($report, 'g')->event_id, $this->totalsOf($report)->activities], "Time {$time}");
+        }
+
+        // With the event back it left it for real: it comes out, and that is told until something of it is saved
+        $this->web->read('core.event', 'Eventos', [$this->webEvent(self::EVENT, accounts: [$this->account()])]);
         $report = $this->generate($report);
         $this->assertSame([false, true, 1], [$this->activity($report, 'g')->isHidden, $this->activity($report, 'g')->web->hasEscaped, $this->totalsOf($report)->activities]);
         $report = $this->generate($report);
@@ -431,6 +439,30 @@ final class ActivityReviewTest extends ModuleTestCase
         $this->correct($report, 'g', new Corrections);
         $this->assertFalse($this->activity($report, 'g')->web->hasEscaped);
         $this->assertFalse($this->activity($this->generate($report), 'g')->web->hasEscaped);
+    }
+
+    public function test_a_deleted_event_that_is_kept_counts_its_people_once(): void
+    {
+        [$ana, $luis, $eva] = [$this->account(), $this->account(), $this->account()];
+        $held = function (?string $event) use ($ana, $luis): void {
+            $this->web->read('game-tables.table', 'Partidas', [$this->webGame('g', players: [$ana], directors: [$luis], eventId: $event), $this->webGame('loose', players: [$ana])]);
+        };
+        $this->web->read('core.event', 'Eventos', [$this->webEvent(self::EVENT, accounts: [$ana, $luis, $eva])]);
+        $held(self::EVENT);
+        $report = $this->generate($this->report('2026'));
+        $figures = static fn (EditionTotals $totals): array => [$totals->activities, $totals->attendances, $totals->people, $totals->volunteers];
+        $this->assertSame([2, 4, 3, 1], $figures($this->totalsOf($report)));
+
+        $this->web->read('core.event', 'Eventos', []);
+        $held(null);
+        $report = $this->generate($report);
+        $this->assertSame([2, 2], array_slice($figures($this->totalsOf($report)), 0, 2));
+
+        $this->keep($report, self::EVENT);
+        $this->assertSame(4, $this->totalsOf($report)->attendances);
+        $report = $this->generate($report);
+        $this->assertSame([2, 4, 3, 1], $figures($this->totalsOf($report)));
+        $this->assertSame($this->stored($report, self::EVENT)->id, $this->stored($report, 'g')->parent_id);
     }
 
     public function test_once_its_event_is_shown_again_the_game_stands_on_its_own(): void

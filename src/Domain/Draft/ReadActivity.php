@@ -34,4 +34,9 @@ final readonly class ReadActivity
     {
         return new self($facts, $day, AttendanceBasis::Unknown, null, $because, $volunteers);
     }
+
+    public function withFacts(ActivityFacts $facts): self
+    {
+        return clone ($this, ['facts' => $facts]);
+    }
 }

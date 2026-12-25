@@ -41,4 +41,13 @@ final readonly class ActivityKey
     {
         return strstr($this->source, '.', true) ?: $this->source;
     }
+
+    /**
+     * What it is whatever its module gives it as: a game that joins a campaign becomes one of its sessions,
+     * from another source and with the id it had
+     */
+    public function thing(): string
+    {
+        return $this->module().' '.$this->id;
+    }
 }

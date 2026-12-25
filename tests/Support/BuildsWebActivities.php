@@ -71,6 +71,19 @@ trait BuildsWebActivities
             : ReadActivity::withoutAttendance($facts, $day, AttendanceNotice::NotKnown, new People(['dm']));
     }
 
+    /**
+     * As the web gives it once its event is deleted: it goes on, and no longer says which one it was of
+     */
+    private function withoutEvent(ReadActivity $activity): ReadActivity
+    {
+        $facts = $activity->facts;
+        $loose = $this->facts($facts->key->source, $facts->key->id, $facts->kind, $activity->day, null, $facts->campaignId);
+
+        return $activity->attendees instanceof People
+            ? ReadActivity::attendedBy($loose, $activity->day, AttendanceBasis::Actual, $activity->attendees, $activity->volunteers)
+            : ReadActivity::withoutAttendance($loose, $activity->day, AttendanceNotice::NotKnown, $activity->volunteers);
+    }
+
     private function facts(string $source, string $id, PeriodActivityKind $kind, string $day, ?string $event = null, ?string $campaign = null, ?int $memberCents = null, ?int $nonMemberCents = null, ?string $place = null): ActivityFacts
     {
         return new ActivityFacts(

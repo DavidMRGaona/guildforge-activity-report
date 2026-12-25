@@ -349,12 +349,12 @@ final readonly class ReviewedDraft
         $alive = [];
         foreach ($activities as $activity) {
             if ($activity->state !== ActivityState::Gone) {
-                $alive[$activity->facts->key->module().' '.$activity->facts->key->id] = true;
+                $alive[$activity->facts->key->thing()] = true;
             }
         }
 
         return array_fill_keys(array_keys(array_filter($activities, static fn (ReportActivity $activity): bool => $activity->state === ActivityState::Gone
-            && ($activity->isReplaced || isset($alive[$activity->facts->key->module().' '.$activity->facts->key->id])))), true);
+            && ($activity->isReplaced || isset($alive[$activity->facts->key->thing()])))), true);
     }
 
     /**

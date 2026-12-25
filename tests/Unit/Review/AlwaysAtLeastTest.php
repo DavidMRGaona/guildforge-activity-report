@@ -18,7 +18,8 @@ use Random\Randomizer;
 
 /**
  * «Al menos N» against who was really there, in years made at random: whatever the board hides, takes
- * out of an edition, corrects, keeps, adds or deletes, before or after generating, N is never more than the people there were.
+ * out of an edition, corrects, keeps, adds or deletes, before or after generating, N is never more than the
+ * people there were, and the activities and attendances are exactly the ones there are to count.
  * Always the same years, so a failure repeats.
  */
 final class AlwaysAtLeastTest extends TestCase
@@ -38,7 +39,7 @@ final class AlwaysAtLeastTest extends TestCase
 
     public function test_it_is_never_more_than_there_were(): void
     {
-        $seen = ['outdated' => 0, 'kept event' => 0, 'deleted' => 0];
+        $seen = ['outdated' => 0, 'kept event' => 0, 'deleted' => 0, 'deleted event' => 0, 'event without answer' => 0];
 
         for ($seed = 1; $seed <= 500; $seed++) {
             $this->random = new Randomizer(new Mt19937($seed));
@@ -57,9 +58,15 @@ final class AlwaysAtLeastTest extends TestCase
             $draft = $this->addByHand($draft, 'after');
             $this->assertHolds($draft, $after, $seed);
             $seen['outdated'] += $this->totals($draft, $after)->outdated ? 1 : 0;
-            $answered = $this->maybe(2) ? [self::EVENTS, self::GAMES] : [self::EVENTS];
+            $answered = [[self::EVENTS, self::GAMES], [self::EVENTS], [self::GAMES]][$this->random->getInt(0, 2)];
             $this->gone = array_filter(array_map(fn (array $activity): bool => in_array($activity['web']->facts->key->source, $answered, true) && $this->maybe(3), $this->year));
             $read = array_values(array_filter($web, fn (ReadActivity $activity): bool => in_array($activity->facts->key->source, $answered, true) && ! isset($this->gone[$activity->facts->key->value()])));
+
+            // Deleted and not only taken off the website, which may be known while the events cannot be read
+            if ((isset($this->gone[self::EVENTS.' e1']) || ! in_array(self::EVENTS, $answered, true)) && $this->maybe(2)) {
+                $read = array_map($this->withoutEvent(...), $read);
+                $seen[isset($this->gone[self::EVENTS.' e1']) ? 'deleted event' : 'event without answer']++;
+            }
 
             $again = $this->compose($read, before: $draft, answered: $answered, reviews: $after);
             foreach ([$after, $last, $before] as $reviews) {
@@ -72,7 +79,7 @@ final class AlwaysAtLeastTest extends TestCase
         }
 
         foreach ($seen as $what => $times) {
-            $this->assertGreaterThan(100, $times, $what);
+            $this->assertGreaterThan(50, $times, $what);
         }
     }
 
@@ -169,11 +176,43 @@ final class AlwaysAtLeastTest extends TestCase
     {
         foreach (Edition::cases() as $edition) {
             $totals = $this->totals($draft, $reviews, $edition);
+            $this->assertSame($this->toCount($reviews, $edition), [$totals->activities, $totals->attendances], "Year {$seed}, {$edition->value}");
 
             foreach (['came' => $totals->people, 'ran' => $totals->volunteers] as $what => $atLeast) {
                 $this->assertLessThanOrEqual($this->fewest($what, $reviews, $edition), (int) $atLeast, "Year {$seed}, {$edition->value}: {$what}");
             }
         }
+    }
+
+    /**
+     * How many activities there are to count in an edition, and how many attendances they have
+     *
+     * @param  array<string, BoardReview>  $reviews
+     * @return array{int, int}
+     */
+    private function toCount(array $reviews, Edition $edition): array
+    {
+        $attendances = array_column($this->byHand, 'came');
+        foreach ($this->year as $key => $activity) {
+            if ($this->isOnItsOwn($key, $reviews, $edition)) {
+                $attendances[] = $reviews[$key]->corrections->attendance->total ?? (int) $activity['web']->attendees?->count();
+            }
+        }
+
+        return [count($attendances), array_sum($attendances)];
+    }
+
+    /**
+     * Within its event while that one counts, and on its own but as shown as the event after it goes
+     *
+     * @param  array<string, BoardReview>  $reviews
+     */
+    private function isOnItsOwn(string $key, array $reviews, Edition $edition): bool
+    {
+        $event = $this->year[$key]['event'];
+
+        return $this->counts($key, $reviews) && $reviews[$key]->isShownIn($edition)
+            && ($event === null || (! $this->counts($event, $reviews) && $reviews[$event]->isShownIn($edition)));
     }
 
     /**
@@ -190,9 +229,7 @@ final class AlwaysAtLeastTest extends TestCase
         $figures = array_column($this->byHand, $what);
 
         foreach ($this->year as $key => $activity) {
-            $event = $activity['event'];
-            // Within its event while that one counts, and on its own but as shown as the event after it goes
-            if (! $this->counts($key, $reviews) || ! $reviews[$key]->isShownIn($edition) || ($event !== null && ($this->counts($event, $reviews) || ! $reviews[$event]->isShownIn($edition)))) {
+            if (! $this->isOnItsOwn($key, $reviews, $edition)) {
                 continue;
             }
 

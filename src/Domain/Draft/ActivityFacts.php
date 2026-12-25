@@ -36,6 +36,11 @@ final readonly class ActivityFacts
         return $this->memberCents !== null || $this->nonMemberCents !== null;
     }
 
+    public function ofEvent(string $eventId): self
+    {
+        return clone ($this, ['eventId' => $eventId]);
+    }
+
     /**
      * A tournament takes the place and the price it does not know from the event it is one with
      */

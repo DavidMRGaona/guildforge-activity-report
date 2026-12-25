@@ -30,14 +30,13 @@ final readonly class DraftComposer
      */
     public function compose(WebReading $web, MembershipBook $membership, array $previous = [], array $previousCampaigns = [], array $reviews = [], array $counted = []): Draft
     {
+        $rows = EarlierRows::of($previous);
+        $earlier = $rows->byKey;
+        $web = $web->rememberingEvents($rows);
+
         $read = [];
         foreach ($web->started as $activity) {
             $read[$activity->facts->key->value()] = $activity;
-        }
-
-        $earlier = [];
-        foreach ($previous as $activity) {
-            $earlier[$activity->facts->key->value()] = $activity;
         }
 
         $stayed = $this->stayed($web, $earlier, $read, $reviews);
@@ -89,7 +88,7 @@ final readonly class DraftComposer
             $activities[$key] = $activity->counted(isset($read[$key]) || isset($counting[$key]));
         }
 
-        $activities = $this->markEscaped($this->oneWithItsEvent($activities), $previous, $reviews);
+        $activities = $this->markEscaped($this->oneWithItsEvent($activities), $rows, $reviews);
         $reviewed = ReviewedDraft::of($activities, $reviews);
         $sinceBefore = ReviewedDraft::of($activities, $reviews, $counted);
         $distinct = $campaigns = [];
@@ -284,26 +283,25 @@ final readonly class DraftComposer
     }
 
     /**
-     * What the board kept out of an edition with the one it was within, and is in it now although the
-     * board said nothing else: it left that one and nobody can tell from here that it should follow it.
-     * It is marked until the board says something of it.
+     * What the board kept out of an edition, and is in it now although the board said nothing else: it left
+     * the one it was within, or the web gives it as something else, which is another row. Nobody can tell
+     * from here that it should stay out, so it is marked until the board says something of it.
      *
      * @param  array<string, ReportActivity>  $activities
-     * @param  list<ReportActivity>  $previous
      * @param  array<string, BoardReview>  $reviews
      * @return array<string, ReportActivity>
      */
-    private function markEscaped(array $activities, array $previous, array $reviews): array
+    private function markEscaped(array $activities, EarlierRows $rows, array $reviews): array
     {
-        $before = ReviewedDraft::of($previous, $reviews)->activities;
+        $before = ReviewedDraft::of($rows->byKey, $reviews)->activities;
 
         foreach (ReviewedDraft::of($activities, $reviews)->activities as $key => $now) {
-            $then = $before[$key] ?? null;
+            $then = $before[$rows->ofTheSame($now->facts->key)?->facts->key->value() ?? ''] ?? null;
             if (! $then instanceof ReviewedActivity || ! $now->counts) {
                 continue;
             }
 
-            $came = array_any($now->editions, static fn (Edition $edition): bool => $then->counts && ! $then->isShownIn($edition));
+            $came = array_any($now->editions, static fn (Edition $edition): bool => ! ($then->counts ? $then->isShownIn($edition) : $then->review->isShownIn($edition)));
             $isStillOut = $then->web->hasEscaped && array_all(Edition::cases(), static fn (Edition $edition): bool => $now->isShownIn($edition) === $now->review->isShownIn($edition));
             $activities[$key] = $activities[$key]->escaped($came || $isStillOut);
         }

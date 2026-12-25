@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\ActivityReport\Domain\Draft;
 
+use App\Domain\PeriodActivities\PeriodActivityKind;
 use DateTimeImmutable;
 
 /**
@@ -47,7 +48,7 @@ final readonly class WebReading
     {
         return array_any(
             [...array_map(static fn (ReadActivity $activity): ActivityFacts => $activity->facts, $this->started), ...$this->upcoming],
-            static fn (ActivityFacts $facts): bool => $facts->key->id === $key->id && $facts->key->source !== $key->source && $facts->key->module() === $key->module(),
+            static fn (ActivityFacts $facts): bool => $facts->key->source !== $key->source && $facts->key->thing() === $key->thing(),
         );
     }
 
@@ -57,6 +58,33 @@ final readonly class WebReading
     public function answeredOfAnotherKind(ActivityKey $key): bool
     {
         return array_any(array_keys($this->read), static fn (string $source): bool => $source !== $key->source && new ActivityKey($source, $key->id)->module() === $key->module());
+    }
+
+    /**
+     * Deleting an event leaves its games on the website, which no longer say which one they were of. The
+     * report still knows, and without it they would come out of an event the board hid, or be counted next
+     * to it. So they go on being of the event they were while the web does not give that event: if it
+     * does, they left it, and if they say another one, that is theirs.
+     */
+    public function rememberingEvents(EarlierRows $earlier): self
+    {
+        $given = [];
+        foreach ([...array_map(static fn (ReadActivity $activity): ActivityFacts => $activity->facts, $this->started), ...$this->upcoming] as $facts) {
+            if ($facts->kind === PeriodActivityKind::Event) {
+                $given[$facts->key->id] = true;
+            }
+        }
+
+        $remember = static function (ActivityFacts $facts) use ($earlier, $given): ActivityFacts {
+            $event = $facts->eventId === null && $facts->kind !== PeriodActivityKind::Event ? $earlier->ofTheSame($facts->key)?->facts->eventId : null;
+
+            return $event === null || isset($given[$event]) ? $facts : $facts->ofEvent($event);
+        };
+
+        return clone ($this, [
+            'started' => array_map(static fn (ReadActivity $activity): ReadActivity => $activity->withFacts($remember($activity->facts)), $this->started),
+            'upcoming' => array_map($remember, $this->upcoming),
+        ]);
     }
 
     public function covers(DateTimeImmutable $instant): bool
