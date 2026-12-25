@@ -6,6 +6,9 @@ namespace Modules\ActivityReport\Tests\Support;
 
 use DateTimeInterface;
 use Modules\ActivityReport\Domain\Enums\ReportStatus;
+use Modules\ActivityReport\Domain\Repositories\ReviewRepositoryInterface;
+use Modules\ActivityReport\Domain\Review\Edition;
+use Modules\ActivityReport\Domain\Review\EditionTotals;
 use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityReportModel;
 
 /**
@@ -25,5 +28,13 @@ trait CreatesActivityReports
         ])->save();
 
         return $report->refresh();
+    }
+
+    /**
+     * As the panel adds them up, with what the board says
+     */
+    protected function totalsOf(ActivityReportModel $report, Edition $edition = Edition::External): EditionTotals
+    {
+        return $this->app->make(ReviewRepositoryInterface::class)->report($report->id)->totals($edition);
     }
 }

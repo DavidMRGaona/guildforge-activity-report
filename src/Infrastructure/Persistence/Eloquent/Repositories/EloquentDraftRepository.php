@@ -5,134 +5,183 @@ declare(strict_types=1);
 namespace Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Repositories;
 
 use DateTimeImmutable;
-use DateTimeInterface;
-use DateTimeZone;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
-use Modules\ActivityReport\Domain\Draft\ActivityFacts;
 use Modules\ActivityReport\Domain\Draft\ActivityKey;
-use Modules\ActivityReport\Domain\Draft\AttendanceFigures;
 use Modules\ActivityReport\Domain\Draft\CampaignFigures;
+use Modules\ActivityReport\Domain\Draft\Draft;
 use Modules\ActivityReport\Domain\Draft\EarlierDraft;
 use Modules\ActivityReport\Domain\Draft\GeneratedDraft;
 use Modules\ActivityReport\Domain\Draft\MemberFigures;
 use Modules\ActivityReport\Domain\Draft\ReportActivity;
 use Modules\ActivityReport\Domain\Draft\SourceAnswer;
 use Modules\ActivityReport\Domain\Draft\SourceOutcome;
-use Modules\ActivityReport\Domain\Draft\VolunteerFigures;
 use Modules\ActivityReport\Domain\Repositories\DraftRepositoryInterface;
+use Modules\ActivityReport\Domain\Repositories\ReviewRepositoryInterface;
+use Modules\ActivityReport\Domain\Review\BoardReview;
+use Modules\ActivityReport\Domain\Review\Contribution;
+use Modules\ActivityReport\Domain\Review\DistinctFigures;
+use Modules\ActivityReport\Domain\Review\Edition;
+use Modules\ActivityReport\Domain\Review\ReviewedDraft;
+use Modules\ActivityReport\Domain\Review\ReviewedReport;
 use Modules\ActivityReport\Domain\ValueObjects\ReportPeriod;
+use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\ActivityRows;
 use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityReportActivityModel;
 use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityReportCampaignModel;
 use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityReportDraftModel;
+use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityReportModel;
+use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityReportReviewModel;
 
 /**
- * Written in batches, so the queries do not grow with each activity
+ * What a generation leaves and what the board says over it, in tables of their own. The first is written
+ * in batches, so the queries do not grow with each activity.
  */
-final readonly class EloquentDraftRepository implements DraftRepositoryInterface
+final readonly class EloquentDraftRepository implements DraftRepositoryInterface, ReviewRepositoryInterface
 {
     private const int ROWS_AT_ONCE = 200;
 
     public function earlier(string $reportId): EarlierDraft
     {
         $draft = ActivityReportDraftModel::query()->find($reportId);
+        $rows = ActivityRows::of($reportId);
 
         return new EarlierDraft(
-            activities: $this->activities($reportId),
-            campaigns: array_values(ActivityReportCampaignModel::query()->where('report_id', $reportId)->get()->map($this->toCampaign(...))->all()),
+            activities: ActivityRows::activities($rows),
+            campaigns: $this->campaigns($reportId),
             sources: $draft instanceof ActivityReportDraftModel ? $this->sources($draft) : [],
             members: $draft instanceof ActivityReportDraftModel ? $this->toMembers($draft) : null,
             period: $draft instanceof ActivityReportDraftModel ? ReportPeriod::between($draft->starts_on, $draft->ends_on) : null,
+            reviews: ActivityRows::reviews($rows),
+            counted: ActivityRows::counted($rows),
         );
+    }
+
+    public function report(string $reportId): ReviewedReport
+    {
+        // First, for the same reason as the reviews (ActivityRows::of)
+        $generatedAt = ActivityReportModel::query()->find($reportId)?->generated_at?->toDateTimeImmutable();
+        $draft = ActivityReportDraftModel::query()->find($reportId);
+        $rows = ActivityRows::of($reportId);
+
+        return new ReviewedReport(
+            ReviewedDraft::of(ActivityRows::activities($rows), ActivityRows::reviews($rows), ActivityRows::counted($rows)),
+            $rows->mapWithKeys(static fn (ActivityReportActivityModel $row): array => [$row->id => ActivityRows::key($row)->value()])->all(),
+            $draft instanceof ActivityReportDraftModel ? $this->distinct($draft) : [],
+            $this->campaigns($reportId),
+            $generatedAt,
+        );
+    }
+
+    public function saveReview(string $activityId, BoardReview $review): void
+    {
+        ActivityReportReviewModel::query()->findOrNew($activityId)->forceFill([
+            'activity_id' => $activityId,
+            ...ActivityRows::reviewColumns($review),
+        ])->save();
+
+        // The board has it in front: nothing more to be told of where it came from
+        ActivityReportActivityModel::query()->whereKey($activityId)->toBase()->update(['has_escaped' => false]);
+    }
+
+    public function saveByHand(string $reportId, string $activityId, ReportActivity $activity): void
+    {
+        $now = ActivityRows::instant(Carbon::now());
+        $columns = [...ActivityRows::columns($activity), 'updated_at' => $now];
+
+        ActivityReportActivityModel::query()->upsert([[
+            'id' => $activityId,
+            'report_id' => $reportId,
+            'source' => $activity->facts->key->source,
+            'source_id' => $activity->facts->key->id,
+            ...$columns,
+            'created_at' => $now,
+        ]], ['id'], array_keys($columns));
+    }
+
+    public function arrange(string $reportId, ReviewedReport $report): void
+    {
+        $rows = ActivityReportActivityModel::query()->where('report_id', $reportId)->get(['id', 'source', 'source_id', 'parent_id']);
+        $ids = $rows->mapWithKeys(static fn (ActivityReportActivityModel $row): array => [ActivityRows::key($row)->value() => $row->id])->all();
+
+        foreach ($rows as $row) {
+            $parent = $ids[$report->activity($row->id)?->parent?->value() ?? ''] ?? null;
+
+            if ($parent !== $row->parent_id) {
+                ActivityReportActivityModel::query()->whereKey($row->id)->update(['parent_id' => $parent]);
+            }
+        }
+    }
+
+    public function deleteByHand(string $reportId, string $activityId): void
+    {
+        $row = ActivityReportActivityModel::query()->where('report_id', $reportId)->where('source', ActivityKey::BY_HAND)->find($activityId);
+        $draft = ActivityReportDraftModel::query()->find($reportId);
+
+        if ($row instanceof ActivityReportActivityModel && $draft instanceof ActivityReportDraftModel) {
+            foreach ($this->distinct($draft) as $edition => $figures) {
+                $left = $figures->without(Contribution::fromArray($row->counted[$edition] ?? []));
+                $draft->forceFill([
+                    'people_'.$edition => $left->people,
+                    'volunteers_'.$edition => $left->volunteers,
+                    'is_outdated_'.$edition => $left->outdated,
+                ]);
+            }
+
+            $draft->save();
+        }
+
+        $row?->delete();
+    }
+
+    /**
+     * @return array<string, DistinctFigures> by edition
+     */
+    private function distinct(ActivityReportDraftModel $draft): array
+    {
+        return [
+            Edition::External->value => new DistinctFigures($draft->people_external, $draft->volunteers_external, $draft->is_partial_external, $draft->is_outdated_external),
+            Edition::Members->value => new DistinctFigures($draft->people_members, $draft->volunteers_members, $draft->is_partial_members, $draft->is_outdated_members),
+        ];
     }
 
     public function store(string $reportId, GeneratedDraft $generated): void
     {
-        $this->storeActivities($reportId, $generated->draft->activities);
+        $this->storeActivities($reportId, $generated->draft);
         $this->storeCampaigns($reportId, $generated->draft->campaigns);
         $this->storeDraft($reportId, $generated);
     }
 
     /**
-     * @return list<ReportActivity>
-     */
-    private function activities(string $reportId): array
-    {
-        $models = ActivityReportActivityModel::query()->where('report_id', $reportId)->orderBy('starts_at')->orderBy('id')->get()->keyBy('id');
-
-        return array_values($models->map(function (ActivityReportActivityModel $model) use ($models): ReportActivity {
-            $parent = $model->parent_id === null ? null : $models->get($model->parent_id);
-
-            return new ReportActivity(
-                facts: new ActivityFacts(
-                    key: $this->keyOf($model),
-                    kind: $model->kind,
-                    title: $model->title,
-                    startsAt: $model->starts_at->toDateTimeImmutable(),
-                    endsAt: $model->ends_at?->toDateTimeImmutable(),
-                    place: $model->place,
-                    eventId: $model->event_id,
-                    campaignId: $model->campaign_id,
-                    campaignTitle: $model->campaign_title,
-                    gameSystemId: $model->game_system_id,
-                    gameSystemName: $model->game_system_name,
-                    memberCents: $model->member_price_cents,
-                    nonMemberCents: $model->non_member_price_cents,
-                    access: $model->access,
-                ),
-                state: $model->state,
-                attendance: AttendanceFigures::restore(
-                    $model->attendance_basis,
-                    $model->attendees,
-                    $model->attendees_members,
-                    $model->attendees_non_members,
-                    $model->attendees_no_data,
-                    $model->attendees_guests,
-                    $model->attendees_unidentified,
-                    $model->attendees_least_people,
-                    $model->attendance_notice,
-                    $model->attendance_modules,
-                ),
-                volunteers: new VolunteerFigures($model->volunteers, $model->volunteers_partial, $model->volunteers_own, $model->volunteers_guests),
-                parent: $parent instanceof ActivityReportActivityModel ? $this->keyOf($parent) : null,
-            );
-        })->all());
-    }
-
-    private function keyOf(ActivityReportActivityModel $model): ActivityKey
-    {
-        return new ActivityKey($model->source, $model->source_id);
-    }
-
-    /**
      * On the row each activity already has. The ones that hold others go first, so the ones within
-     * them find their row.
-     *
-     * @param  list<ReportActivity>  $activities
+     * them find their row. Of the ones the board added only whether the period leaves them out is
+     * written, and what they add to the different people.
      */
-    private function storeActivities(string $reportId, array $activities): void
+    private function storeActivities(string $reportId, Draft $draft): void
     {
         $ids = [];
         foreach (ActivityReportActivityModel::query()->where('report_id', $reportId)->get(['id', 'source', 'source_id']) as $stored) {
-            $ids[$this->keyOf($stored)->value()] = $stored->id;
+            $ids[ActivityRows::key($stored)->value()] = $stored->id;
         }
 
-        foreach ($activities as $activity) {
+        foreach ($draft->activities as $activity) {
             $ids[$activity->facts->key->value()] ??= Str::uuid7()->toString();
         }
 
-        $now = $this->instant(Carbon::now());
-        $holding = array_filter($activities, static fn (ReportActivity $activity): bool => ! $activity->parent instanceof ActivityKey);
-        $within = array_filter($activities, static fn (ReportActivity $activity): bool => $activity->parent instanceof ActivityKey);
+        $now = ActivityRows::instant(Carbon::now());
+        $ofTheWeb = array_filter($draft->activities, static fn (ReportActivity $activity): bool => ! $activity->facts->key->isByHand());
+        $holding = array_filter($ofTheWeb, static fn (ReportActivity $activity): bool => ! $activity->parent instanceof ActivityKey);
+        $within = array_filter($ofTheWeb, static fn (ReportActivity $activity): bool => $activity->parent instanceof ActivityKey);
 
         foreach ([$holding, $within] as $group) {
             foreach (array_chunk($group, self::ROWS_AT_ONCE) as $chunk) {
-                $rows = array_map(fn (ReportActivity $activity): array => [
+                $rows = array_map(static fn (ReportActivity $activity): array => [
                     'id' => $ids[$activity->facts->key->value()],
                     'report_id' => $reportId,
                     'source' => $activity->facts->key->source,
                     'source_id' => $activity->facts->key->id,
-                    ...$this->written($activity, $ids),
+                    ...ActivityRows::columns($activity),
+                    'parent_id' => $activity->parent instanceof ActivityKey ? $ids[$activity->parent->value()] : null,
+                    'counted' => ActivityRows::countedColumn($draft->counted[$activity->facts->key->value()] ?? []),
                     'created_at' => $now,
                     'updated_at' => $now,
                 ], $chunk);
@@ -144,47 +193,17 @@ final readonly class EloquentDraftRepository implements DraftRepositoryInterface
                 );
             }
         }
-    }
 
-    /**
-     * @param  array<string, string>  $ids
-     * @return array<string, bool|int|string|null>
-     */
-    private function written(ReportActivity $activity, array $ids): array
-    {
-        $facts = $activity->facts;
-
-        return [
-            'state' => $activity->state->value,
-            'parent_id' => $activity->parent instanceof ActivityKey ? $ids[$activity->parent->value()] : null,
-            'kind' => $facts->kind->value,
-            'title' => $facts->title,
-            'starts_at' => $this->instant($facts->startsAt),
-            'ends_at' => $facts->endsAt instanceof DateTimeImmutable ? $this->instant($facts->endsAt) : null,
-            'place' => $facts->place,
-            'event_id' => $facts->eventId,
-            'campaign_id' => $facts->campaignId,
-            'campaign_title' => $facts->campaignTitle,
-            'game_system_id' => $facts->gameSystemId,
-            'game_system_name' => $facts->gameSystemName,
-            'member_price_cents' => $facts->memberCents,
-            'non_member_price_cents' => $facts->nonMemberCents,
-            'access' => $facts->access?->value,
-            'attendance_basis' => $activity->attendance->basis->value,
-            'attendance_notice' => $activity->attendance->notice?->value,
-            'attendees' => $activity->attendance->total,
-            'attendees_members' => $activity->attendance->members,
-            'attendees_non_members' => $activity->attendance->nonMembers,
-            'attendees_no_data' => $activity->attendance->noData,
-            'attendees_guests' => $activity->attendance->guests,
-            'attendees_unidentified' => $activity->attendance->unidentified,
-            'attendees_least_people' => $activity->attendance->leastPeople,
-            'attendance_modules' => json_encode($activity->attendance->modules, JSON_THROW_ON_ERROR),
-            'volunteers' => $activity->volunteers->count,
-            'volunteers_partial' => $activity->volunteers->partial,
-            'volunteers_own' => $activity->volunteers->own,
-            'volunteers_guests' => $activity->volunteers->guests,
-        ];
+        foreach ($draft->activities as $activity) {
+            if ($activity->facts->key->isByHand()) {
+                // Not even its date of change
+                ActivityReportActivityModel::query()->whereKey($ids[$activity->facts->key->value()])->toBase()->update([
+                    'state' => $activity->state->value,
+                    'counted' => ActivityRows::countedColumn($draft->counted[$activity->facts->key->value()] ?? []),
+                    'was_counted' => $activity->wasCounted,
+                ]);
+            }
+        }
     }
 
     /**
@@ -195,12 +214,13 @@ final readonly class EloquentDraftRepository implements DraftRepositoryInterface
     private function storeCampaigns(string $reportId, array $campaigns): void
     {
         ActivityReportCampaignModel::query()->where('report_id', $reportId)->delete();
-        $now = $this->instant(Carbon::now());
+        $now = ActivityRows::instant(Carbon::now());
 
         foreach (array_chunk($campaigns, self::ROWS_AT_ONCE) as $chunk) {
             ActivityReportCampaignModel::query()->insert(array_map(static fn (CampaignFigures $campaign): array => [
                 'id' => Str::uuid7()->toString(),
                 'report_id' => $reportId,
+                'edition' => $campaign->edition->value,
                 'source' => $campaign->source,
                 'campaign_id' => $campaign->campaignId,
                 'title' => $campaign->title,
@@ -221,7 +241,8 @@ final readonly class EloquentDraftRepository implements DraftRepositoryInterface
 
     private function storeDraft(string $reportId, GeneratedDraft $generated): void
     {
-        $totals = $generated->draft->totals;
+        $external = $generated->draft->distinct[Edition::External->value];
+        $forMembers = $generated->draft->distinct[Edition::Members->value];
         $members = $generated->members;
         $notes = $generated->notes;
 
@@ -229,21 +250,15 @@ final readonly class EloquentDraftRepository implements DraftRepositoryInterface
             'report_id' => $reportId,
             'starts_on' => $generated->period->startsOn->format('Y-m-d'),
             'ends_on' => $generated->period->endsOn->format('Y-m-d'),
-            'activities' => $totals->activities,
-            'upcoming' => $totals->upcoming,
-            'apart' => $totals->apart,
-            'attendances' => $totals->attendances,
-            'attendances_members' => $totals->members,
-            'attendances_non_members' => $totals->nonMembers,
-            'attendances_no_data' => $totals->noData,
-            'attendances_guests' => $totals->guestAttendances,
-            'without_attendance' => $totals->withoutAttendance,
-            'people' => $totals->people,
-            'volunteers' => $totals->volunteers,
-            'volunteers_guests' => $totals->guestVolunteers,
-            'without_volunteers' => $totals->withoutVolunteers,
-            'is_partial' => $totals->partial,
-            'is_mixed' => $totals->mixed,
+            'upcoming' => $generated->draft->upcoming,
+            'people_external' => $external->people,
+            'volunteers_external' => $external->volunteers,
+            'is_partial_external' => $external->partial,
+            'is_outdated_external' => $external->outdated,
+            'people_members' => $forMembers->people,
+            'volunteers_members' => $forMembers->volunteers,
+            'is_partial_members' => $forMembers->partial,
+            'is_outdated_members' => $forMembers->outdated,
             'membership_unreadable' => $notes->membershipUnreadable,
             'membership_approximate' => $notes->membershipApproximate,
             'membership_gaps' => array_column($notes->membershipGaps, 'value'),
@@ -271,6 +286,14 @@ final readonly class EloquentDraftRepository implements DraftRepositoryInterface
         ])->save();
     }
 
+    /**
+     * @return list<CampaignFigures>
+     */
+    private function campaigns(string $reportId): array
+    {
+        return array_values(ActivityReportCampaignModel::query()->where('report_id', $reportId)->orderBy('id')->get()->map($this->toCampaign(...))->all());
+    }
+
     private function toCampaign(ActivityReportCampaignModel $model): CampaignFigures
     {
         return new CampaignFigures(
@@ -286,6 +309,7 @@ final readonly class EloquentDraftRepository implements DraftRepositoryInterface
             guestAttendances: $model->players_guest_attendances,
             unidentifiedAttendances: $model->players_unidentified_attendances,
             partial: $model->players_partial,
+            edition: $model->edition,
         );
     }
 
@@ -317,13 +341,5 @@ final readonly class EloquentDraftRepository implements DraftRepositoryInterface
             gap: $draft->members_gap,
             unreadable: $draft->members_unreadable,
         );
-    }
-
-    /**
-     * An upsert goes past the casts of the model, which write instants in the storage zone
-     */
-    private function instant(DateTimeInterface $instant): string
-    {
-        return DateTimeImmutable::createFromInterface($instant)->setTimezone(new DateTimeZone(date_default_timezone_get()))->format('Y-m-d H:i:s');
     }
 }

@@ -6,6 +6,7 @@ namespace Modules\ActivityReport\Domain\Draft;
 
 use App\Domain\Authorization\Enums\AssociationMembershipStatus;
 use App\Domain\PeriodActivities\AttendanceBasis;
+use Modules\ActivityReport\Domain\Review\AttendanceCorrection;
 
 /**
  * How many people attended, told apart in members of the association that day, non-members and those
@@ -66,6 +67,56 @@ final readonly class AttendanceFigures
     public function ofEvent(int $leastPeople, array $modules): self
     {
         return clone ($this, ['leastPeople' => $leastPeople, 'modules' => $modules]);
+    }
+
+    /**
+     * As the board says. The people the web knew of are the same ones only while the total is the one of
+     * the web; with another, who they were is not known, and everybody is one of the different people,
+     * since the board counts each once. With only a total nobody is told apart: all are no data.
+     */
+    public function correctedTo(AttendanceCorrection $correction): self
+    {
+        $isSameTotal = $correction->total === $this->total;
+
+        return new self(
+            $this->basis,
+            $correction->total,
+            $correction->members ?? 0,
+            $correction->nonMembers ?? 0,
+            $correction->noData ?? $correction->total,
+            // Guests are non-members, and whoever nobody can identify is no data: with fewer of those than
+            // the web says, how many there were is not known
+            $isSameTotal && (! $correction->hasSplit() || $this->guests <= $correction->nonMembers) ? $this->guests : null,
+            $isSameTotal && (! $correction->hasSplit() || $this->unidentified <= $correction->noData) ? $this->unidentified : null,
+            $isSameTotal ? $this->leastPeople : $correction->total,
+            null,
+            $this->modules,
+        );
+    }
+
+    /**
+     * Of an event the board says something of what it holds: its figure stays, but the least people it had
+     * for sure may have come from there
+     *
+     * @param  self  $web  as the web tells them apart
+     */
+    public function withBusiest(int $busiestWithin, self $web): self
+    {
+        if ($web->total === null || $this->leastPeople === null) {
+            return $this;
+        }
+
+        $accounts = $web->total - (int) $web->guests - (int) $web->unidentified;
+
+        return clone ($this, ['leastPeople' => min($this->leastPeople, DistinctPeople::leastOf($web->total, $accounts, (int) $web->guests, $busiestWithin))]);
+    }
+
+    /**
+     * Whether of nobody it is known if they were a member, which makes a 0 of members no figure at all
+     */
+    public function isSplitUnknown(): bool
+    {
+        return $this->total !== null && $this->total > 0 && $this->noData === $this->total;
     }
 
     public static function unknown(AttendanceNotice $why): self

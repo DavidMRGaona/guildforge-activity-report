@@ -16,10 +16,14 @@ use Modules\ActivityReport\Filament\Resources\ActivityReportResource\Pages\Creat
 use Modules\ActivityReport\Filament\Resources\ActivityReportResource\Pages\EditActivityReport;
 use Modules\ActivityReport\Filament\Resources\ActivityReportResource\Pages\ListActivityReports;
 use Modules\ActivityReport\Filament\Resources\ActivityReportResource\Pages\ViewActivityReport;
+use Modules\ActivityReport\Filament\Resources\ActivityReportResource\RelationManagers\ActivitiesRelationManager;
 use Modules\ActivityReport\Filament\Support\GenerateAction;
+use Modules\ActivityReport\Filament\Support\ReviewActions;
 use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityReportModel;
+use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityReportReviewModel;
 use Modules\ActivityReport\Tests\Support\ActsWithReportPermissions;
 use Modules\ActivityReport\Tests\Support\CreatesActivityReports;
+use Modules\ActivityReport\Tests\Support\GeneratesReports;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\Modules\ModuleTestCase;
 
@@ -32,6 +36,7 @@ final class SimulatedImpersonationTest extends ModuleTestCase
 {
     use ActsWithReportPermissions;
     use CreatesActivityReports;
+    use GeneratesReports;
 
     protected ?string $moduleName = 'activity-report';
 
@@ -104,6 +109,23 @@ final class SimulatedImpersonationTest extends ModuleTestCase
 
         $this->assertSame($simulated ? ReportStatus::Draft : ReportStatus::Generating, $report->refresh()->status);
         $this->assertSame($simulated ? 0 : 1, DB::table('jobs')->where('payload', 'like', '%GenerateReportJob%')->count());
+    }
+
+    /**
+     * What the board says of an activity, through the table of the page
+     */
+    #[DataProvider('whoWrites')]
+    public function test_reviewing_an_activity(bool $simulated): void
+    {
+        $this->fakeWeb();
+        $this->web->read('game-tables.table', 'Partidas', [$this->webGame('g')]);
+        $report = $this->generate($this->report('2026'));
+        $game = $this->stored($report, 'g');
+        $this->enter($simulated);
+
+        $this->write(ActivityReportResource::getUrl('view', ['record' => $report]), ActivitiesRelationManager::class, ['activeTab' => 'games'], [['mountAction', [ReviewActions::HIDE, [], ['table' => true, 'recordKey' => $game->id]]]]);
+
+        $this->assertSame($simulated ? 0 : 1, ActivityReportReviewModel::query()->count());
     }
 
     private function enter(bool $simulated): void

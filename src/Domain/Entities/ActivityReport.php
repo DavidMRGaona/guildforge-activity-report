@@ -55,6 +55,19 @@ final class ActivityReport
     }
 
     /**
+     * What the board says of its activities is written like the rest of it: a generation under way has
+     * already read it
+     *
+     * @throws ReportLockedException unless it is a draft
+     */
+    public function assertReviewable(): void
+    {
+        if (! $this->status->isEditable()) {
+            throw ReportLockedException::whileItIs($this->status);
+        }
+    }
+
+    /**
      * @throws ReportLockedException while it is being generated
      */
     public function assertDeletable(): void
