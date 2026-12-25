@@ -2,7 +2,7 @@
 
 Memoria anual de actividades de la asociación para la plataforma GuildForge. Genera un borrador por ejercicio con lo que registra la web (eventos, partidas, sesiones de campaña y torneos, con sus asistentes socios y no socios), que la junta repasa y completa. De él salen una edición para entidades externas (ayuntamiento, registro de asociaciones, subvenciones) y otra para socios, en una vista imprimible y en una hoja de cálculo con una fila por actividad para copiar en los formularios oficiales.
 
-En desarrollo: el trabajo se sigue en las issues de este repositorio. Por ahora se crean, editan y borran memorias, se genera su borrador y se repasan sus actividades. Los textos, la firma, cerrarla, imprimirla y descargarla llegan en las siguientes.
+En desarrollo: el trabajo se sigue en las issues de este repositorio. Por ahora se crean, editan y borran memorias, se genera su borrador, se repasan sus actividades, se escriben sus textos y se cierran. Imprimirla y descargarla llegan en las siguientes.
 
 ## Memorias
 
@@ -11,7 +11,7 @@ En el panel, *Asociación → Memorias de actividades*, quien tiene el permiso "
 - **Periodo**: primer y último día, ambos incluidos. Por defecto, el año natural en curso en la zona horaria del sitio. Se puede cambiar para asociaciones con otro ejercicio. Son fechas de calendario, no instantes.
 - **Ejercicio**: un texto corto que se rellena con los años del periodo ("2026", "2026-2027") mientras nadie escriba otro.
 - Dos memorias no pueden compartir ningún día. Se comprueba al guardar con un cerrojo, así que dos altas a la vez tampoco se solapan.
-- **Estados**: borrador, generando y cerrada. Solo se edita y se genera un borrador, y no se borra una memoria mientras se genera.
+- **Estados**: borrador, generando y cerrada. Solo se edita, se genera y se repasa un borrador, y no se borra una memoria mientras se genera.
 - Borrar una memoria, también cerrada, pide confirmación con casilla obligatoria. Se borran de una en una.
 - La búsqueda del panel encuentra las memorias por su ejercicio y lleva a su página.
 
@@ -125,6 +125,26 @@ No se guarda quiénes fueron, así que las personas y los voluntarios distintos 
 
 Cada cambio lleva la versión de la actividad que se tenía delante. Si otra persona la ha cambiado, o la memoria se ha vuelto a generar, no se guarda nada y se dice, con lo escrito todavía en pantalla. Para seguir hay que cerrar la actividad y abrirla otra vez. Ocultar, mostrar y mantener no piden confirmación ni pisan lo que haya escrito nadie.
 
+## Textos y firma
+
+"Textos y firma", en la página de la memoria, abre un formulario que se guarda entero:
+
+- **Introducción**, que sale en las dos ediciones.
+- **Apartados** con título y texto, hasta 20, cada uno para una edición o para las dos, en el orden que quiera la junta. Se ordenan arrastrando o con botones.
+- **Firma**, opcional: solo los cargos que firman, hasta seis, con lugar y fecha si se quiere. **El nombre no se pide ni se guarda**: se escribe a mano en el hueco que lleva cada cargo.
+- Todo es texto sin formato, con párrafos. Lo que parezca HTML sale tal cual, y se quita lo que no se ve, igual que en las actividades.
+- Están en `activity_report_texts`, aparte de lo que escribe una generación, que ni los lee ni los toca.
+- Si otra persona los ha cambiado mientras tanto, o la memoria ha dejado de ser un borrador, no se guarda nada y se dice, con lo escrito todavía en pantalla.
+
+## Cerrar y reabrir
+
+- **Cerrada no cambia nada**: ni generar, ni el ejercicio o el periodo, ni las actividades, ni los textos. Lo decide el servicio con la fila de la memoria bloqueada, así que tampoco entra lo que estuviera a medias: un formulario abierto o un trabajo atrasado en la cola. Solo se puede reabrir o borrar.
+- **Se cierra lo que se tenía delante.** Si alguien cambia algo con el diálogo abierto, no se cierra y se dice.
+- **No se puede cerrar** si está sin generar, si el periodo ha cambiado desde la última generación o si hay que regenerarla por algo que cambió la junta. En ese caso las personas distintas quedarían congeladas en un mínimo más bajo que el real. Regenerar lo resuelve siempre, también si algún origen no contesta.
+- **El resto solo se avisa** en el diálogo: el periodo no ha terminado, quedan actividades por celebrar, algo oculto vuelve a salir, algo escrito ya no se usa, no se sabe cuánta gente asistió a algo, o no se pudo leer un origen, un módulo o el historial de socios.
+- **Reabrir** pide marcar una casilla. La memoria vuelve a ser un borrador tal como estaba.
+- **Una memoria cerrada se lee igual** aunque cambien la web, sus módulos o sus socios: todo lo que enseña está en las tablas de este módulo, también los nombres de los orígenes y de los módulos, que se guardan al generar. Las sumas no se guardan, se hacen al mirar, así que **un cambio en `ReviewedDraft` o en `DistinctPeople` cambiaría también las cerradas**: quien lo haga tiene que decidir qué pasa con ellas. Por lo mismo, los máximos de los textos nunca se bajan.
+
 ## Límites conocidos
 
 - Las personas distintas suelen ser más que el mínimo que se dice, sobre todo si vienen muchos invitados.
@@ -139,13 +159,13 @@ Cada cambio lleva la versión de la actividad que se tenía delante. Si otra per
 
 ## Datos personales
 
-El módulo no guarda datos personales, y lo declara con `keepsNoPersonalData()`. Los ids de las cuentas solo existen en memoria mientras se genera: se guardan cifras, nunca ids ni nombres ni nada sacado de ellos, tampoco en la cola, en los trabajos fallidos, en la caché ni en los registros. No se guarda quién creó, generó ni repasó una memoria. Los nombres, los lugares y las descripciones que escribe la junta son texto libre: el formulario pide no nombrar a personas en la descripción, pero no se puede comprobar.
+El módulo no guarda datos personales, y lo declara con `keepsNoPersonalData()`. Los ids de las cuentas solo existen en memoria mientras se genera: se guardan cifras, nunca ids ni nombres ni nada sacado de ellos, tampoco en la cola, en los trabajos fallidos, en la caché ni en los registros. No se guarda quién creó, generó, repasó ni cerró una memoria. De quien firma solo se guarda el cargo. Los nombres, los lugares, las descripciones, la introducción y los apartados que escribe la junta son texto libre: los formularios piden no nombrar a personas, pero no se puede comprobar.
 
 ## Permisos
 
 | Permiso | Para qué |
 |---|---|
-| `activity-report.manage` | Ver, crear, editar, generar, repasar y borrar las memorias. Sin él no aparece ni la entrada del menú |
+| `activity-report.manage` | Ver, crear, editar, generar, repasar, cerrar, reabrir y borrar las memorias. Sin él no aparece ni la entrada del menú |
 
 Ningún rol lo tiene por defecto: la administración lo concede en el editor de roles.
 
