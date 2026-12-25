@@ -28,6 +28,13 @@ final readonly class EloquentActivityReportRepository implements ActivityReportR
         return $model instanceof ActivityReportModel ? $this->toEntity($model) : null;
     }
 
+    public function findForReading(string $id): ?ActivityReport
+    {
+        $model = ActivityReportModel::query()->sharedLock()->find($id);
+
+        return $model instanceof ActivityReportModel ? $this->toEntity($model) : null;
+    }
+
     public function findOverlapping(ReportPeriod $period, ?string $exceptId = null): ?ActivityReport
     {
         // whereDate: SQLite keeps a day with a time after it, which sorts after the bare day
