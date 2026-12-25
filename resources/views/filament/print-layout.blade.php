@@ -120,7 +120,7 @@
 
         ul { margin: 6px 0 0; padding-left: 20px; }
 
-        table { width: 100%; border-collapse: collapse; }
+        table { width: 100%; border-collapse: collapse; table-layout: fixed; }
 
         thead { display: table-header-group; }
 
@@ -128,15 +128,21 @@
 
         th, td { padding: 6px 6px; border-bottom: 1px solid #d6d3d1; text-align: left; vertical-align: top; }
 
-        thead th { font-size: 12px; border-bottom: 1px solid #1c1917; overflow-wrap: normal; }
+        thead th { font-size: 11.5px; border-bottom: 1px solid #1c1917; overflow-wrap: normal; }
 
         tbody th { font-weight: 400; }
 
-        .when { width: 19%; }
+        .when { width: 17%; }
 
-        .number { width: 9.5%; text-align: right; }
+        .number { width: 7%; text-align: right; }
 
-        thead .number { hyphens: manual; }
+        .number.wide { width: 12%; }
+
+        .number.unknown { text-align: center; }
+
+        .told { width: 22%; }
+
+        .told.wide { width: 34%; }
 
         .title { display: block; font-weight: 700; }
 
@@ -152,11 +158,15 @@
 
         .signatures p { margin: 0; }
 
-        .signatures .spaces { display: grid; grid-template-columns: 1fr 1fr; gap: 20px 32px; margin-top: 14px; }
+        .signatures .spaces { display: grid; grid-template-columns: 1fr 1fr; gap: 20px 32px; margin-top: 18px; }
 
         .signatures .space { min-height: 36mm; display: flex; flex-direction: column; justify-content: space-between; break-inside: avoid; }
 
         .signatures .line { border-top: 1px solid #1c1917; padding-top: 4px; font-size: 12px; color: #44403c; }
+
+        @media screen and (max-width: 900px) {
+            .sheet { padding: 28px 24px; }
+        }
 
         @media screen and (max-width: 720px) {
             .toolbar .actions { margin-left: 0; }
@@ -172,7 +182,9 @@
 
             tr { padding: 10px 0; border-bottom: 1px solid #a8a29e; }
 
-            tbody th, tbody td, .when, .number { width: auto; padding: 2px 0; border: 0; text-align: left; }
+            tbody th, tbody td, .when, .number, .number.wide, .number.unknown, .told, .told.wide { width: auto; padding: 2px 0; border: 0; text-align: left; }
+
+            tbody td.number { display: inline-block; margin-right: 16px; }
 
             td.number::before, td.told::before { content: attr(data-label) ": "; color: #44403c; }
         }
@@ -195,7 +207,8 @@
                 top: 50%;
                 left: 50%;
                 transform: translate(-50%, -50%) rotate(-45deg);
-                font-size: 110pt;
+                font-size: 96pt;
+                white-space: nowrap;
                 font-weight: 800;
                 line-height: 1;
                 text-transform: uppercase;

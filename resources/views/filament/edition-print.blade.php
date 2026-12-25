@@ -92,8 +92,8 @@
                             <thead role="rowgroup">
                                 <tr role="row">
                                     <th role="columnheader" scope="col">{{ $text('columns.campaign') }}</th>
-                                    <th role="columnheader" scope="col">{{ $text('columns.sessions') }}</th>
-                                    <th role="columnheader" scope="col">{{ $text('columns.players') }}</th>
+                                    <th role="columnheader" scope="col" class="told">{{ $text('columns.sessions') }}</th>
+                                    <th role="columnheader" scope="col" class="told wide">{{ $text('columns.players') }}</th>
                                 </tr>
                             </thead>
                             <tbody role="rowgroup">
@@ -127,14 +127,22 @@
             @if ($games !== [])
                 <section>
                     <h2>{{ $text('sections.games') }}{{ $gamesAreRegistered ? '*' : '' }}</h2>
-                    <dl class="lines">
+                    <dl class="figures">
                         @foreach ($games as $figure)
                             <div>
                                 <dt>{{ $figure['label'] }}</dt>
-                                <dd><strong>{{ $figure['value'] }}</strong></dd>
+                                <dd class="value">{{ $figure['value'] }}</dd>
                                 @if ($figure['help'] !== null)
-                                    <dd>{{ $figure['help'] }}</dd>
+                                    <dd class="small">{{ $figure['help'] }}</dd>
                                 @endif
+                            </div>
+                        @endforeach
+                    </dl>
+                    <dl class="lines">
+                        @foreach ($gamesByPart as $part)
+                            <div>
+                                <dt>{{ $part['label'] }}</dt>
+                                <dd>{{ $part['value'] }}</dd>
                             </div>
                         @endforeach
                     </dl>
@@ -169,6 +177,9 @@
 
             @if ($roles !== [])
                 <section class="signatures" aria-label="{{ $text('signature.title') }}">
+                    @if ($signedAt !== null)
+                        <p>{{ $signedAt }}</p>
+                    @endif
                     <div class="spaces">
                         @foreach ($roles as $role)
                             <div class="space">
@@ -177,9 +188,6 @@
                             </div>
                         @endforeach
                     </div>
-                    @if ($signedAt !== null)
-                        <p class="signed-at">{{ $signedAt }}</p>
-                    @endif
                 </section>
             @endif
         </article>

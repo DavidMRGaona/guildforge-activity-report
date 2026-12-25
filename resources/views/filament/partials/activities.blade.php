@@ -4,19 +4,19 @@
         <tr role="row">
             <th role="columnheader" scope="col" class="when">{{ $text('columns.when') }}</th>
             <th role="columnheader" scope="col">{{ $text('columns.activity') }}</th>
-            <th role="columnheader" scope="col" class="number">{{ $text('columns.attendees') }}</th>
+            <th role="columnheader" scope="col" class="number wide">{{ $text('columns.attendees') }}</th>
             <th role="columnheader" scope="col" class="number">{{ $text('columns.members') }}</th>
             <th role="columnheader" scope="col" class="number">{{ $text('columns.non_members') }}</th>
             @if ($table['hasNoData'])
                 <th role="columnheader" scope="col" class="number">{{ $text('columns.no_data') }}</th>
             @endif
-            <th role="columnheader" scope="col" class="number">{{ $text('columns.volunteers') }}</th>
+            <th role="columnheader" scope="col" class="number wide">{{ $text('columns.volunteers') }}</th>
         </tr>
     </thead>
     <tbody role="rowgroup">
         @foreach ($table['rows'] as $row)
             <tr role="row">
-                <td role="cell" class="when">{{ $row['when'][0] }}<br>{{ $row['when'][1] }}</td>
+                <td role="cell" class="when">{{ $row['when'][0] }}<span class="detail">{{ $row['when'][1] }}</span></td>
                 <th role="rowheader" scope="row">
                     <span class="title">{{ $row['title'] }}</span>
                     @foreach ($row['details'] as $detail)
@@ -31,7 +31,7 @@
                         <td role="cell" class="number" data-label="{{ $text('columns.no_data') }}">{{ $row['noData'] }}</td>
                     @endif
                 @else
-                    <td role="cell" class="number" colspan="{{ $table['hasNoData'] ? 4 : 3 }}" data-label="{{ $text('columns.attendees') }}">{{ $row['attendees'] }}</td>
+                    <td role="cell" class="number unknown" colspan="{{ $table['hasNoData'] ? 4 : 3 }}" data-label="{{ $text('columns.attendees') }}">{{ $row['attendees'] }}</td>
                 @endif
                 <td role="cell" class="number" data-label="{{ $text('columns.volunteers') }}">{{ $row['volunteers'] }}</td>
             </tr>

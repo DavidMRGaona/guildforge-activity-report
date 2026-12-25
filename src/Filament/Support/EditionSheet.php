@@ -49,6 +49,7 @@ final readonly class EditionSheet
      *     campaigns: list<array{title: string, sessions: string, sessionsHelp: string|null, players: string, playersHelp: string|null, isRegistered: bool}>,
      *     sessions: Rows|null,
      *     games: list<Figure>,
+     *     gamesByPart: list<Figure>,
      *     gamesAreRegistered: bool,
      *     sections: list<TextSection>,
      *     annex: Rows|null,
@@ -83,6 +84,7 @@ final readonly class EditionSheet
             'campaigns' => array_map(self::campaign(...), $contents->campaigns),
             'sessions' => $sheet->table('sessions_without_campaign', $contents->sessionsWithoutCampaign),
             'games' => $sheet->games(),
+            'gamesByPart' => $sheet->gamesByPart(),
             'gamesAreRegistered' => $contents->games->hasRegistrations,
             'sections' => $contents->sections,
             'annex' => $hasAnnex ? $sheet->annex() : null,
@@ -147,6 +149,25 @@ final readonly class EditionSheet
         }
 
         $isSplitUnknown = $games->sum->isSplitUnknown();
+
+        return [
+            $this->figure('games.count', DraftTexts::number($games->sum->activities)),
+            $this->figure('games.systems', DraftTexts::number($games->systems === 0 ? null : $games->systems), $this->without('games.without_system', $games->withoutSystem)),
+            $this->figure('summary.attendances', DraftTexts::number($games->sum->attendances), $this->without('summary.without_attendance', $games->sum->withoutAttendance)),
+            $this->figure('summary.members', DraftTexts::number($isSplitUnknown ? null : $games->sum->members)),
+            $this->figure('summary.non_members', DraftTexts::number($isSplitUnknown ? null : $games->sum->nonMembers)),
+            ...(int) $games->sum->noData > 0 ? [$this->figure('summary.no_data', DraftTexts::number($games->sum->noData))] : [],
+        ];
+    }
+
+    /**
+     * By month, and the most played systems
+     *
+     * @return list<Figure>
+     */
+    private function gamesByPart(): array
+    {
+        $games = $this->contents->games;
         $areInOneYear = $this->contents->period->startsOn->format('Y') === $this->contents->period->endsOn->format('Y');
         $months = $played = [];
 
@@ -159,13 +180,7 @@ final readonly class EditionSheet
         }
 
         return [
-            $this->figure('games.count', DraftTexts::number($games->sum->activities)),
-            $this->figure('games.systems', DraftTexts::number($games->systems === 0 ? null : $games->systems), $this->without('games.without_system', $games->withoutSystem)),
-            $this->figure('summary.attendances', DraftTexts::number($games->sum->attendances), $this->without('summary.without_attendance', $games->sum->withoutAttendance)),
-            $this->figure('summary.members', DraftTexts::number($isSplitUnknown ? null : $games->sum->members)),
-            $this->figure('summary.non_members', DraftTexts::number($isSplitUnknown ? null : $games->sum->nonMembers)),
-            ...(int) $games->sum->noData > 0 ? [$this->figure('summary.no_data', DraftTexts::number($games->sum->noData))] : [],
-            $this->figure('games.by_month', implode(', ', $months)),
+            ...$months === [] ? [] : [$this->figure('games.by_month', implode(', ', $months))],
             ...$played === [] ? [] : [$this->figure('games.most_played', implode(', ', $played))],
         ];
     }
@@ -233,8 +248,10 @@ final readonly class EditionSheet
             'when' => $this->when($activity),
             'title' => $activity->title,
             'details' => array_values(array_filter([
-                $isInAnnex ? implode(' · ', array_filter([DraftTexts::text('activities.form.kinds.'.$activity->kind->value), $activity->campaign, $activity->gameSystem])) : null,
-                ActivityTexts::terms($activity->place, $activity->access, $activity->memberCents, $activity->nonMemberCents),
+                implode(' · ', array_filter([
+                    ...$isInAnnex ? [DraftTexts::text('activities.form.kinds.'.$activity->kind->value), $activity->campaign, $activity->gameSystem] : [],
+                    ActivityTexts::terms($activity->place, $activity->access, $activity->memberCents, $activity->nonMemberCents),
+                ])),
                 $isWithout ? null : match ($activity->kind) {
                     PeriodActivityKind::Tournament => $activity->isWithin ? self::text('part_of', ['event' => (string) $activity->event]) : DraftTexts::text('activities.held_in', ['event' => (string) $activity->event]),
                     default => self::text('part_of', ['event' => (string) $activity->event]),

@@ -100,10 +100,10 @@ final class PrintActivityReportTest extends ModuleTestCase
             'Valoración del año',
             'Ha ido bien',
             'Notas',
+            'En Toledo, a 15 de enero de 2027',
             'Presidencia',
             'Firma y nombre',
             'Secretaría',
-            'En Toledo, a 15 de enero de 2027',
         ]);
         // Only in the annex
         $page->assertDontSee('Mesa suelta')->assertDontSee('Mesa de las jornadas')->assertDontSee('Anexo:');
