@@ -16,6 +16,7 @@ use Filament\Schemas\Components\Section;
 use Filament\Support\Enums\TextSize;
 use Illuminate\Support\HtmlString;
 use Modules\ActivityReport\Application\Services\ActivityReviewServiceInterface;
+use Modules\ActivityReport\Application\Services\ReportTextsServiceInterface;
 use Modules\ActivityReport\Domain\Draft\SourceOutcome;
 use Modules\ActivityReport\Domain\Enums\GenerationProblem;
 use Modules\ActivityReport\Domain\Enums\ReportStatus;
@@ -23,6 +24,7 @@ use Modules\ActivityReport\Domain\Review\Edition;
 use Modules\ActivityReport\Domain\Review\EditionTotals;
 use Modules\ActivityReport\Domain\Review\ReviewedActivity;
 use Modules\ActivityReport\Domain\Review\ReviewedReport;
+use Modules\ActivityReport\Domain\Texts\BoardTexts;
 use Modules\ActivityReport\Domain\ValueObjects\ReportPeriod;
 use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityReportDraftModel;
 use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityReportModel;
@@ -40,6 +42,7 @@ final readonly class ReportOverview
         private ActivityReportModel $report,
         private ?ActivityReportDraftModel $draft,
         private ReviewedReport $reviewed,
+        private BoardTexts $texts,
     ) {}
 
     /**
@@ -47,7 +50,7 @@ final readonly class ReportOverview
      */
     public static function of(ActivityReportModel $report): array
     {
-        $overview = new self($report, $report->draft()->first(), resolve(ActivityReviewServiceInterface::class)->report($report->id));
+        $overview = new self($report, $report->draft()->first(), resolve(ActivityReviewServiceInterface::class)->report($report->id), resolve(ReportTextsServiceInterface::class)->of($report->id));
 
         return [
             // Together, so what only a screen reader finds leaves no gap
@@ -61,6 +64,7 @@ final readonly class ReportOverview
                         $overview->members($overview->draft),
                         ...$overview->notices($overview->draft),
                     ] : [],
+                    $overview->texts(),
                 ])->gap(),
             ])->gap(false),
         ];
@@ -81,6 +85,16 @@ final readonly class ReportOverview
     {
         $callouts = [];
         $problem = $this->report->problem();
+
+        if ($this->report->status === ReportStatus::Closed) {
+            $callouts[] = Callout::make(DraftTexts::text('status.closed'))
+                ->description(implode(' ', array_filter([
+                    $this->report->closed_at === null ? null : DraftTexts::text('status.closed_at', ['date' => resolve(TimezoneServiceInterface::class)->format($this->report->closed_at)]),
+                    DraftTexts::text('status.closed_help'),
+                ])))
+                ->icon('heroicon-o-lock-closed')
+                ->info();
+        }
 
         if ($this->report->isBeingGenerated()) {
             $callouts[] = Callout::make(DraftTexts::text('status.generating'))
@@ -104,7 +118,7 @@ final readonly class ReportOverview
             }
         } elseif (! $this->report->isBeingGenerated()) {
             $callouts[] = Callout::make(DraftTexts::text('status.never_generated'))
-                ->description(DraftTexts::text($this->report->status === ReportStatus::Closed ? 'status.closed_empty' : 'status.never_generated_help'))
+                ->description(DraftTexts::text('status.never_generated_help'))
                 ->info();
         }
 
@@ -121,6 +135,7 @@ final readonly class ReportOverview
         $text = match (true) {
             $this->report->isBeingGenerated() => DraftTexts::text('status.generating'),
             $problem instanceof GenerationProblem => DraftTexts::text('problems.'.$problem->value),
+            $this->report->status === ReportStatus::Closed => DraftTexts::text('status.closed'),
             $this->draft instanceof ActivityReportDraftModel => DraftTexts::text('status.generated'),
             default => '',
         };
@@ -130,12 +145,16 @@ final readonly class ReportOverview
     }
 
     /**
-     * What the board has to do after writing about the activities
+     * What the board has to do after writing about the activities; of a closed report, nothing
      *
      * @return list<Callout>
      */
     private function review(): array
     {
+        if ($this->report->status === ReportStatus::Closed) {
+            return [];
+        }
+
         $callouts = [];
 
         if ($this->report->status->isEditable() && array_any(Edition::cases(), fn (Edition $edition): bool => $this->reviewed->totals($edition)->outdated)) {
@@ -298,6 +317,39 @@ final readonly class ReportOverview
     }
 
     /**
+     * What the board wrote of its own, as it reads
+     */
+    private function texts(): Section
+    {
+        $signature = $this->texts->signature;
+        $entries = [];
+
+        if ($this->texts->introduction !== null) {
+            $entries[] = $this->written('introduction', DraftTexts::text('texts.form.introduction'), $this->texts->introduction);
+        }
+
+        foreach ($this->texts->sections as $place => $section) {
+            $entries[] = $this->written('section_'.$place, $section->title, $section->body)
+                ->helperText($section->inExternal && $section->inMembers ? null : DraftTexts::text($section->inMembers ? 'texts.only_members' : 'texts.only_external'));
+        }
+
+        if (! $signature->isEmpty()) {
+            $where = implode(', ', array_filter([$signature->place, $signature->day instanceof DateTimeImmutable ? DraftTexts::day($signature->day) : null]));
+            $entries[] = $this->written('signature', DraftTexts::text('texts.form.signature'), implode("\n", array_filter([...$signature->roles, $where])))
+                ->helperText(DraftTexts::text('texts.signature_space'));
+        }
+
+        return Section::make(DraftTexts::text('texts.section'))
+            ->description($entries === [] ? DraftTexts::text('texts.none') : null)
+            ->schema($entries);
+    }
+
+    private function written(string $name, string $title, string $text): TextEntry
+    {
+        return TextEntry::make('texts_'.$name)->label(ActivityTexts::wrapped($title))->state(ActivityTexts::paragraphs($text));
+    }
+
+    /**
      * @return list<Section>
      */
     private function notices(ActivityReportDraftModel $draft): array
@@ -306,9 +358,9 @@ final readonly class ReportOverview
             ...$draft->upcoming > 0 ? [Callout::make(DraftTexts::choice('notices.upcoming', $draft->upcoming))->description(DraftTexts::text('notices.upcoming_help'))->info()] : [],
             ...$this->sources($draft),
             ...$draft->modules_unreadable ? [$this->notice('modules_unreadable')->danger()] : [],
-            ...$draft->unavailable_modules === [] ? [] : [$this->notice('unavailable_modules', ['modules' => DraftTexts::modules($draft->unavailable_modules)])->danger()],
+            ...$draft->unavailable_modules === [] ? [] : [$this->notice('unavailable_modules', ['modules' => implode(', ', $draft->unavailable_modules)])->danger()],
             ...$this->membership($draft),
-            ...$draft->inactive_modules === [] ? [] : [$this->notice('inactive_modules', ['modules' => DraftTexts::modules($draft->inactive_modules)])->info()],
+            ...$draft->inactive_modules === [] ? [] : [$this->notice('inactive_modules', ['modules' => implode(', ', $draft->inactive_modules)])->info()],
             ...$draft->uninstalled_modules === [] ? [] : [$this->notice('uninstalled_modules', ['modules' => implode(', ', $draft->uninstalled_modules)])->info()],
         ];
 

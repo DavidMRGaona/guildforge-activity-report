@@ -1,0 +1,299 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\ActivityReport\Tests\Feature\Filament;
+
+use App\Application\PeriodActivities\DTOs\ActivityCampaignDTO;
+use App\Application\PeriodActivities\DTOs\PeriodActivityDTO;
+use App\Infrastructure\Persistence\Eloquent\Models\ModuleModel;
+use Filament\Actions\Testing\TestAction;
+use Illuminate\Support\Facades\DB;
+use Livewire\Features\SupportTesting\Testable;
+use Livewire\Livewire;
+use Modules\ActivityReport\Application\Authorization\ActivityReportPermissions;
+use Modules\ActivityReport\Application\Services\ReportClosingServiceInterface;
+use Modules\ActivityReport\Application\Services\ReportTextsServiceInterface;
+use Modules\ActivityReport\Domain\Enums\GenerationProblem;
+use Modules\ActivityReport\Domain\Enums\ReportStatus;
+use Modules\ActivityReport\Domain\Texts\BoardTexts;
+use Modules\ActivityReport\Domain\Texts\Signature;
+use Modules\ActivityReport\Domain\Texts\TextSection;
+use Modules\ActivityReport\Filament\Resources\ActivityReportResource;
+use Modules\ActivityReport\Filament\Resources\ActivityReportResource\Pages\ViewActivityReport;
+use Modules\ActivityReport\Filament\Resources\ActivityReportResource\RelationManagers\ActivitiesRelationManager;
+use Modules\ActivityReport\Filament\Support\ClosingActions;
+use Modules\ActivityReport\Filament\Support\GenerateAction;
+use Modules\ActivityReport\Filament\Support\ReviewActions;
+use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityReportModel;
+use Modules\ActivityReport\Tests\Support\ActsWithReportPermissions;
+use Modules\ActivityReport\Tests\Support\CreatesActivityReports;
+use Modules\ActivityReport\Tests\Support\GeneratesReports;
+use Tests\Support\Modules\ModuleTestCase;
+
+/**
+ * Closing a report in the panel, reading it closed, and reopening it
+ */
+final class CloseReportTest extends ModuleTestCase
+{
+    use ActsWithReportPermissions;
+    use CreatesActivityReports;
+    use GeneratesReports;
+
+    private const string EVENT = '019b0000-0000-7000-8000-0000000000e1';
+
+    protected ?string $moduleName = 'activity-report';
+
+    protected bool $autoEnableModule = true;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        $this->travelTo($this->at('2027-01-20 10:00'));
+        $this->registerOnAdminPanel([ActivityReportResource::class]);
+        $this->fakeWeb();
+        $this->actingAs($this->userWith(ActivityReportPermissions::MANAGE));
+    }
+
+    public function test_it_is_closed_and_offers_nothing_to_change(): void
+    {
+        $report = $this->generated();
+        $this->page($report)
+            ->assertActionHidden(ClosingActions::REOPEN)
+            ->mountAction(ClosingActions::CLOSE)
+            ->assertMountedActionModalSee('Se queda como está ahora')
+            ->assertMountedActionModalDontSee('Antes de cerrarla, revisa esto')
+            ->callMountedAction()
+            ->assertNotified('Memoria cerrada')
+            ->assertRedirect(ActivityReportResource::getUrl('view', ['record' => $report]));
+        $this->assertSame(ReportStatus::Closed, $report->refresh()->status);
+
+        $this->page($report)
+            ->assertSee('Esta memoria está cerrada')
+            ->assertSee('Se cerró el 20/01/2027 10:00.')
+            ->assertActionHidden(GenerateAction::NAME)
+            ->assertActionHidden('texts')
+            ->assertActionHidden('edit')
+            ->assertActionHidden(ClosingActions::CLOSE)
+            ->assertActionVisible(ClosingActions::REOPEN);
+        $rows = $this->activities($report)->set('activeTab', 'games')->assertActionHidden(TestAction::make(ReviewActions::ADD)->table());
+        foreach ([ReviewActions::CORRECT, ReviewActions::HIDE] as $action) {
+            $rows->assertActionHidden(TestAction::make($action)->table($this->stored($report, 'g')));
+        }
+    }
+
+    public function test_one_that_has_to_be_generated_says_so_and_has_nothing_to_press(): void
+    {
+        $report = $this->report('2026');
+        $this->page($report)->mountAction(ClosingActions::CLOSE)
+            ->assertMountedActionModalSee(['Todavía no se puede cerrar', 'La memoria está sin generar.', 'Entendido'])
+            ->assertMountedActionModalDontSee('Cancelar')
+            ->assertMountedActionModalDontSeeHtml('type="submit"')
+            // Called anyway, the service refuses
+            ->callMountedAction()
+            ->assertNotified('No se ha cerrado: antes hay que regenerarla');
+
+        $report = $this->generated();
+        $this->activities($report)->set('activeTab', 'games')->callAction(TestAction::make(ReviewActions::HIDE)->table($this->stored($report, 'g')));
+        $this->page($report)->mountAction(ClosingActions::CLOSE)
+            ->assertMountedActionModalSee('se quedarían en un mínimo más bajo que el real')
+            ->assertMountedActionModalDontSeeHtml('type="submit"');
+
+        $report = $this->generate($report);
+        $report->forceFill(['ends_on' => '2026-11-30'])->save();
+        $this->page($report)->mountAction(ClosingActions::CLOSE)->assertMountedActionModalSee('El periodo ha cambiado');
+        $this->assertSame(0, ActivityReportModel::query()->where('status', ReportStatus::Closed)->count());
+    }
+
+    /**
+     * None of it stops the board, and all of it would stay
+     */
+    public function test_the_dialog_says_what_would_stay_as_it_is(): void
+    {
+        $this->travelTo($this->at('2026-06-15 10:00'));
+        $this->web->read('core.event', 'Eventos', [$this->webEvent(self::EVENT, 'Asamblea')]);
+        $this->web->read('game-tables.table', 'Partidas', [
+            $this->webGame('hidden', 'Oculta', [$this->account()]),
+            $this->webGame('later', 'Por jugar', at: '2026-09-01 18:00'),
+        ]);
+        $report = $this->generate($this->report('2026'));
+        $this->activities($report)->set('activeTab', 'games')->callAction(TestAction::make(ReviewActions::HIDE)->table($this->stored($report, 'hidden')));
+        $this->web->read('game-tables.table', 'Partidas', [$this->webGame('later', 'Por jugar', at: '2026-09-01 18:00')])
+            ->read('game-tables.campaign_session', 'Sesiones', [$this->webSession('hidden', 'Ahora es sesión', [$this->account()], new ActivityCampaignDTO('c1', 'La Marca del Este'))])
+            ->failed('tournaments.tournament', 'Torneos')
+            ->unavailable('tournaments');
+        $report = $this->generate($report);
+        $report->forceFill(['generation_problem' => GenerationProblem::Failed])->save();
+
+        $this->page($report)->mountAction(ClosingActions::CLOSE)
+            ->assertMountedActionModalSee([
+                'Antes de cerrarla, revisa esto',
+                'La última generación no llegó a acabar.',
+                'El periodo termina el 31/12/2026.',
+                'Queda 1 actividad por celebrar',
+                'Vuelve a salir una actividad que habías ocultado o quitado de una edición: "Ahora es sesión".',
+                'No se usa lo que escribiste de una actividad: "Oculta".',
+                'No se sabe cuánta gente asistió a una actividad: "Asamblea".',
+                'La última vez no se pudo leer de la web: Torneos.',
+                'Algún módulo de la web no respondía',
+            ])
+            ->callMountedAction()
+            ->assertNotified('Memoria cerrada');
+
+        // Once closed there is nothing to do about them
+        $this->page($report->refresh())->assertDontSee('Vuelve a salir')->assertDontSee('ya no se usa')->assertDontSee('No se ha podido generar');
+        $this->activities($report)->set('activeTab', 'all')->assertSee('Ahora es sesión')->assertDontSee('La habías ocultado')->assertDontSee('ya no se usa.');
+    }
+
+    /**
+     * On its last day there is still something to do
+     */
+    public function test_the_last_day_of_the_period_is_not_over(): void
+    {
+        $report = $this->generated();
+        foreach ([['2026-12-31 23:30', true], ['2027-01-01 00:10', false]] as [$now, $isSaid]) {
+            $this->travelTo($this->at($now));
+            $page = $this->page($report)->mountAction(ClosingActions::CLOSE);
+            $isSaid ? $page->assertMountedActionModalSee('El periodo termina el 31/12/2026.') : $page->assertMountedActionModalDontSee('El periodo termina');
+        }
+    }
+
+    public function test_many_names_are_cut_short(): void
+    {
+        $this->web->read('core.event', 'Eventos', array_map(fn (int $number): PeriodActivityDTO => $this->webEvent(sprintf('019b0000-0000-7000-8000-0000000000f%d', $number), 'Charla '.$number, at: "2026-03-0{$number} 10:00"), range(1, 7)));
+        $report = $this->generate($this->report('2026'));
+
+        $this->page($report)->mountAction(ClosingActions::CLOSE)
+            ->assertMountedActionModalSee('a 7 actividades: "Charla 1", "Charla 2", "Charla 3", "Charla 4", "Charla 5" y 2 más.');
+    }
+
+    public function test_what_changed_while_the_dialog_was_open_is_not_closed(): void
+    {
+        $report = $this->generated();
+        $page = $this->page($report)->mountAction(ClosingActions::CLOSE);
+        $this->app->make(ReportTextsServiceInterface::class)->save($report->id, 0, new BoardTexts('Mientras tanto'));
+        $page->callMountedAction()->assertNotified('No se ha cerrado: la memoria ha cambiado');
+        $this->assertSame(ReportStatus::Draft, $report->refresh()->status);
+
+        foreach ([[ReportStatus::Generating, 'No se ha cerrado: la memoria se está generando'], [ReportStatus::Closed, 'La memoria ya estaba cerrada']] as [$status, $text]) {
+            $report->forceFill(['status' => ReportStatus::Draft])->save();
+            $page = $this->page($report)->mountAction(ClosingActions::CLOSE);
+            $report->forceFill(['status' => $status, 'generation_id' => $report->id, 'generation_requested_at' => now()])->save();
+            $page->callMountedAction()->assertNotified($text);
+            $this->assertSame($status, $report->refresh()->status);
+        }
+    }
+
+    public function test_reopening_needs_the_box(): void
+    {
+        $report = $this->generated();
+        $this->close($report);
+
+        $this->page($report)->callAction(ClosingActions::REOPEN)->assertHasFormErrors(['confirmation']);
+        $this->page($report)->callAction(ClosingActions::REOPEN, ['confirmation' => false])->assertHasFormErrors(['confirmation']);
+        $this->assertSame(ReportStatus::Closed, $report->refresh()->status);
+
+        $second = $this->page($report)->mountAction(ClosingActions::REOPEN);
+        $this->page($report)->callAction(ClosingActions::REOPEN, ['confirmation' => true])->assertNotified('La memoria vuelve a ser un borrador');
+        $this->assertSame(ReportStatus::Draft, $report->refresh()->status);
+        $second->fillForm(['confirmation' => true])->callMountedAction()->assertNotified('La memoria ya estaba abierta');
+        $this->page($report)->assertActionVisible('texts')->assertActionVisible(ClosingActions::CLOSE);
+    }
+
+    public function test_only_with_the_permission(): void
+    {
+        $report = $this->generated();
+        $closing = $this->page($report)->mountAction(ClosingActions::CLOSE);
+        $this->actingAs($this->userWith());
+        $closing->call('callMountedAction')->assertForbidden();
+        $this->assertSame(ReportStatus::Draft, $report->refresh()->status);
+
+        $this->actingAs($this->userWith(ActivityReportPermissions::MANAGE));
+        $this->close($report);
+        $reopening = $this->page($report)->mountAction(ClosingActions::REOPEN)->fillForm(['confirmation' => true]);
+        $this->actingAs($this->userWith());
+        $reopening->call('callMountedAction')->assertForbidden();
+        $this->assertSame(ReportStatus::Closed, $report->refresh()->status);
+    }
+
+    /**
+     * The website, its modules and its members change, and years go by
+     */
+    public function test_a_closed_report_reads_the_same_whatever_changes_around_it(): void
+    {
+        $member = $this->account();
+        $this->members->member($member);
+        $this->web->read('core.event', 'Eventos', [$this->webEvent(self::EVENT, accounts: [$member, $this->account()])]);
+        $this->web->read('game-tables.table', 'Partidas', [$this->webGame('in', 'De las jornadas', [$member], directors: [$member], eventId: self::EVENT), $this->webGame('g', players: [$member])]);
+        $this->web->read('game-tables.campaign_session', 'Sesiones', [$this->webSession('s', 'Sesión uno', [$member], new ActivityCampaignDTO('c1', 'La Marca del Este'))]);
+        $this->web->failed('tournaments.tournament', 'Torneos')->unavailable('core')->inactive('activity-report');
+        $report = $this->generate($this->report('2026'));
+        $this->app->make(ReportTextsServiceInterface::class)->save($report->id, 0, new BoardTexts('Un buen año', [new TextSection('Bajas', 'Dos')], new Signature(['Presidencia'], 'Madrid', $this->at('2027-01-15 00:00'))));
+        $this->close($report);
+        $before = $this->everythingRead($report);
+        foreach (['Un buen año', 'La Marca del Este', 'Memoria de actividades', 'la propia web', 'Torneos'] as $text) {
+            $this->assertStringContainsString($text, $before);
+        }
+
+        $this->fakeWeb();
+        DB::table('events')->delete();
+        ModuleModel::query()->where('name', 'activity-report')->update(['display_name' => 'Otro nombre']);
+        $this->travel(3)->years();
+
+        $this->assertSame($before, $this->everythingRead($report));
+    }
+
+    /**
+     * The page and every section of its table, without what only the browser reads
+     */
+    private function everythingRead(ActivityReportModel $report): string
+    {
+        $read = $this->text($this->page($report->refresh()));
+        foreach (['events', 'tournaments', 'campaigns', 'games', 'within', 'all'] as $tab) {
+            $read .= "\n".$this->text($this->activities($report)->set('activeTab', $tab));
+        }
+
+        return $read;
+    }
+
+    /**
+     * @param  Testable<covariant \Livewire\Component>  $page
+     */
+    private function text(Testable $page): string
+    {
+        $html = (string) preg_replace('#<(script|style)\b.*?</\1>#s', '', $page->html());
+
+        return trim((string) preg_replace('/\s+/', ' ', html_entity_decode(strip_tags($html))));
+    }
+
+    private function generated(): ActivityReportModel
+    {
+        $this->web->read('game-tables.table', 'Partidas', [$this->webGame('g', players: [$this->account()])]);
+
+        return $this->generate(ActivityReportModel::query()->first() ?? $this->report('2026'));
+    }
+
+    private function close(ActivityReportModel $report): void
+    {
+        $closing = $this->app->make(ReportClosingServiceInterface::class);
+        $closing->close($report->id, $closing->prospect($report->id)->version);
+        $report->refresh();
+    }
+
+    /**
+     * @return Testable<ViewActivityReport>
+     */
+    private function page(ActivityReportModel $report): Testable
+    {
+        return Livewire::test(ViewActivityReport::class, ['record' => $report->getKey()]);
+    }
+
+    /**
+     * @return Testable<ActivitiesRelationManager>
+     */
+    private function activities(ActivityReportModel $report): Testable
+    {
+        return Livewire::test(ActivitiesRelationManager::class, ['ownerRecord' => $report, 'pageClass' => ViewActivityReport::class]);
+    }
+}

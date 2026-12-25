@@ -23,6 +23,7 @@ use Illuminate\Support\HtmlString;
 use Modules\ActivityReport\Application\Services\ActivityReviewServiceInterface;
 use Modules\ActivityReport\Domain\Draft\ActivityKey;
 use Modules\ActivityReport\Domain\Draft\CampaignFigures;
+use Modules\ActivityReport\Domain\Enums\ReportStatus;
 use Modules\ActivityReport\Domain\Review\Edition;
 use Modules\ActivityReport\Domain\Review\ReviewedActivity;
 use Modules\ActivityReport\Domain\Review\ReviewedReport;
@@ -227,8 +228,7 @@ final class ActivitiesRelationManager extends RelationManager
                 TextColumn::make('description')
                     ->label(DraftTexts::text('activities.form.description'))
                     ->state(fn (ActivityReportActivityModel $record): ?string => $this->activity($record)?->review->corrections->description)
-                    // On the text alone, or the line breaks of Filament's own markup would show too
-                    ->formatStateUsing(static fn (string $state): HtmlString => new HtmlString('<span style="white-space: pre-line; overflow-wrap: anywhere">'.e($state).'</span>'))
+                    ->formatStateUsing(static fn (string $state): HtmlString => ActivityTexts::paragraphs($state))
                     ->placeholder('—')
                     ->hiddenFrom('sm')
                     ->extraHeaderAttributes(['style' => 'display: none'])
@@ -370,7 +370,7 @@ final class ActivitiesRelationManager extends RelationManager
         $lines = [
             ...array_map(static fn (string $line): string => '<span class="block">'.e($line).'</span>', array_filter($facts)),
             // The colours of the panel theme, light and dark, which compiles no class of a module
-            ...array_map(static fn (string $line): string => '<span class="block" style="color: light-dark(var(--warning-700), var(--warning-400))">'.e($line).'</span>', ActivityTexts::notices($activity)),
+            ...array_map(static fn (string $line): string => '<span class="block" style="color: light-dark(var(--warning-700), var(--warning-400))">'.e($line).'</span>', ActivityTexts::notices($activity, $this->report()->status === ReportStatus::Closed)),
         ];
 
         return $lines === [] ? null : new HtmlString(implode('', $lines));

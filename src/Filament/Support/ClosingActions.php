@@ -1,0 +1,149 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Modules\ActivityReport\Filament\Support;
+
+use Closure;
+use Filament\Actions\Action;
+use Filament\Forms\Components\Checkbox;
+use Filament\Forms\Components\Hidden;
+use Filament\Notifications\Notification;
+use Filament\Schemas\Components\Callout;
+use Filament\Schemas\Components\Component;
+use Filament\Schemas\Components\UnorderedList;
+use Filament\Support\Enums\Width;
+use Modules\ActivityReport\Application\Services\ReportClosingServiceInterface;
+use Modules\ActivityReport\Domain\Closing\ClosingBlocker;
+use Modules\ActivityReport\Domain\Enums\ReportStatus;
+use Modules\ActivityReport\Domain\Exceptions\ActivityReportNotFoundException;
+use Modules\ActivityReport\Domain\Exceptions\ReportChangedException;
+use Modules\ActivityReport\Domain\Exceptions\ReportLockedException;
+use Modules\ActivityReport\Domain\Exceptions\ReportNotClosedException;
+use Modules\ActivityReport\Domain\Exceptions\ReportNotReadyException;
+use Modules\ActivityReport\Filament\Resources\ActivityReportResource;
+use Modules\ActivityReport\Filament\Resources\ActivityReportResource\Pages\ViewActivityReport;
+use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityReportModel;
+
+/**
+ * «Cerrar» and «Reabrir». The dialog says what would stay as it is, or why it cannot be closed yet, and the
+ * service decides again with the row of the report held: whoever arrives late is told why nothing happens.
+ */
+final class ClosingActions
+{
+    public const string CLOSE = 'closeReport';
+
+    public const string REOPEN = 'reopenReport';
+
+    private const string VERSION = 'version';
+
+    public static function close(): Action
+    {
+        return self::action(self::CLOSE, 'heroicon-o-lock-closed', ReportStatus::Draft)
+            ->modalHeading(static fn (ViewActivityReport $livewire): string => self::text($livewire->closingProspect()->blocker instanceof ClosingBlocker ? 'blocked_heading' : 'close_heading'))
+            ->modalDescription(static fn (ViewActivityReport $livewire): string => ($blocker = $livewire->closingProspect()->blocker) instanceof ClosingBlocker
+                ? self::text('blocked.'.$blocker->value)
+                : self::text('close_description'))
+            ->fillForm(static fn (ViewActivityReport $livewire): array => [self::VERSION => $livewire->closingProspect()->version])
+            ->schema(static fn (ActivityReportModel $record, ViewActivityReport $livewire): array => [Hidden::make(self::VERSION), ...self::notices($record, $livewire)])
+            // With nothing to press: called anyway, the service refuses too
+            ->modalSubmitAction(static fn (Action $action, ViewActivityReport $livewire): Action|false => $livewire->closingProspect()->blocker instanceof ClosingBlocker ? false : $action)
+            ->modalSubmitActionLabel(self::text('close'))
+            ->modalCancelActionLabel(static fn (ViewActivityReport $livewire): ?string => $livewire->closingProspect()->blocker instanceof ClosingBlocker ? self::text('understood') : null)
+            ->action(static function (Action $action, ActivityReportModel $record, array $data): void {
+                $version = is_string($data[self::VERSION] ?? null) ? $data[self::VERSION] : '';
+                self::run($action, $record, static fn (ReportClosingServiceInterface $closing) => $closing->close($record->id, $version), 'closed');
+            });
+    }
+
+    /**
+     * What was final can change again: a dialog with a box to tick
+     */
+    public static function reopen(): Action
+    {
+        return self::action(self::REOPEN, 'heroicon-o-lock-open', ReportStatus::Closed)
+            ->modalHeading(self::text('reopen_heading'))
+            ->modalDescription(self::text('reopen_description'))
+            ->schema([
+                Checkbox::make('confirmation')
+                    ->label(self::text('reopen_confirmation'))
+                    ->accepted()
+                    ->required()
+                    ->validationMessages(array_fill_keys(['accepted', 'required'], self::text('reopen_confirmation_missing'))),
+            ])
+            ->modalSubmitActionLabel(self::text('reopen'))
+            ->action(static function (Action $action, ActivityReportModel $record): void {
+                self::run($action, $record, static fn (ReportClosingServiceInterface $closing) => $closing->reopen($record->id), 'reopened');
+            });
+    }
+
+    /**
+     * Shown in one status. With its dialog open it stays, or Filament would close it without a word when the
+     * report changed meanwhile.
+     */
+    private static function action(string $name, string $icon, ReportStatus $status): Action
+    {
+        return Action::make($name)
+            ->label(self::text($name === self::CLOSE ? 'close' : 'reopen'))
+            ->icon($icon)
+            ->color('gray')
+            ->authorize(static fn (): bool => ActivityReportResource::canViewAny())
+            ->visible(static function (ActivityReportModel $record, ViewActivityReport $livewire) use ($name, $status): bool {
+                $open = array_last($livewire->mountedActions ?? []);
+
+                return $record->status === $status || (is_array($open) && ($open['name'] ?? null) === $name);
+            })
+            ->modalWidth(Width::TwoExtraLarge);
+    }
+
+    /**
+     * @return list<Component>
+     */
+    private static function notices(ActivityReportModel $record, ViewActivityReport $livewire): array
+    {
+        $prospect = $livewire->closingProspect();
+        $notices = $prospect->blocker instanceof ClosingBlocker ? [] : ClosingNotices::of($record, $prospect->reviewed);
+
+        return $notices === [] ? [] : [
+            Callout::make(self::text('notices_heading'))->description(self::text('notices_description'))->warning(),
+            UnorderedList::make(array_map(ActivityTexts::wrapped(...), $notices))->columns(1),
+        ];
+    }
+
+    /**
+     * @param  Closure(ReportClosingServiceInterface): mixed  $write
+     */
+    private static function run(Action $action, ActivityReportModel $record, Closure $write, string $done): void
+    {
+        $refused = null;
+
+        try {
+            $write(resolve(ReportClosingServiceInterface::class));
+        } catch (ReportChangedException) {
+            $refused = 'changed';
+        } catch (ReportNotReadyException) {
+            $refused = 'not_ready';
+        } catch (ReportLockedException $exception) {
+            $refused = $exception->status === ReportStatus::Generating ? 'generating' : 'already_closed';
+        } catch (ReportNotClosedException) {
+            $refused = 'already_open';
+        } catch (ActivityReportNotFoundException) {
+            Notification::make()->warning()->title(DraftTexts::text('notifications.gone'))->send();
+            $action->redirect(ActivityReportResource::getUrl('index'));
+
+            return;
+        }
+
+        $refused === null
+            ? Notification::make()->success()->title(self::text('done.'.$done))->send()
+            : Notification::make()->warning()->persistent()->title(self::text('refused.'.$refused))->body(self::text('refused.'.$refused.'_help'))->send();
+
+        // The whole page again: its table of activities offers other things now
+        $action->redirect(ActivityReportResource::getUrl('view', ['record' => $record]));
+    }
+
+    private static function text(string $key): string
+    {
+        return DraftTexts::text('closing.'.$key);
+    }
+}

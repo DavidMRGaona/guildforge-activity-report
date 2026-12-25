@@ -25,6 +25,7 @@ use Modules\ActivityReport\Domain\Exceptions\ReportLockedException;
 use Modules\ActivityReport\Domain\ValueObjects\ReportPeriod;
 use Modules\ActivityReport\Filament\Resources\ActivityReportResource\Pages\CreateActivityReport;
 use Modules\ActivityReport\Filament\Resources\ActivityReportResource\Pages\EditActivityReport;
+use Modules\ActivityReport\Filament\Resources\ActivityReportResource\Pages\EditReportTexts;
 use Modules\ActivityReport\Filament\Resources\ActivityReportResource\Pages\ListActivityReports;
 use Modules\ActivityReport\Filament\Resources\ActivityReportResource\Pages\ViewActivityReport;
 use Modules\ActivityReport\Filament\Resources\ActivityReportResource\RelationManagers\ActivitiesRelationManager;
@@ -184,6 +185,7 @@ final class ActivityReportResource extends BaseResource
             'create' => CreateActivityReport::route('/create'),
             'view' => ViewActivityReport::route('/{record}'),
             'edit' => EditActivityReport::route('/{record}/edit'),
+            'texts' => EditReportTexts::route('/{record}/textos'),
         ];
     }
 

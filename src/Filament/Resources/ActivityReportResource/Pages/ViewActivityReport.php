@@ -6,12 +6,17 @@ namespace Modules\ActivityReport\Filament\Resources\ActivityReportResource\Pages
 
 use App\Filament\Impersonation\ReadsOnly;
 use Filament\Actions\Action;
+use Filament\Actions\ActionGroup;
 use Filament\Actions\EditAction;
 use Filament\Resources\Pages\ViewRecord;
 use Filament\Schemas\Schema;
+use Filament\Support\Components\Attributes\Unexposed;
 use Livewire\Attributes\On;
+use Modules\ActivityReport\Application\Services\ReportClosingServiceInterface;
+use Modules\ActivityReport\Domain\Closing\ClosingProspect;
 use Modules\ActivityReport\Filament\Resources\ActivityReportResource;
 use Modules\ActivityReport\Filament\Resources\ActivityReportResource\RelationManagers\ActivitiesRelationManager;
+use Modules\ActivityReport\Filament\Support\ClosingActions;
 use Modules\ActivityReport\Filament\Support\DraftTexts;
 use Modules\ActivityReport\Filament\Support\GenerateAction;
 use Modules\ActivityReport\Filament\Support\ReportOverview;
@@ -25,6 +30,9 @@ final class ViewActivityReport extends ViewRecord
     use ExplainsRefusedDeletion;
 
     protected static string $resource = ActivityReportResource::class;
+
+    /** As it stands in this request: what the dialog says and its version are of one reading */
+    private ?ClosingProspect $closing = null;
 
     public function getTitle(): string
     {
@@ -48,14 +56,33 @@ final class ViewActivityReport extends ViewRecord
     public function readAgain(): void {}
 
     /**
-     * @return array<Action>
+     * What closing it now would freeze
+     */
+    #[Unexposed]
+    public function closingProspect(): ClosingProspect
+    {
+        return $this->closing ??= resolve(ReportClosingServiceInterface::class)->prospect((string) $this->getRecord()->getKey());
+    }
+
+    /**
+     * @return array<Action|ActionGroup>
      */
     protected function getHeaderActions(): array
     {
         return [
             GenerateAction::make(),
-            EditAction::make(),
-            ActivityReportResource::deleteAction(),
+            Action::make('texts')
+                ->label(DraftTexts::text('texts.edit'))
+                ->icon('heroicon-o-pencil-square')
+                ->color('gray')
+                ->visible(fn (): bool => ActivityReportResource::canEdit($this->getRecord()))
+                ->url(fn (): string => ActivityReportResource::getUrl('texts', ['record' => $this->getRecord()])),
+            ClosingActions::close(),
+            ClosingActions::reopen(),
+            ActionGroup::make([
+                EditAction::make()->label(DraftTexts::text('actions.edit_period')),
+                ActivityReportResource::deleteAction(),
+            ]),
         ];
     }
 
