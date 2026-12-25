@@ -375,7 +375,7 @@ final class ViewActivityReportTest extends ModuleTestCase
         $menu = array_first($table->getRecordActions());
         $this->assertInstanceOf(ActionGroup::class, $menu);
         $this->assertSame('rowDetails', array_key_first($menu->getFlatActions()));
-        $this->assertSame(['title' => null, 'starts_at' => 'md', 'attendees' => null, 'attendees_members' => 'xl', 'attendees_non_members' => 'xl', 'attendees_no_data' => '2xl', 'volunteers' => 'xl'], array_map(static fn ($column): ?string => $column->getVisibleFrom(), $table->getColumns()));
+        $this->assertSame(['title' => null, 'description' => null, 'starts_at' => 'md', 'attendees' => null, 'attendees_members' => 'xl', 'attendees_non_members' => 'xl', 'attendees_no_data' => '2xl', 'volunteers' => 'xl'], array_map(static fn ($column): ?string => $column->getVisibleFrom(), $table->getColumns()));
     }
 
     /**

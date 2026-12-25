@@ -59,6 +59,11 @@ final class ActivitiesRelationManager extends RelationManager
     /** @var array<string, list<CampaignFigures>> by edition, as they stand in this request */
     private array $campaigns = [];
 
+    /** Asked once per request: every action of every row asks, and saving asks again */
+    private ?bool $mayReview = null;
+
+    private ?bool $isReviewable = null;
+
     public static function getTitle(Model $ownerRecord, string $pageClass): string
     {
         return DraftTexts::text('activities.title');
@@ -123,7 +128,16 @@ final class ActivitiesRelationManager extends RelationManager
     #[Unexposed]
     public function isReviewable(): bool
     {
-        return ActivityReportResource::canEdit($this->report());
+        return $this->isReviewable ??= $this->mayReview() && ActivityReportResource::canEdit($this->report());
+    }
+
+    /**
+     * Whether whoever looks may write about the activities of a report, whatever its status
+     */
+    #[Unexposed]
+    public function mayReview(): bool
+    {
+        return $this->mayReview ??= ActivityReportResource::canViewAny();
     }
 
     #[Unexposed]
@@ -142,6 +156,15 @@ final class ActivitiesRelationManager extends RelationManager
     }
 
     /**
+     * The version of what `activity()` gives, read with it
+     */
+    #[Unexposed]
+    public function version(ActivityReportActivityModel $row): ?string
+    {
+        return $this->reviewed()->version($row->id);
+    }
+
+    /**
      * Somebody wrote about an activity: everything is read again, here and in the rest of the page
      */
     #[Unexposed]
@@ -149,7 +172,9 @@ final class ActivitiesRelationManager extends RelationManager
     {
         $this->reviewed = null;
         $this->campaigns = [];
+        $this->isReviewable = null;
         $this->flushCachedTableRecords();
+        $this->leaveMissingPage();
         $this->dispatch(self::REVIEWED);
     }
 
@@ -161,14 +186,10 @@ final class ActivitiesRelationManager extends RelationManager
         $tabs = [];
 
         foreach (ActivitySection::cases() as $section) {
-            $count = count($this->reviewed()->idsWhere($section->holds(...)));
-
-            if ($count === 0 && ! $section->showsEmpty()) {
-                continue;
-            }
-
+            // Worked out when drawn: what is written in a request changes them after the tabs are made
             $tabs[$section->value] = Tab::make($section->label())
-                ->badge(DraftTexts::number($count))
+                ->hidden(fn (): bool => ! $this->isShown($section))
+                ->badge(fn (): string => DraftTexts::number($this->countOf($section)))
                 ->modifyQueryUsing(fn (Builder $query): Builder => $query->whereKey($this->reviewed()->idsWhere($section->holds(...))));
         }
 
@@ -198,6 +219,20 @@ final class ActivitiesRelationManager extends RelationManager
                     ->state(fn (ActivityReportActivityModel $record): string => $this->activity($record)->facts->title ?? $record->title)
                     ->description($this->description(...))
                     ->searchable(query: $this->search(...))
+                    // An address has no spaces to break at, and would push the rest out of the table
+                    ->extraAttributes(['style' => 'overflow-wrap: anywhere'])
+                    ->wrap(),
+                // Only in the details, where a table has no room for a paragraph. With `hiddenFrom` the details are
+                // offered at every width, and the style hides it below that one too
+                TextColumn::make('description')
+                    ->label(DraftTexts::text('activities.form.description'))
+                    ->state(fn (ActivityReportActivityModel $record): ?string => $this->activity($record)?->review->corrections->description)
+                    // On the text alone, or the line breaks of Filament's own markup would show too
+                    ->formatStateUsing(static fn (string $state): HtmlString => new HtmlString('<span style="white-space: pre-line; overflow-wrap: anywhere">'.e($state).'</span>'))
+                    ->placeholder('—')
+                    ->hiddenFrom('sm')
+                    ->extraHeaderAttributes(['style' => 'display: none'])
+                    ->extraCellAttributes(['style' => 'display: none'])
                     ->wrap(),
                 TextColumn::make('starts_at')
                     ->label(DraftTexts::text('activities.columns.starts_at'))
@@ -226,8 +261,6 @@ final class ActivitiesRelationManager extends RelationManager
             ->headerActions([ReviewActions::add()])
             ->recordActions([ActionGroup::make([RowDetailsAction::make(), ...ReviewActions::ofRow()])])
             ->defaultSort('starts_at')
-            // Without it the pages of a table with ties skip rows and repeat others
-            ->defaultKeySort()
             ->defaultGroup(fn (): ?TableGroup => match ($this->activeTab) {
                 ActivitySection::Campaigns->value => $this->byCampaign(),
                 ActivitySection::Within->value => $this->byParent(),
@@ -240,13 +273,46 @@ final class ActivitiesRelationManager extends RelationManager
 
     private function leaveMissingSection(): bool
     {
-        if ($this->activeTab === null || array_key_exists($this->activeTab, $this->getCachedTabs())) {
+        $section = ActivitySection::tryFrom((string) $this->activeTab);
+
+        if ($this->activeTab === null || ($section instanceof ActivitySection && $this->isShown($section))) {
             return false;
         }
 
         $this->activeTab = ActivitySection::Events->value;
 
         return true;
+    }
+
+    private function isShown(ActivitySection $section): bool
+    {
+        return $section->showsEmpty() || $this->countOf($section) > 0;
+    }
+
+    private function countOf(ActivitySection $section): int
+    {
+        return count($this->reviewed()->idsWhere($section->holds(...)));
+    }
+
+    /**
+     * What was written may have emptied the section or the page that was open: it goes to the last that has
+     * something, instead of saying that there is nothing
+     */
+    private function leaveMissingPage(): void
+    {
+        if ($this->leaveMissingSection()) {
+            $this->resetPage();
+
+            return;
+        }
+
+        $name = $this->getTablePaginationPageName();
+        $perPage = $this->getTableRecordsPerPage();
+        $last = is_numeric($perPage) ? max(1, (int) ceil(($this->getFilteredTableQuery()?->count() ?? 0) / (int) $perPage)) : 1;
+
+        if ($this->getPage($name) > $last) {
+            $this->setPage($last, $name);
+        }
     }
 
     private function filter(): ?ReviewFilter
@@ -315,11 +381,11 @@ final class ActivitiesRelationManager extends RelationManager
         return TableGroup::make('campaign_id')
             ->titlePrefixedWithLabel(false)
             ->orderQueryUsing(static fn (Builder $query): Builder => $query->orderBy('campaign_title')->orderBy('campaign_id'))
-            ->getTitleFromRecordUsing(static fn (ActivityReportActivityModel $record): HtmlString => self::wrapped($record->campaign_title ?? DraftTexts::text('activities.without_campaign')))
+            ->getTitleFromRecordUsing(static fn (ActivityReportActivityModel $record): HtmlString => ActivityTexts::wrapped($record->campaign_title ?? DraftTexts::text('activities.without_campaign')))
             ->getDescriptionFromRecordUsing(function (ActivityReportActivityModel $record): ?HtmlString {
                 $campaign = $record->campaign_id === null ? null : $this->campaign($record->source, $record->campaign_id);
 
-                return $campaign === null ? null : self::wrapped($campaign);
+                return $campaign === null ? null : ActivityTexts::wrapped($campaign);
             });
     }
 
@@ -338,15 +404,7 @@ final class ActivitiesRelationManager extends RelationManager
                         ->whereColumn('holding.id', 'activity_report_activities.parent_id'),
                 )
                 ->orderBy('activity_report_activities.parent_id'))
-            ->getTitleFromRecordUsing(fn (ActivityReportActivityModel $record): HtmlString => self::wrapped($this->titleOfParent($record)));
-    }
-
-    /**
-     * Filament keeps the heading of a group on one line, which widens the table on a phone
-     */
-    private static function wrapped(string $text): HtmlString
-    {
-        return new HtmlString('<span style="white-space: normal">'.e($text).'</span>');
+            ->getTitleFromRecordUsing(fn (ActivityReportActivityModel $record): HtmlString => ActivityTexts::wrapped($this->titleOfParent($record)));
     }
 
     private function titleOfParent(ActivityReportActivityModel $row): string

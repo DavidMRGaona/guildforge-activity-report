@@ -7,7 +7,10 @@ namespace Modules\ActivityReport\Filament\Support;
 use App\Domain\PeriodActivities\AttendanceBasis;
 use App\Domain\PeriodActivities\PeriodActivityAccess;
 use App\Domain\PeriodActivities\PeriodActivityKind;
+use Illuminate\Support\HtmlString;
 use Illuminate\Support\Number;
+use Illuminate\Support\Str;
+use Modules\ActivityReport\Domain\Draft\ActivityKey;
 use Modules\ActivityReport\Domain\Draft\ActivityState;
 use Modules\ActivityReport\Domain\Draft\AttendanceNotice;
 use Modules\ActivityReport\Domain\Review\AttendanceCorrection;
@@ -77,11 +80,19 @@ final class ActivityTexts
         }
 
         if ($activity->isHidden) {
-            $lines[] = DraftTexts::text($activity->review->isHidden ? 'activities.review.hidden' : 'activities.review.hidden_with_parent');
+            $lines[] = DraftTexts::text(match (true) {
+                $activity->review->isHidden => 'activities.review.hidden',
+                $activity->formerEvent instanceof ActivityKey => 'activities.review.hidden_with_gone_event',
+                default => 'activities.review.hidden_with_parent',
+            });
         } elseif ($activity->editions === [] && $activity->counts) {
             $lines[] = DraftTexts::text('activities.review.in_none');
         } elseif (count($activity->editions) === 1) {
             $lines[] = DraftTexts::text($activity->isShownIn(Edition::Members) ? 'activities.review.only_members' : 'activities.review.only_external');
+        }
+
+        if ($activity->formerEvent instanceof ActivityKey && ! $activity->isHidden) {
+            $lines[] = DraftTexts::text('activities.review.as_gone_event');
         }
 
         if ($activity->isKept()) {
@@ -93,7 +104,13 @@ final class ActivityTexts
             'web' => self::webValue($activity, $field),
         ]), $activity->review->corrections->fields());
 
-        return $corrected === [] ? $lines : [...$lines, DraftTexts::text('activities.review.corrected', ['fields' => implode(', ', $corrected)])];
+        if ($corrected !== []) {
+            $lines[] = DraftTexts::text('activities.review.corrected', ['fields' => implode(', ', $corrected)]);
+        }
+
+        $description = $activity->review->corrections->description;
+
+        return $description === null ? $lines : [...$lines, DraftTexts::text('activities.review.description', ['text' => Str::limit(Str::squish($description), 80)])];
     }
 
     /**
@@ -109,6 +126,10 @@ final class ActivityTexts
 
         if ($activity->hasUnusedInput()) {
             $notices[] = self::notice('unused_input');
+        }
+
+        if ($activity->web->hasEscaped && $activity->counts) {
+            $notices[] = self::notice('escaped');
         }
 
         $changed = $activity->review->changedOnTheWeb($activity->web);
@@ -160,6 +181,15 @@ final class ActivityTexts
     public static function field(CorrectedField $field): string
     {
         return DraftTexts::text('activities.review.fields.'.$field->value);
+    }
+
+    /**
+     * For a heading or a help text: Filament breaks no word of them, and keeps the heading of a group on one
+     * line, so an address would widen the table or go out of the dialog
+     */
+    public static function wrapped(string $text): HtmlString
+    {
+        return new HtmlString('<span style="white-space: normal; overflow-wrap: anywhere">'.e($text).'</span>');
     }
 
     private static function notice(string $key): string

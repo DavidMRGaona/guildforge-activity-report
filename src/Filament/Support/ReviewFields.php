@@ -15,6 +15,7 @@ use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Section;
+use Illuminate\Support\HtmlString;
 use Modules\ActivityReport\Application\DTOs\ActivityByHandDTO;
 use Modules\ActivityReport\Application\DTOs\ActivityReviewDTO;
 use Modules\ActivityReport\Domain\Exceptions\InvalidCorrectionException;
@@ -187,15 +188,16 @@ final class ReviewFields
             CorrectionProblem::WithoutTitle => 'title',
             CorrectionProblem::NoEdition => 'editions',
             CorrectionProblem::OutOfPeriod, CorrectionProblem::StillToCome => 'starts_at',
-            CorrectionProblem::EndsBeforeItStarts => 'ends_at',
+            CorrectionProblem::EndsBeforeItStarts, CorrectionProblem::TooLong => 'ends_at',
+            CorrectionProblem::PriceDecimals => 'member_price',
         };
     }
 
-    private static function web(ReviewedActivity $activity, CorrectedField $field): string
+    private static function web(ReviewedActivity $activity, CorrectedField $field): HtmlString
     {
         $web = self::text('web', ['value' => ActivityTexts::webValue($activity, $field)]);
 
-        return in_array($field, $activity->review->changedOnTheWeb($activity->web), true) ? $web.' '.self::text('web_changed') : $web;
+        return ActivityTexts::wrapped(in_array($field, $activity->review->changedOnTheWeb($activity->web), true) ? $web.' '.self::text('web_changed') : $web);
     }
 
     private static function title(): TextInput
@@ -242,7 +244,7 @@ final class ReviewFields
 
     private static function price(string $name): TextInput
     {
-        return TextInput::make($name)->label(self::text($name))->numeric()->step(0.01)->minValue(0)->maxValue(self::MAX_EUROS)->suffix('€');
+        return TextInput::make($name)->label(self::text($name))->numeric()->step(0.01)->rule('decimal:0,2')->validationMessages(['decimal' => self::text('problems.price_decimals')])->minValue(0)->maxValue(self::MAX_EUROS)->suffix('€');
     }
 
     private static function access(): Select
@@ -304,13 +306,23 @@ final class ReviewFields
     }
 
     /**
+     * Never rounded: half a cent is refused, here too if the field let it through
+     *
      * @param  array<array-key, mixed>  $data
+     *
+     * @throws InvalidCorrectionException
      */
     private static function cents(array $data, string $key): ?int
     {
         $value = self::string($data, $key);
 
-        return $value === null ? null : (int) round((float) $value * 100);
+        if ($value === null) {
+            return null;
+        }
+
+        return preg_match('/^-?\d+(?:\.\d{1,2})?$/D', $value) === 1
+            ? (int) round((float) $value * 100)
+            : throw InvalidCorrectionException::because(CorrectionProblem::PriceDecimals);
     }
 
     /**

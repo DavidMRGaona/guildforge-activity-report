@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace Modules\ActivityReport\Tests\Feature\Filament;
 
 use App\Application\PeriodActivities\DTOs\ActivityCampaignDTO;
+use App\Application\PeriodActivities\DTOs\PeriodActivityDTO;
 use App\Domain\Impersonation\Enums\ImpersonationMode;
 use App\Domain\PeriodActivities\PeriodActivityAccess;
 use App\Infrastructure\Impersonation\ImpersonationContext;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Filament\Actions\Testing\TestAction;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use Modules\ActivityReport\Application\Authorization\ActivityReportPermissions;
@@ -86,6 +88,143 @@ final class ReviewActivitiesTest extends ModuleTestCase
             ->assertTableColumnFormattedStateSet('title', 'Jornadas', $event)
             ->assertTableColumnFormattedStateSet('attendees', '2', $event)
             ->assertDontSee('Corregido:');
+    }
+
+    public function test_the_counters_follow_every_change_at_once(): void
+    {
+        $this->web->read('core.event', 'Eventos', [$this->webEvent(self::EVENT, accounts: [$this->account()])]);
+        $this->web->read('game-tables.table', 'Partidas', [$this->webGame('g1', 'Uno', [$this->account()]), $this->webGame('g2', 'Dos', [$this->account()])]);
+        $report = $this->generate($this->report('2026'));
+        $counters = function (Testable $page): array {
+            preg_match_all('#<button[^>]*class="[^"]*fi-tabs-item[^"]*".*?</button>#s', $page->html(), $tabs);
+
+            return array_map(static fn (string $tab): string => trim((string) preg_replace('/\s+/', ' ', strip_tags($tab))), $tabs[0]);
+        };
+
+        $page = $this->activities($report)->set('activeTab', 'games');
+        $this->assertSame(['Eventos 1', 'Torneos 0', 'Campañas 0', 'Partidas 2', 'Todas 3'], $counters($page));
+        $page->callAction(TestAction::make(ReviewActions::HIDE)->table($this->stored($report, 'g1')));
+        $this->assertSame(['Eventos 1', 'Torneos 0', 'Campañas 0', 'Partidas 1', 'Todas 3'], $counters($page));
+        $page->callAction(TestAction::make(ReviewActions::ADD)->table(), $this->talk());
+        $this->assertSame(['Eventos 2', 'Torneos 0', 'Campañas 0', 'Partidas 1', 'Todas 4'], $counters($page));
+        $page->set('activeTab', 'events')->callAction(TestAction::make(ReviewActions::DELETE)->table($report->activities()->where('source', 'manual')->sole()), ['confirmation' => true]);
+        $this->assertSame(['Eventos 1', 'Torneos 0', 'Campañas 0', 'Partidas 1', 'Todas 3'], $counters($page));
+    }
+
+    public function test_a_page_or_a_section_left_empty_gives_way_to_one_with_something(): void
+    {
+        $games = array_map(fn (int $number): PeriodActivityDTO => $this->webGame('g'.$number, 'Partida '.$number, [$this->account()], at: '2026-03-'.($number + 10).' 11:00'), range(1, 6));
+        $this->web->read('game-tables.table', 'Partidas', $games);
+        $report = $this->generate($this->report('2026'));
+        $page = $this->activities($report)->set('activeTab', 'games')->set('tableRecordsPerPage', 5);
+        $page->call('gotoPage', 2, $page->instance()->getTablePaginationPageName());
+        $this->assertSame(['Partida 6'], $this->titles($page));
+
+        $page->callAction(TestAction::make(ReviewActions::HIDE)->table($this->stored($report, 'g6')));
+        $page->assertCountTableRecords(5)->assertSee('Partida 1')->assertSee('Partida 5');
+
+        // The only one of its section is kept: the section goes, and the first one opens
+        $this->web->read('game-tables.table', 'Partidas', array_slice($games, 1));
+        $report = $this->generate($report);
+        $this->activities($report)->set('activeTab', 'apart')->assertCountTableRecords(1)
+            ->callAction(TestAction::make(ReviewActions::KEEP)->table($this->stored($report, 'g1')))
+            ->assertSet('activeTab', 'events');
+    }
+
+    public function test_a_long_word_never_widens_the_table_and_nothing_written_is_html(): void
+    {
+        $report = $this->jornadas();
+        $event = $this->stored($report, self::EVENT);
+        $address = 'https://ejemplo.test/'.str_repeat('a', 200);
+        $page = $this->activities($report)
+            ->callAction(TestAction::make(ReviewActions::CORRECT)->table($event), ['title' => '<i>Título</i>', 'place' => $address.'<img src=x onerror=alert(1)>', 'description' => "Con <b>merienda</b>\nY rifa"]);
+
+        $page->assertSee('<i>Título</i>')
+            ->assertSee('Descripción: Con <b>merienda</b> Y rifa')
+            ->assertDontSeeHtml('<i>Título')
+            ->assertDontSeeHtml('<img src=x')
+            ->assertDontSeeHtml('<b>merienda')
+            ->assertSeeHtml('overflow-wrap: anywhere');
+
+        $page->mountAction(TestAction::make('rowDetails')->table($event))
+            ->assertMountedActionModalSee("Con <b>merienda</b>\nY rifa")
+            ->assertMountedActionModalSee($address)
+            ->assertMountedActionModalDontSeeHtml('<b>merienda')
+            ->assertMountedActionModalSeeHtml('white-space: pre-line; overflow-wrap: anywhere');
+    }
+
+    public function test_a_description_alone_is_a_correction(): void
+    {
+        $report = $this->jornadas();
+        $this->activities($report)->callAction(TestAction::make(ReviewActions::CORRECT)->table($this->stored($report, self::EVENT)), ['description' => 'Con merienda']);
+
+        $this->activities($report)->filterTable('review', 'corrected')->assertCountTableRecords(1)->assertSee('Descripción: Con merienda');
+    }
+
+    public function test_figures_and_texts_have_a_limit(): void
+    {
+        $report = $this->jornadas();
+        $event = $this->stored($report, self::EVENT);
+        $fits = ['title' => str_repeat('á', 255), 'place' => str_repeat('á', 255), 'description' => str_repeat('á', 1000), 'attendees' => 1_000_000, 'volunteers' => 1_000_000, 'member_price' => '100000', 'non_member_price' => '0.05'];
+
+        foreach (['title' => str_repeat('á', 256), 'place' => str_repeat('á', 256), 'description' => str_repeat('á', 1001), 'attendees' => 1_000_001, 'volunteers' => 1_000_001, 'member_price' => '100000.01', 'non_member_price' => '1.005'] as $field => $value) {
+            $this->activities($report)->callAction(TestAction::make(ReviewActions::CORRECT)->table($event), [...$fits, $field => $value])->assertHasFormErrors([$field]);
+        }
+        $this->assertSame(0, ActivityReportReviewModel::query()->count());
+
+        $this->activities($report)->callAction(TestAction::make(ReviewActions::CORRECT)->table($event), $fits)->assertHasNoFormErrors();
+        $this->assertSame([10_000_000, 5], [ActivityReportReviewModel::query()->sole()->member_price_cents, ActivityReportReviewModel::query()->sole()->non_member_price_cents]);
+    }
+
+    public function test_what_goes_with_a_gone_event_says_so(): void
+    {
+        $report = $this->jornadas(withGame: true);
+        $event = $this->stored($report, self::EVENT);
+        $this->activities($report)->callAction(TestAction::make(ReviewActions::HIDE)->table($event));
+        $this->web->read('core.event', 'Eventos', []);
+        $report = $this->generate($report);
+        $this->activities($report)->set('activeTab', 'all')->assertSee('Oculta con su evento, que ya no está en la web.');
+
+        $this->web->read('game-tables.table', 'Partidas', [$this->webGame('inside', 'De las jornadas', [$this->account()])]);
+        $report = $this->generate($report);
+        $page = $this->activities($report)->filterTable('review', 'with_notice')->assertSee('Estaba dentro de una actividad que habías ocultado');
+        $page->callAction(TestAction::make(ReviewActions::HIDE)->table($this->stored($report, 'inside')))->assertDontSee('Estaba dentro de una actividad');
+    }
+
+    public function test_only_for_members_with_a_gone_event_says_so(): void
+    {
+        $report = $this->jornadas(withGame: true);
+        $this->activities($report)->callAction(TestAction::make(ReviewActions::CORRECT)->table($this->stored($report, self::EVENT)), ['editions' => ['members']]);
+        $this->web->read('core.event', 'Eventos', []);
+        $report = $this->generate($report);
+
+        $this->activities($report)->set('activeTab', 'games')
+            ->assertSee('Solo sale en la edición para socios.')
+            ->assertSee('Es la edición que se eligió para su evento, que ya no está en la web.');
+    }
+
+    /**
+     * Every action of every row asks who may: once per request is enough to draw them, never to write
+     */
+    public function test_who_may_write_is_asked_once_to_draw_and_again_to_write(): void
+    {
+        $this->web->read('game-tables.table', 'Partidas', array_map(fn (int $number): PeriodActivityDTO => $this->webGame('g'.$number, players: [$this->account()]), range(1, 8)));
+        $report = $this->generate($this->report('2026'));
+        $asked = 0;
+        Gate::before(static function (UserModel $user, string $ability) use (&$asked): void {
+            $asked++;
+        });
+        $this->activities($report)->set('activeTab', 'games');
+        $withEight = $asked;
+        ActivityReportActivityModel::query()->where('source_id', '!=', 'g1')->delete();
+        $asked = 0;
+        $this->activities($report)->set('activeTab', 'games');
+        $this->assertSame($asked, $withEight);
+
+        // Remembered as allowed, and no longer so when it is about to be written
+        Gate::before(static fn (): ?bool => array_any(debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS), static fn (array $call): bool => ($call['class'] ?? null) === ReviewActions::class && $call['function'] === 'run') ? false : null);
+        $this->activities($report)->set('activeTab', 'games')->call('mountAction', ReviewActions::HIDE, [], ['table' => true, 'recordKey' => $this->stored($report, 'g1')->id])->assertForbidden();
+        $this->assertSame(0, ActivityReportReviewModel::query()->count());
     }
 
     public function test_the_split_has_to_add_up(): void

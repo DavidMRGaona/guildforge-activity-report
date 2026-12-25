@@ -26,7 +26,8 @@ enum ReviewFilter: string
     {
         return match ($this) {
             self::WithNotice => ! $activity->isHidden && ActivityTexts::notices($activity) !== [],
-            self::Corrected => $activity->review->corrections->fields() !== [],
+            // Of one added by hand they are not corrections: it is written whole
+            self::Corrected => ! $activity->isByHand() && ($activity->review->corrections->fields() !== [] || $activity->review->corrections->description !== null),
             self::ByHand => $activity->isByHand(),
             self::Hidden => $activity->isHidden,
             self::Unused => $activity->hasUnusedInput(),

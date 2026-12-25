@@ -11,6 +11,7 @@ use Filament\Forms\Components\Hidden;
 use Filament\Notifications\Notification;
 use Filament\Support\Enums\Width;
 use Filament\Support\Exceptions\Halt;
+use Illuminate\Support\HtmlString;
 use Illuminate\Validation\ValidationException;
 use Modules\ActivityReport\Application\Services\ActivityReviewServiceInterface;
 use Modules\ActivityReport\Domain\Enums\ReportStatus;
@@ -100,7 +101,8 @@ final class ReviewActions
 
     private static function keep(): Action
     {
-        return self::atOnce(self::KEEP, 'heroicon-o-bookmark', static fn (ReviewedActivity $activity): bool => $activity->canBeKept() && ! $activity->isKept(), static fn (ActivityReviewServiceInterface $reviews, ActivityReportActivityModel $row, string $version) => $reviews->keep($row->report_id, $row->id, $version), 'kept');
+        return self::atOnce(self::KEEP, 'heroicon-o-bookmark', static fn (ReviewedActivity $activity): bool => $activity->canBeKept() && ! $activity->isKept(), static fn (ActivityReviewServiceInterface $reviews, ActivityReportActivityModel $row, string $version) => $reviews->keep($row->report_id, $row->id, $version), 'kept')
+            ->tooltip(self::text('keep_help'));
     }
 
     private static function letGo(): Action
@@ -117,10 +119,11 @@ final class ReviewActions
             ->color('danger')
             ->visible(self::isOpenOr(static fn (ReviewedActivity $activity): bool => $activity->isByHand()))
             ->requiresConfirmation()
-            ->modalHeading(self::text('deleteByHand_heading'))
+            // Its name as it is now, which is what is deleted
+            ->modalHeading(static fn (ActivityReportActivityModel $record, ActivitiesRelationManager $livewire): HtmlString => ActivityTexts::wrapped(DraftTexts::text('activities.actions.deleteByHand_heading', ['activity' => $livewire->activity($record)->facts->title ?? ''])))
             ->modalDescription(self::text('deleteByHand_help'))
             ->modalSubmitActionLabel(self::text('deleteByHand'))
-            ->fillForm(static fn (ActivityReportActivityModel $record): array => [ReviewFields::VERSION => self::versionOf($record)])
+            ->fillForm(static fn (ActivityReportActivityModel $record, ActivitiesRelationManager $livewire): array => [ReviewFields::VERSION => $livewire->version($record)])
             ->schema([
                 Hidden::make(ReviewFields::VERSION),
                 Checkbox::make('confirmation')
@@ -139,9 +142,9 @@ final class ReviewActions
         return self::action($name, 'heroicon-o-pencil-square')
             ->slideOver()
             ->modalWidth(Width::TwoExtraLarge)
-            ->modalHeading(static fn (ActivityReportActivityModel $record, ActivitiesRelationManager $livewire): string => $livewire->activity($record)->facts->title ?? '')
+            ->modalHeading(static fn (ActivityReportActivityModel $record, ActivitiesRelationManager $livewire): HtmlString => ActivityTexts::wrapped($livewire->activity($record)->facts->title ?? ''))
             ->fillForm(static fn (ActivityReportActivityModel $record, ActivitiesRelationManager $livewire): array => ($activity = $livewire->activity($record)) instanceof ReviewedActivity
-                ? ReviewFields::fill($activity, self::versionOf($record))
+                ? ReviewFields::fill($activity, $livewire->version($record))
                 : [])
             ->modalSubmitActionLabel(self::text('save'));
     }
@@ -158,8 +161,8 @@ final class ReviewActions
         return self::action($name, $icon)
             ->visible(self::isOpenOr($isOffered))
             ->action(static function (ActivityReportActivityModel $record, ActivitiesRelationManager $livewire) use ($write, $done): void {
-                self::run($livewire, static function (ActivityReviewServiceInterface $reviews) use ($record, $write): void {
-                    $write($reviews, $record, (string) self::versionOf($record));
+                self::run($livewire, static function (ActivityReviewServiceInterface $reviews) use ($livewire, $record, $write): void {
+                    $write($reviews, $record, (string) $livewire->version($record));
                 }, $done);
             });
     }
@@ -170,7 +173,7 @@ final class ReviewActions
             ->label(self::text($name))
             ->icon($icon)
             ->color('gray')
-            ->authorize(static fn (): bool => ActivityReportResource::canViewAny());
+            ->authorize(static fn (ActivitiesRelationManager $livewire): bool => $livewire->mayReview());
     }
 
     /**
@@ -203,6 +206,9 @@ final class ReviewActions
      */
     private static function run(ActivitiesRelationManager $livewire, Closure $write, string $done): void
     {
+        // Asked now and not remembered, whatever was shown
+        abort_unless(ActivityReportResource::canViewAny(), 403);
+
         try {
             $write(resolve(ActivityReviewServiceInterface::class));
         } catch (InvalidCorrectionException $refused) {
@@ -221,7 +227,7 @@ final class ReviewActions
         }
 
         $livewire->reviewChanged();
-        Notification::make()->success()->title(self::text('done.'.$done))->send();
+        Notification::make()->success()->title(self::text('done.'.$done))->body($done === 'kept' ? self::text('keep_help') : null)->send();
     }
 
     /**
@@ -232,11 +238,6 @@ final class ReviewActions
         $livewire->reviewChanged();
         Notification::make()->danger()->persistent()->title(self::text('refused.'.$why))->body(self::text('refused.'.$why.'_help'))->send();
         throw new Halt;
-    }
-
-    private static function versionOf(ActivityReportActivityModel $row): ?string
-    {
-        return resolve(ActivityReviewServiceInterface::class)->version($row->report_id, $row->id);
     }
 
     /**

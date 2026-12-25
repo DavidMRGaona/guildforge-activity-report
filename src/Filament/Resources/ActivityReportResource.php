@@ -141,8 +141,7 @@ final class ActivityReportResource extends BaseResource
             ])
             ->recordUrl(static fn (ActivityReportModel $record): string => self::getUrl('view', ['record' => $record]))
             ->poll(static fn (): ?string => ActivityReportModel::query()->where('status', ReportStatus::Generating)->exists() ? '10s' : null)
-            ->defaultSort('starts_on', 'desc')
-            ->defaultKeySort();
+            ->defaultSort('starts_on', 'desc');
     }
 
     /**
