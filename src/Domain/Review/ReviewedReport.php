@@ -25,7 +25,7 @@ final readonly class ReviewedReport
         private array $keys = [],
         private array $distinct = [],
         private array $campaigns = [],
-        private ?DateTimeImmutable $generatedAt = null,
+        public ?DateTimeImmutable $generatedAt = null,
         public ?ReportPeriod $period = null,
     ) {}
 

@@ -4,12 +4,11 @@ declare(strict_types=1);
 
 namespace Modules\ActivityReport\Filament\Support;
 
-use App\Application\Services\TimezoneServiceInterface;
 use Closure;
+use Modules\ActivityReport\Domain\Closing\ClosingProspect;
 use Modules\ActivityReport\Domain\Draft\SourceOutcome;
 use Modules\ActivityReport\Domain\Enums\GenerationProblem;
 use Modules\ActivityReport\Domain\Review\ReviewedActivity;
-use Modules\ActivityReport\Domain\Review\ReviewedReport;
 use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityReportDraftModel;
 use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityReportModel;
 
@@ -22,17 +21,17 @@ final readonly class ClosingNotices
     private function __construct(
         private ActivityReportModel $report,
         private ActivityReportDraftModel $draft,
-        private ReviewedReport $reviewed,
+        private ClosingProspect $prospect,
     ) {}
 
     /**
      * @return list<string>
      */
-    public static function of(ActivityReportModel $report, ReviewedReport $reviewed): array
+    public static function of(ActivityReportModel $report, ClosingProspect $prospect): array
     {
         $draft = $report->draft()->first();
 
-        return $draft instanceof ActivityReportDraftModel ? new self($report, $draft, $reviewed)->all() : [];
+        return $draft instanceof ActivityReportDraftModel ? new self($report, $draft, $prospect)->all() : [];
     }
 
     /**
@@ -41,12 +40,11 @@ final readonly class ClosingNotices
     private function all(): array
     {
         $problem = $this->report->problem();
-        $lastDay = $this->report->ends_on->format('Y-m-d');
         $failed = array_column(array_filter($this->draft->sources, static fn (array $source): bool => SourceOutcome::from($source['outcome']) !== SourceOutcome::Read), 'label');
 
         return array_values(array_filter([
             $problem instanceof GenerationProblem ? $this->say('failed') : null,
-            $lastDay >= resolve(TimezoneServiceInterface::class)->today()->format('Y-m-d') ? $this->say('not_over', ['day' => DraftTexts::day($this->report->ends_on)]) : null,
+            $this->prospect->isOver ? null : $this->say('not_over', ['day' => DraftTexts::day($this->report->ends_on), 'generated' => DraftTexts::moment($this->prospect->generatedAt)]),
             $this->draft->upcoming > 0 ? DraftTexts::choice('closing.notices.upcoming', $this->draft->upcoming) : null,
             $this->naming('escaped', static fn (ReviewedActivity $activity): bool => $activity->web->hasEscaped),
             $this->naming('unused_input', static fn (ReviewedActivity $activity): bool => $activity->hasUnusedInput()),
@@ -62,7 +60,7 @@ final readonly class ClosingNotices
      */
     private function naming(string $key, Closure $isAbout): ?string
     {
-        $titles = array_map(fn (string $id): string => (string) $this->reviewed->activity($id)?->facts->title, $this->reviewed->idsWhere($isAbout));
+        $titles = array_map(fn (string $id): string => (string) $this->prospect->reviewed->activity($id)?->facts->title, $this->prospect->reviewed->idsWhere($isAbout));
 
         return $titles === [] ? null : DraftTexts::choice('closing.notices.'.$key, count($titles), ['activities' => DraftTexts::names($titles)]);
     }

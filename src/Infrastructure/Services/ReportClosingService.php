@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\ActivityReport\Infrastructure\Services;
 
+use App\Application\Services\TimezoneServiceInterface;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Modules\ActivityReport\Application\Services\ReportClosingServiceInterface;
@@ -27,6 +28,7 @@ final readonly class ReportClosingService implements ReportClosingServiceInterfa
         private ActivityReportRepositoryInterface $reports,
         private TextsRepositoryInterface $texts,
         private ReviewRepositoryInterface $reviews,
+        private TimezoneServiceInterface $timezones,
     ) {}
 
     public function prospect(string $reportId): ClosingProspect
@@ -68,6 +70,12 @@ final readonly class ReportClosingService implements ReportClosingServiceInterfa
      */
     private function prospectOf(ActivityReport $report): ClosingProspect
     {
-        return ClosingProspect::of($report, $this->texts->of($report->id), $this->reviews->report($report->id));
+        return ClosingProspect::of(
+            $report,
+            $this->texts->of($report->id),
+            $this->reviews->report($report->id),
+            $this->timezones->displayDayRange($report->period->endsOn->format('Y-m-d'))[1],
+            Carbon::now()->toDateTimeImmutable(),
+        );
     }
 }

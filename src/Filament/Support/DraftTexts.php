@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\ActivityReport\Filament\Support;
 
+use App\Application\Services\TimezoneServiceInterface;
 use DateTimeInterface;
 use Illuminate\Support\Number;
 
@@ -28,6 +29,14 @@ final class DraftTexts
     public static function day(DateTimeInterface $day): string
     {
         return $day->format('d/m/Y');
+    }
+
+    /**
+     * An instant where people see it; nothing when there is none
+     */
+    public static function moment(?DateTimeInterface $instant): string
+    {
+        return $instant instanceof DateTimeInterface ? resolve(TimezoneServiceInterface::class)->format($instant) : '';
     }
 
     /**

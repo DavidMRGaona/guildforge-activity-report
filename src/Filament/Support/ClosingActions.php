@@ -42,7 +42,7 @@ final class ClosingActions
         return self::action(self::CLOSE, 'heroicon-o-lock-closed', ReportStatus::Draft)
             ->modalHeading(static fn (ViewActivityReport $livewire): string => self::text($livewire->closingProspect()->blocker instanceof ClosingBlocker ? 'blocked_heading' : 'close_heading'))
             ->modalDescription(static fn (ViewActivityReport $livewire): string => ($blocker = $livewire->closingProspect()->blocker) instanceof ClosingBlocker
-                ? self::text('blocked.'.$blocker->value)
+                ? DraftTexts::text('closing.blocked.'.$blocker->value, ['date' => DraftTexts::moment($livewire->closingProspect()->generatedAt)])
                 : self::text('close_description'))
             ->fillForm(static fn (ViewActivityReport $livewire): array => [self::VERSION => $livewire->closingProspect()->version])
             ->schema(static fn (ActivityReportModel $record, ViewActivityReport $livewire): array => [Hidden::make(self::VERSION), ...self::notices($record, $livewire)])
@@ -102,7 +102,7 @@ final class ClosingActions
     private static function notices(ActivityReportModel $record, ViewActivityReport $livewire): array
     {
         $prospect = $livewire->closingProspect();
-        $notices = $prospect->blocker instanceof ClosingBlocker ? [] : ClosingNotices::of($record, $prospect->reviewed);
+        $notices = $prospect->blocker instanceof ClosingBlocker ? [] : ClosingNotices::of($record, $prospect);
 
         return $notices === [] ? [] : [
             Callout::make(self::text('notices_heading'))->description(self::text('notices_description'))->warning(),

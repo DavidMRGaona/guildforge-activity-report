@@ -20,10 +20,17 @@ final readonly class ClosingProspect
         public string $version,
         public ?ClosingBlocker $blocker,
         public ReviewedReport $reviewed,
+        public ?DateTimeImmutable $generatedAt,
+        public bool $isOver,
     ) {}
 
-    public static function of(ActivityReport $report, BoardTexts $texts, ReviewedReport $reviewed): self
+    /**
+     * @param  DateTimeImmutable  $end  the first instant after the period, where people see it
+     */
+    public static function of(ActivityReport $report, BoardTexts $texts, ReviewedReport $reviewed, DateTimeImmutable $end, DateTimeImmutable $now): self
     {
+        $isOver = $now >= $end;
+
         return new self(
             hash('sha256', implode("\n", [
                 // Its period too can be edited, and until it is generated again that is a blocker
@@ -32,12 +39,15 @@ final readonly class ClosingProspect
                 $reviewed->fingerprint(),
             ])),
             match (true) {
-                ! $report->generatedAt instanceof DateTimeImmutable => ClosingBlocker::NeverGenerated,
+                ! $reviewed->generatedAt instanceof DateTimeImmutable => ClosingBlocker::NeverGenerated,
                 $reviewed->period?->equals($report->period) !== true => ClosingBlocker::PeriodChanged,
+                $isOver && $reviewed->generatedAt < $end => ClosingBlocker::GeneratedBeforeTheEnd,
                 array_any(Edition::cases(), static fn (Edition $edition): bool => $reviewed->totals($edition)->outdated) => ClosingBlocker::Outdated,
                 default => null,
             },
             $reviewed,
+            $reviewed->generatedAt,
+            $isOver,
         );
     }
 }

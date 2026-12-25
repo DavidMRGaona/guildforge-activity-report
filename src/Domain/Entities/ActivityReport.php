@@ -70,7 +70,8 @@ final class ActivityReport
     }
 
     /**
-     * Final until it is reopened. If its last generation went wrong, it is closed with what it had.
+     * Final until it is reopened. If its last generation went wrong, it is closed with what it had, and that
+     * is still known once it is reopened.
      *
      * @throws ReportLockedException unless it is a draft
      */
@@ -82,7 +83,6 @@ final class ActivityReport
 
         $this->status = ReportStatus::Closed;
         $this->closedAt = $now;
-        $this->problem = null;
     }
 
     /**

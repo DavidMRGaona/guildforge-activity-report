@@ -145,6 +145,41 @@ final class ReportClosingTest extends ModuleTestCase
     }
 
     /**
+     * Generated on the first of December and closed in February, all of December would be missing
+     */
+    public function test_one_generated_before_its_period_ended_is_not_closed_once_it_has(): void
+    {
+        // In the zone people see the year ends an hour before it does in UTC
+        $this->travelTo($this->at('2026-12-31 23:59'));
+        $report = $this->generate($this->report('2026'));
+        $prospect = $this->closing()->prospect($report->id);
+        $this->assertSame([null, false], [$prospect->blocker, $prospect->isOver]);
+
+        $this->travelTo($this->at('2027-01-01 00:00'));
+        $this->assertTrue($this->closing()->prospect($report->id)->isOver);
+        $this->assertBlockedBy(ClosingBlocker::GeneratedBeforeTheEnd, $report);
+
+        $report = $this->generate($report);
+        $this->assertNull($this->closing()->prospect($report->id)->blocker);
+        $this->close($report);
+        $this->assertSame(ReportStatus::Closed, $report->refresh()->status);
+    }
+
+    /**
+     * With no activity to tell one version from another
+     */
+    public function test_a_generation_that_brought_nothing_is_another_version_too(): void
+    {
+        $this->web->read('game-tables.table', 'Partidas', []);
+        $report = $this->generate($this->report('2026'));
+        $seen = $this->closing()->prospect($report->id)->version;
+
+        $this->travel(1)->minutes();
+        $this->generate($report);
+        $this->assertRefused(ReportChangedException::class, fn () => $this->closing()->close($report->id, $seen));
+    }
+
+    /**
      * Only the edition for members changed
      */
     public function test_either_edition_out_of_date_is_enough(): void
@@ -194,15 +229,16 @@ final class ReportClosingTest extends ModuleTestCase
     }
 
     /**
-     * It failed, and the board closes it with what it had
+     * It failed, and the board closes it with what it had: reopened, it is as it was
      */
-    public function test_a_closed_report_has_no_generation_that_went_wrong(): void
+    public function test_a_generation_that_went_wrong_is_still_known_once_reopened(): void
     {
         $report = $this->generate($this->report('2026'));
         $report->forceFill(['generation_problem' => GenerationProblem::Failed])->save();
         $this->close($report);
 
-        $this->assertNull($report->refresh()->generation_problem);
+        $this->closing()->reopen($report->id);
+        $this->assertSame(GenerationProblem::Failed, $report->refresh()->generation_problem);
     }
 
     private function assertBlockedBy(ClosingBlocker $blocker, ActivityReportModel $report): void

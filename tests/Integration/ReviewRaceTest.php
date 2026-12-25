@@ -23,6 +23,7 @@ use Modules\ActivityReport\Domain\Enums\ReportStatus;
 use Modules\ActivityReport\Domain\Exceptions\ActivityChangedException;
 use Modules\ActivityReport\Domain\Exceptions\ReportChangedException;
 use Modules\ActivityReport\Domain\Exceptions\ReportLockedException;
+use Modules\ActivityReport\Domain\Exceptions\ReportNotClosedException;
 use Modules\ActivityReport\Domain\Exceptions\TextsChangedException;
 use Modules\ActivityReport\Domain\Repositories\ActivityReportRepositoryInterface;
 use Modules\ActivityReport\Domain\Repositories\DraftRepositoryInterface;
@@ -69,7 +70,9 @@ final class ReviewRaceTest extends TestCase
         // Read from its settings otherwise, which live in the other schema
         $timezones = $this->createStub(TimezoneServiceInterface::class);
         $timezones->method('toDisplay')->willReturnArgument(0);
+        $timezones->method('displayDayRange')->willReturnCallback(static fn (string $day): array => [new DateTimeImmutable($day), new DateTimeImmutable($day)->modify('+1 day')]);
         $this->app->instance(TimezoneServiceInterface::class, $timezones);
+        $this->travelTo(new DateTimeImmutable('2026-06-15 12:00:00'));
         $this->setUpRace();
     }
 
@@ -178,6 +181,18 @@ final class ReviewRaceTest extends TestCase
         $this->secondWaitsForFirst(fn () => $this->app->make(ReportTextsService::class)->save($report, 0, new BoardTexts('Nueva')), $close, self::LOCKED_READ);
 
         $this->assertRefusedAs(ReportChangedException::class, $close);
+        $this->assertSame(ReportStatus::Draft, ActivityReportModel::query()->sole()->status);
+    }
+
+    public function test_who_reopens_waits_for_who_reopened_and_is_told(): void
+    {
+        [$report] = $this->activityByHand();
+        ActivityReportModel::query()->update(['status' => ReportStatus::Closed]);
+        $reopen = fn () => $this->app->make(ReportClosingService::class)->reopen($report);
+
+        $this->secondWaitsForFirst($reopen, $reopen, self::LOCKED_READ);
+
+        $this->assertRefusedAs(ReportNotClosedException::class, $reopen);
         $this->assertSame(ReportStatus::Draft, ActivityReportModel::query()->sole()->status);
     }
 
