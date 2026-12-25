@@ -193,6 +193,51 @@ final class HeldBackActivitiesTest extends TestCase
     }
 
     /**
+     * It is a session until nobody saves anything, and a game again: still as kept out as the board left it
+     */
+    public function test_a_game_kept_out_that_was_a_session_for_a_while_is_not_marked(): void
+    {
+        $game = $this->game('g', new People(['a']));
+
+        foreach ([[new BoardReview(isHidden: true), []], [new BoardReview(inExternal: false), [Edition::Members]], [new BoardReview(inMembers: false), [Edition::External]]] as [$review, $editions]) {
+            $reviews = [self::GAMES.' g' => $review];
+            $asSession = $this->compose([$this->campaignSession('g', new People(['a']), 'c1')], before: $this->compose([$game], reviews: $reviews), reviews: $reviews);
+            $this->assertTrue($this->session($asSession)->hasEscaped);
+
+            $back = $this->compose([$game], before: $asSession, reviews: $reviews);
+            foreach ([$back, $this->compose([$game], before: $back, reviews: $reviews)] as $draft) {
+                $now = $this->reviewed($draft, $reviews)->activities[self::GAMES.' g'];
+                $this->assertSame([false, $editions], [$now->web->hasEscaped, $now->editions]);
+            }
+        }
+    }
+
+    public function test_one_only_for_members_that_left_a_hidden_event_is_marked_until_something_is_saved(): void
+    {
+        $reviews = [self::EVENTS.' e' => new BoardReview(isHidden: true), self::GAMES.' g' => new BoardReview(inExternal: false)];
+        $event = $this->event('e', new People(['a', 'b']));
+        $draft = $this->compose([$event, $this->game('g', new People(['a']), event: 'e')], reviews: $reviews);
+
+        foreach (range(1, 2) as $time) {
+            $draft = $this->compose([$event, $this->game('g', new People(['a']))], before: $draft, reviews: $reviews);
+            $this->assertTrue($this->find($draft, 'g')->hasEscaped, "Time {$time}");
+        }
+    }
+
+    public function test_one_that_left_a_hidden_event_is_still_marked_once_it_is_a_session(): void
+    {
+        $hidden = [self::EVENTS.' e' => new BoardReview(isHidden: true)];
+        $event = $this->event('e', new People(['a', 'b']));
+        $within = $this->compose([$event, $this->game('g', new People(['a']), event: 'e')], reviews: $hidden);
+        $left = $this->compose([$event, $this->game('g', new People(['a']))], before: $within, reviews: $hidden);
+        $session = [$event, $this->campaignSession('g', new People(['a']), 'c1')];
+        $asSession = $this->compose($session, before: $left, reviews: $hidden);
+
+        $this->assertTrue($this->session($asSession)->hasEscaped);
+        $this->assertTrue($this->session($this->compose($session, before: $asSession, reviews: $hidden))->hasEscaped);
+    }
+
+    /**
      * Both rows are gone: what comes back is the session, of the event it was in as a session
      */
     public function test_one_that_comes_back_is_of_the_event_its_own_row_says(): void

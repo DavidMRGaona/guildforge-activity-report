@@ -143,7 +143,7 @@ return [
             'outdated' => 'Regenerate the report to count the different people well',
             'outdated_help' => 'The sums are up to date with what you see, but the different people and volunteers can only be counted when generating. Meanwhile a safe minimum is given, which may be lower than the real one.',
             'escaped' => '{1} :count activity you had hidden or taken out of an edition is shown again|[2,*] :count activities you had hidden or taken out of an edition are shown again',
-            'escaped_help' => 'Each one left its event, or the website gives it now as another kind of activity, and it already counts: :activities. Check whether you want it to be shown. The filter "With a notice" finds it, and this notice goes once you save something about it.',
+            'escaped_help' => 'Each one left its event, or the website gives it now as another kind of activity: :activities. Check whether you want it to be shown. The filter "With a notice" finds it, and this notice goes once you save something about it.',
             'unused_input' => '{1} What you wrote about :count activity is no longer used|[2,*] What you wrote about :count activities is no longer used',
             'unused_input_help' => 'Those activities no longer stand on their own in the report, because they are gone from the website or are now part of another one: :activities. Your changes are not moved, because the figures do not mean the same. With the filter "With changes no longer used" you can see what you had written and repeat it where it belongs.',
             'upcoming' => '{1} :count activity is still to come|[2,*] :count activities are still to come',

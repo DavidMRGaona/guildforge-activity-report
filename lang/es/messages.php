@@ -143,7 +143,7 @@ return [
             'outdated' => 'Regenera la memoria para contar bien a las personas distintas',
             'outdated_help' => 'Las sumas están al día con lo que ves, pero las personas y los voluntarios distintos solo se pueden contar al generar. Mientras tanto se da un mínimo seguro, que puede ser más bajo que el real.',
             'escaped' => '{1} Vuelve a salir :count actividad que habías ocultado o quitado de una edición|[2,*] Vuelven a salir :count actividades que habías ocultado o quitado de una edición',
-            'escaped_help' => 'Cada una ha dejado su evento, o la web la da ahora como otro tipo de actividad, y ya suma: :activities. Comprueba si quieres que salga. Con el filtro "Con aviso" la encuentras, y este aviso se va al guardar algo de ella.',
+            'escaped_help' => 'Cada una ha dejado su evento, o la web la da ahora como otro tipo de actividad: :activities. Comprueba si quieres que salga. Con el filtro "Con aviso" la encuentras, y este aviso se va al guardar algo de ella.',
             'unused_input' => '{1} Lo que escribiste de :count actividad ya no se usa|[2,*] Lo que escribiste de :count actividades ya no se usa',
             'unused_input_help' => 'Esas actividades ya no salen por su cuenta en la memoria, porque han desaparecido de la web o ahora forman parte de otra: :activities. Tus cambios no se pasan solos, porque las cifras no significan lo mismo. Con el filtro "Con cambios que ya no se usan" puedes ver qué habías escrito y repetirlo donde toque.',
             'upcoming' => '{1} Queda :count actividad por celebrar|[2,*] Quedan :count actividades por celebrar',

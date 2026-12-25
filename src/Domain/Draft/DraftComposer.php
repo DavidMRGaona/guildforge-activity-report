@@ -285,7 +285,9 @@ final readonly class DraftComposer
     /**
      * What the board kept out of an edition, and is in it now although the board said nothing else: it left
      * the one it was within, or the web gives it as something else, which is another row. Nobody can tell
-     * from here that it should stay out, so it is marked until the board says something of it.
+     * from here that it should stay out, so it is marked until the board says something of it. The mark goes
+     * on to another row only when the board keeps that one out of nothing: a game that was a session for a
+     * while is back as the board left it.
      *
      * @param  array<string, ReportActivity>  $activities
      * @param  array<string, BoardReview>  $reviews
@@ -302,7 +304,8 @@ final readonly class DraftComposer
             }
 
             $came = array_any($now->editions, static fn (Edition $edition): bool => ! ($then->counts ? $then->isShownIn($edition) : $then->review->isShownIn($edition)));
-            $isStillOut = $then->web->hasEscaped && array_all(Edition::cases(), static fn (Edition $edition): bool => $now->isShownIn($edition) === $now->review->isShownIn($edition));
+            $mayInherit = $then->facts->key->value() === $key || ($now->review->isShownIn(Edition::External) && $now->review->isShownIn(Edition::Members));
+            $isStillOut = $then->web->hasEscaped && $mayInherit && array_all(Edition::cases(), static fn (Edition $edition): bool => $now->isShownIn($edition) === $now->review->isShownIn($edition));
             $activities[$key] = $activities[$key]->escaped($came || $isStillOut);
         }
 
