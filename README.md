@@ -84,8 +84,9 @@ En la página de la memoria, la tabla de actividades tiene una pestaña por secc
 - Cada actividad sale en la edición para entidades externas, en la de socios o en las dos. Ocultarla la quita de las dos sin perder lo elegido. Las ocultas solo están en "Todas", y la que se había ido de la web se quita así de la vista.
 - **Ocultar un evento, o quitarlo de una edición, se lleva lo que tiene dentro.** Si no, sus partidas saldrían sueltas y sumarían.
 - **Ocultar algo de dentro de un evento solo deja de nombrarlo.** Las cifras del evento no cambian, porque esa gente estuvo en el evento.
-- **Lo elegido para un evento vale aunque el evento deje de estar en la web.** Mientras una partida siga diciendo que es de ese evento, sigue oculta o en la edición que se eligió para él, y su fila lo explica. Si se vuelve a mostrar el evento, la partida sale por su cuenta.
-- Si la partida deja de decir de qué evento es, no se puede saber qué quería la junta: sale suelta, con un aviso que se va al guardar algo de ella. Lo mismo con un evento que salía dentro de su torneo oculto y ahora sale aparte.
+- **Lo elegido para un evento vale aunque el evento deje de estar en la web**, porque se despublique o porque se borre. Lo que tenía dentro sigue oculto o en la edición que se eligió para él, y su fila lo explica. Si se vuelve a mostrar el evento, sale por su cuenta.
+- Al borrar un evento, sus partidas y sesiones siguen en la web y ya no dicen de cuál eran. La memoria se acuerda: siguen siendo de ese evento mientras la web no lo dé, también si los eventos no se pueden leer. Si dicen otro, vale ese.
+- Si la web da el evento y la partida ya no dice que es de él, lo ha dejado de verdad, y no se puede saber qué quería la junta: sale suelta. Lo mismo con un evento que salía dentro de su torneo oculto y ahora sale aparte, y con una partida oculta que pasa a ser sesión de una campaña, que es otra fila. Todas llevan un aviso, también arriba en la página con sus nombres, que se va al guardar algo de cada una.
 
 ### Cifras de un evento y de lo que tiene dentro
 
@@ -97,7 +98,7 @@ En la página de la memoria, la tabla de actividades tiene una pestaña por secc
 
 - "Mantener en la memoria" hace que vuelva a sumar con lo último que se supo, y "Dejar de mantener" lo deshace. Regenerar respeta lo elegido. Si era de un evento que está en la memoria, vuelve dentro de él.
 - **Mantener una partida de un evento que sigue en la memoria no suma nada**: suma la cifra del evento. Si a la web le faltan ahora sus asistentes, hay que corregir el evento.
-- Un evento que se mantiene conserva sus voluntarios. Si lo que tenía dentro ya no los da todos, son un mínimo.
+- Un evento que se mantiene, también si se borró, vuelve con lo que tenía dentro y su gente cuenta una vez. Conserva sus voluntarios. Si lo que tenía dentro ya no los da todos, son un mínimo.
 - **"Mantener" no caduca.** Si la actividad vuelve a la web, vale lo que diga la web. Si después se cancela, se sigue manteniendo hasta que se pulse "Dejar de mantener".
 - No se ofrece cuando la web da ahora lo mismo como otro tipo de actividad (una partida que es sesión de una campaña, también si esa sesión está por celebrar), porque contaría dos veces.
 - **Lo escrito no pasa de una fila a otra.** Cuando una partida pasa a sesión, o un torneo pasa a verse dentro de su evento, las cifras no significan lo mismo. La página lo avisa con el nombre de la actividad, y el filtro "Con cambios que ya no se usan" enseña qué se había escrito.
@@ -165,4 +166,4 @@ vendor/bin/phpunit -c modules/activity-report/phpunit.xml
 sh scripts/check-module-quality.sh all activity-report
 ```
 
-El cálculo está en `src/Domain/Draft` y no toca la base de datos. Las personas distintas se calculan solo en `DistinctPeople`. Las sumas, solo en `ReviewedDraft` (`src/Domain/Review`), que junta lo de la web con lo de la junta: `ActivityReviewServiceInterface::report()` lo da ya montado, por edición, para el panel y para lo que se imprima o descargue. `AlwaysAtLeastTest` compara el mínimo con quienes hubo de verdad en cientos de ejercicios al azar. `DraftComposer` recibe lo que contesta la web y lo que ya había, y devuelve cifras. `OverlapRaceTest`, `GenerationRaceTest` y `ReviewRaceTest` usan dos conexiones reales y solo corren en PostgreSQL.
+El cálculo está en `src/Domain/Draft` y no toca la base de datos. Las personas distintas se calculan solo en `DistinctPeople`. Las sumas, solo en `ReviewedDraft` (`src/Domain/Review`), que junta lo de la web con lo de la junta: `ActivityReviewServiceInterface::report()` lo da ya montado, por edición, para el panel y para lo que se imprima o descargue. `AlwaysAtLeastTest` compara el mínimo, las actividades y las asistencias con lo que hubo de verdad en cientos de ejercicios al azar. `DraftComposer` recibe lo que contesta la web y lo que ya había, y devuelve cifras. `OverlapRaceTest`, `GenerationRaceTest` y `ReviewRaceTest` usan dos conexiones reales y solo corren en PostgreSQL.
