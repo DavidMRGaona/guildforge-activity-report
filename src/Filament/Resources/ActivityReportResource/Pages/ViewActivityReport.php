@@ -18,6 +18,7 @@ use Modules\ActivityReport\Filament\Resources\ActivityReportResource;
 use Modules\ActivityReport\Filament\Resources\ActivityReportResource\RelationManagers\ActivitiesRelationManager;
 use Modules\ActivityReport\Filament\Support\ClosingActions;
 use Modules\ActivityReport\Filament\Support\DraftTexts;
+use Modules\ActivityReport\Filament\Support\EditionSheet;
 use Modules\ActivityReport\Filament\Support\GenerateAction;
 use Modules\ActivityReport\Filament\Support\ReportOverview;
 use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityReportModel;
@@ -77,6 +78,12 @@ final class ViewActivityReport extends ViewRecord
                 ->color('gray')
                 ->visible(fn (): bool => ActivityReportResource::canEdit($this->getRecord()))
                 ->url(fn (): string => ActivityReportResource::getUrl('texts', ['record' => $this->getRecord()])),
+            Action::make('print')
+                ->label(EditionSheet::text('action'))
+                ->icon('heroicon-o-printer')
+                ->color('gray')
+                ->visible(fn (): bool => $this->isGenerated())
+                ->url(fn (): string => ActivityReportResource::getUrl('print', ['record' => $this->getRecord()])),
             ClosingActions::close(),
             ClosingActions::reopen(),
             ActionGroup::make([
@@ -84,6 +91,13 @@ final class ViewActivityReport extends ViewRecord
                 ActivityReportResource::deleteAction(),
             ]),
         ];
+    }
+
+    private function isGenerated(): bool
+    {
+        $report = $this->getRecord();
+
+        return $report instanceof ActivityReportModel && $report->draft()->exists();
     }
 
     /**

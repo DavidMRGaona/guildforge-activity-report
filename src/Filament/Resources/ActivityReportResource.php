@@ -27,6 +27,7 @@ use Modules\ActivityReport\Filament\Resources\ActivityReportResource\Pages\Creat
 use Modules\ActivityReport\Filament\Resources\ActivityReportResource\Pages\EditActivityReport;
 use Modules\ActivityReport\Filament\Resources\ActivityReportResource\Pages\EditReportTexts;
 use Modules\ActivityReport\Filament\Resources\ActivityReportResource\Pages\ListActivityReports;
+use Modules\ActivityReport\Filament\Resources\ActivityReportResource\Pages\PrintActivityReport;
 use Modules\ActivityReport\Filament\Resources\ActivityReportResource\Pages\ViewActivityReport;
 use Modules\ActivityReport\Filament\Resources\ActivityReportResource\RelationManagers\ActivitiesRelationManager;
 use Modules\ActivityReport\Filament\Support\ReportFields;
@@ -186,6 +187,7 @@ final class ActivityReportResource extends BaseResource
             'view' => ViewActivityReport::route('/{record}'),
             'edit' => EditActivityReport::route('/{record}/edit'),
             'texts' => EditReportTexts::route('/{record}/textos'),
+            'print' => PrintActivityReport::route('/{record}/imprimir'),
         ];
     }
 
