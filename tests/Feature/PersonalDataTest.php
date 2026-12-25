@@ -53,6 +53,10 @@ final class PersonalDataTest extends ModuleTestCase
             'activity_report_reviews.access' => 'Who could take part, from a closed list',
             'activity_report_reviews.seen' => 'What the web said of each corrected field: public titles and places, and figures',
             'activity_report_reviews.placement' => 'Where the activity was shown, from a closed list',
+            'activity_report_texts.introduction' => 'What the board says of the year: its help asks not to name anybody',
+            'activity_report_texts.sections' => 'What else the board tells of the association, with its titles: its help asks not to name anybody',
+            'activity_report_texts.signature_roles' => 'The roles that sign, never who holds them: the name is written by hand on the paper',
+            'activity_report_texts.signature_place' => 'The town where it is signed',
             'activity_report_campaigns.edition' => 'Which of the two editions, from a closed list',
             'activity_report_campaigns.source' => 'The type of the source of its sessions',
             'activity_report_campaigns.campaign_id' => 'The id of the campaign in its module',
@@ -81,7 +85,7 @@ final class PersonalDataTest extends ModuleTestCase
         $this->generate($this->report('2026'));
 
         $tables = array_filter(array_column(Schema::getTables(), 'name'), static fn (string $table): bool => str_starts_with($table, 'activity_report_'));
-        $this->assertCount(6, $tables);
+        $this->assertCount(7, $tables);
         $stored = '';
         foreach ([...$tables, 'jobs', 'failed_jobs'] as $table) {
             $stored .= DB::table($table)->get()->toJson();
