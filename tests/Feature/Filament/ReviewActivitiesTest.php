@@ -185,10 +185,28 @@ final class ReviewActivitiesTest extends ModuleTestCase
         $report = $this->generate($report);
         $this->activities($report)->set('activeTab', 'all')->assertSee('Oculta con su evento, que ya no está en la web.');
 
-        $this->web->read('game-tables.table', 'Partidas', [$this->webGame('inside', 'De las jornadas', [$this->account()])]);
+        $this->page($report)->assertDontSee('Vuelve a salir');
+
+        // The event is back and the game is no longer of it
+        $this->web->read('core.event', 'Eventos', [$this->webEvent(self::EVENT, accounts: [$this->account()])]);
+        $this->web->read('game-tables.table', 'Partidas', [$this->webGame('inside', 'De las <b>jornadas</b>', [$this->account()])]);
         $report = $this->generate($report);
-        $page = $this->activities($report)->filterTable('review', 'with_notice')->assertSee('Estaba dentro de una actividad que habías ocultado');
-        $page->callAction(TestAction::make(ReviewActions::HIDE)->table($this->stored($report, 'inside')))->assertDontSee('Estaba dentro de una actividad');
+        $page = $this->activities($report)->filterTable('review', 'with_notice')->assertSee('La habías ocultado o quitado de una edición');
+        $this->page($report)->assertSee('Vuelve a salir 1 actividad que habías ocultado o quitado de una edición')->assertSee('"De las <b>jornadas</b>"');
+        $page->callAction(TestAction::make(ReviewActions::HIDE)->table($this->stored($report, 'inside')))->assertDontSee('La habías ocultado');
+        $this->page($report)->assertDontSee('Vuelve a salir');
+    }
+
+    public function test_a_hidden_game_that_is_a_session_now_is_told_on_the_page(): void
+    {
+        $this->web->read('game-tables.table', 'Partidas', [$this->webGame('g', 'Partida suelta', [$this->account()])]);
+        $report = $this->generate($this->report('2026'));
+        $this->activities($report)->set('activeTab', 'games')->callAction(TestAction::make(ReviewActions::HIDE)->table($this->stored($report, 'g')));
+        $this->web->read('game-tables.table', 'Partidas', [])
+            ->read('game-tables.campaign_session', 'Sesiones', [$this->webSession('g', 'Sesión uno', [$this->account()], new ActivityCampaignDTO('c1', 'La Marca del Este'))]);
+        $report = $this->generate($report);
+
+        $this->page($report)->assertSeeInOrder(['Vuelve a salir 1 actividad', '"Sesión uno"', 'Lo que escribiste de 1 actividad ya no se usa', '"Partida suelta"']);
     }
 
     public function test_only_for_members_with_a_gone_event_says_so(): void

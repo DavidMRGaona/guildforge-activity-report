@@ -128,7 +128,7 @@ final class ActivityTexts
             $notices[] = self::notice('unused_input');
         }
 
-        if ($activity->web->hasEscaped && $activity->counts) {
+        if ($activity->web->hasEscaped) {
             $notices[] = self::notice('escaped');
         }
 

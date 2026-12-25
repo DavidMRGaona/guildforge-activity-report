@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\ActivityReport\Filament\Support;
 
 use App\Application\Services\TimezoneServiceInterface;
+use Closure;
 use DateTimeImmutable;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Callout;
@@ -141,14 +142,25 @@ final readonly class ReportOverview
             $callouts[] = $this->notice('outdated')->warning();
         }
 
-        $unused = $this->reviewed->idsWhere(static fn (ReviewedActivity $activity): bool => $activity->hasUnusedInput());
-        if ($unused !== []) {
-            $callouts[] = Callout::make(DraftTexts::choice('notices.unused_input', count($unused)))
-                ->description(DraftTexts::text('notices.unused_input_help', ['activities' => implode(', ', array_map(fn (string $id): string => '"'.$this->reviewed->activity($id)?->facts->title.'"', $unused))]))
-                ->warning();
-        }
+        return array_values(array_filter([
+            ...$callouts,
+            $this->naming('escaped', static fn (ReviewedActivity $activity): bool => $activity->web->hasEscaped),
+            $this->naming('unused_input', static fn (ReviewedActivity $activity): bool => $activity->hasUnusedInput()),
+        ]));
+    }
 
-        return $callouts;
+    /**
+     * A notice with the names of the activities it is about, when there are any
+     *
+     * @param  Closure(ReviewedActivity): bool  $isAbout
+     */
+    private function naming(string $key, Closure $isAbout): ?Callout
+    {
+        $ids = $this->reviewed->idsWhere($isAbout);
+
+        return $ids === [] ? null : Callout::make(DraftTexts::choice('notices.'.$key, count($ids)))
+            ->description(DraftTexts::text('notices.'.$key.'_help', ['activities' => implode(', ', array_map(fn (string $id): string => '"'.$this->reviewed->activity($id)?->facts->title.'"', $ids))]))
+            ->warning();
     }
 
     /**
