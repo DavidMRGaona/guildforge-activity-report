@@ -14,8 +14,7 @@ final readonly class PublishedCampaign
 {
     /**
      * @param  int  $sessionsInEvents  of them, the ones whose people are counted in an event
-     * @param  bool  $isPlayersMinimum  there may have been more: whoever has no account cannot be told apart
-     *                                  from one session to another
+     * @param  bool  $isPlayersMinimum  there may have been more
      * @param  int|null  $members  of the players; null with the other two unless everybody was told apart
      */
     private function __construct(
@@ -35,8 +34,11 @@ final readonly class PublishedCampaign
      */
     public static function of(CampaignFigures $figures, array $sessions): self
     {
-        $isMinimum = $figures->players !== null && ($figures->partial || (int) $figures->guestAttendances + (int) $figures->unidentifiedAttendances > 0);
-        $areToldApart = ! $isMinimum && $figures->members !== null && $figures->players > 0 && $figures->noData !== $figures->players;
+        $isMinimum = $figures->partial && $figures->players !== null;
+        // Only whoever has an account is told apart
+        $areToldApart = ! $isMinimum
+            && (int) $figures->players > (int) $figures->noData
+            && (int) $figures->members + (int) $figures->nonMembers + (int) $figures->noData === $figures->players;
 
         return new self(
             title: $figures->title,

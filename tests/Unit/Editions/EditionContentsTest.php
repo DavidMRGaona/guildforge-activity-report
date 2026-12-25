@@ -181,6 +181,8 @@ final class EditionContentsTest extends TestCase
 
         $this->assertSame([[3, false, 2, 1, 0]], $players(new People(['a', 'x']), new People(['a', 'b'])));
         $this->assertSame([[2, true, null, null, null]], $players(new People(['a'], guests: 1), new People(['a'], guests: 1)));
+        // Nobody is twice in one session, so its figure is no minimum; but who has no account is not in the split
+        $this->assertSame([[2, false, null, null, null]], $players(new People(['a'], guests: 1)));
         $this->assertSame([[1, false, null, null, null]], $players(new People(['z'])));
     }
 

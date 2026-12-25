@@ -4,9 +4,13 @@ declare(strict_types=1);
 
 namespace Modules\ActivityReport\Tests\Feature\Filament;
 
+use App\Application\PeriodActivities\DTOs\ActivityAttendanceDTO;
 use App\Application\PeriodActivities\DTOs\ActivityCampaignDTO;
+use App\Application\PeriodActivities\DTOs\ActivityPeopleDTO;
+use App\Application\PeriodActivities\DTOs\PeriodActivityDTO;
 use App\Application\Services\SiteBrandingServiceInterface;
 use App\Domain\Impersonation\Enums\ImpersonationMode;
+use App\Domain\PeriodActivities\PeriodActivityKind;
 use App\Infrastructure\Impersonation\ImpersonationContext;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use DateTimeImmutable;
@@ -127,6 +131,25 @@ final class PrintActivityReportTest extends ModuleTestCase
         ], false);
     }
 
+    public function test_a_tournament_and_its_event_are_one_line_of_the_annex(): void
+    {
+        $this->web->read('core.event', 'Eventos', [$this->webEvent(self::EVENT, 'Fiesta de otoño', [$this->account()])]);
+        $this->web->read('tournaments.tournament', 'Torneos', [new PeriodActivityDTO(
+            id: 'cup',
+            kind: PeriodActivityKind::Tournament,
+            title: 'Copa',
+            startsAt: $this->at('2026-03-14 10:00'),
+            endsAt: null,
+            attendance: ActivityAttendanceDTO::actual(new ActivityPeopleDTO([$this->account()])),
+            volunteers: null,
+            eventId: self::EVENT,
+        )]);
+
+        $page = $this->printed($this->generated(), annex: true)->assertOk()->assertDontSee('Las que forman parte de un evento');
+        // In its section and in the annex, always as the tournament
+        $this->assertSame([2, 2], [substr_count((string) $page->getContent(), 'Es el torneo del evento &quot;Fiesta de otoño&quot;'), substr_count((string) $page->getContent(), 'Fiesta de otoño')]);
+    }
+
     /**
      * Nowhere in what the browser gets, not only in what it shows
      */
@@ -215,6 +238,7 @@ final class PrintActivityReportTest extends ModuleTestCase
             $this->webSession('s1', 'Sesión 1', [$ana], $campaign, '2026-10-10 18:00'),
             $this->webSession('s2', 'Sesión 2', [$ana, $luis], $campaign, '2026-10-17 18:00'),
             $this->webSession('s3', 'Otra', [$ana], new ActivityCampaignDTO('d', 'Con invitados'), '2026-11-17 18:00', guests: 2),
+            $this->webSession('s4', 'Otra más', [$ana], new ActivityCampaignDTO('d', 'Con invitados'), '2026-11-24 18:00', guests: 2),
         ]);
         $this->web->read('game-tables.table', 'Partidas', [$this->webGame('g', at: '2026-10-31 23:30')]);
         $report = $this->generate($this->report('2026-2027', '2026-09-01', '2027-01-05'));
