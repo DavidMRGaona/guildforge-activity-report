@@ -10,6 +10,11 @@ use Modules\ActivityReport\Domain\ValueObjects\ReportPeriod;
 interface ActivityReportRepositoryInterface
 {
     /**
+     * Only to look at it: whoever writes holds its row
+     */
+    public function find(string $id): ?ActivityReport;
+
+    /**
      * The report with its row locked until the surrounding transaction ends
      */
     public function findForUpdate(string $id): ?ActivityReport;
@@ -27,9 +32,9 @@ interface ActivityReportRepositoryInterface
     public function save(ActivityReport $report): void;
 
     /**
-     * Its status and what is known of its generation, never what is edited
+     * Its status, since when it is closed and what is known of its generation, never what is edited
      */
-    public function saveGeneration(ActivityReport $report): void;
+    public function saveStatus(ActivityReport $report): void;
 
     /**
      * The reports that are being generated, whoever does it

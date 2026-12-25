@@ -114,9 +114,10 @@ final class ActivityTexts
     }
 
     /**
+     * @param  bool  $isFinal  of a closed report: what asks to do something is not said
      * @return list<string>
      */
-    public static function notices(ReviewedActivity $activity): array
+    public static function notices(ReviewedActivity $activity, bool $isFinal = false): array
     {
         $notices = [];
 
@@ -124,11 +125,11 @@ final class ActivityTexts
             $notices[] = self::notice($activity->isReplaced ? 'replaced' : $activity->web->state->value);
         }
 
-        if ($activity->hasUnusedInput()) {
+        if ($activity->hasUnusedInput() && ! $isFinal) {
             $notices[] = self::notice('unused_input');
         }
 
-        if ($activity->web->hasEscaped) {
+        if ($activity->web->hasEscaped && ! $isFinal) {
             $notices[] = self::notice('escaped');
         }
 
@@ -190,6 +191,14 @@ final class ActivityTexts
     public static function wrapped(string $text): HtmlString
     {
         return new HtmlString('<span style="white-space: normal; overflow-wrap: anywhere">'.e($text).'</span>');
+    }
+
+    /**
+     * A text with its paragraphs. On the text alone, or the line breaks of Filament's own markup would show too.
+     */
+    public static function paragraphs(string $text): HtmlString
+    {
+        return new HtmlString('<span style="white-space: pre-line; overflow-wrap: anywhere">'.e($text).'</span>');
     }
 
     private static function notice(string $key): string

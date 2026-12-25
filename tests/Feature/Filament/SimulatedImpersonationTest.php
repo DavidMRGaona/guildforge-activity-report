@@ -10,13 +10,16 @@ use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Modules\ActivityReport\Application\Authorization\ActivityReportPermissions;
+use Modules\ActivityReport\Application\Services\ReportClosingServiceInterface;
 use Modules\ActivityReport\Domain\Enums\ReportStatus;
 use Modules\ActivityReport\Filament\Resources\ActivityReportResource;
 use Modules\ActivityReport\Filament\Resources\ActivityReportResource\Pages\CreateActivityReport;
 use Modules\ActivityReport\Filament\Resources\ActivityReportResource\Pages\EditActivityReport;
+use Modules\ActivityReport\Filament\Resources\ActivityReportResource\Pages\EditReportTexts;
 use Modules\ActivityReport\Filament\Resources\ActivityReportResource\Pages\ListActivityReports;
 use Modules\ActivityReport\Filament\Resources\ActivityReportResource\Pages\ViewActivityReport;
 use Modules\ActivityReport\Filament\Resources\ActivityReportResource\RelationManagers\ActivitiesRelationManager;
+use Modules\ActivityReport\Filament\Support\ClosingActions;
 use Modules\ActivityReport\Filament\Support\GenerateAction;
 use Modules\ActivityReport\Filament\Support\ReviewActions;
 use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityReportModel;
@@ -126,6 +129,45 @@ final class SimulatedImpersonationTest extends ModuleTestCase
         $this->write(ActivityReportResource::getUrl('view', ['record' => $report]), ActivitiesRelationManager::class, ['activeTab' => 'games'], [['mountAction', [ReviewActions::HIDE, [], ['table' => true, 'recordKey' => $game->id]]]]);
 
         $this->assertSame($simulated ? 0 : 1, ActivityReportReviewModel::query()->count());
+    }
+
+    #[DataProvider('whoWrites')]
+    public function test_writing_the_texts(bool $simulated): void
+    {
+        $report = $this->report('2026');
+        $this->enter($simulated);
+
+        $this->write(ActivityReportResource::getUrl('texts', ['record' => $report]), EditReportTexts::class, ['data.introduction' => 'Otra'], [['save', []]]);
+
+        $this->assertDatabaseCount('activity_report_texts', $simulated ? 0 : 1);
+    }
+
+    #[DataProvider('whoWrites')]
+    public function test_closing(bool $simulated): void
+    {
+        $this->fakeWeb();
+        $report = $this->generate($this->report('2026'));
+        $version = $this->app->make(ReportClosingServiceInterface::class)->prospect($report->id)->version;
+        $this->enter($simulated);
+
+        $this->write(ActivityReportResource::getUrl('view', ['record' => $report]), ViewActivityReport::class, [
+            'mountedActions' => [['name' => ClosingActions::CLOSE, 'arguments' => [], 'context' => [], 'data' => ['version' => $version]]],
+        ], [['callMountedAction', []]]);
+
+        $this->assertSame($simulated ? ReportStatus::Draft : ReportStatus::Closed, $report->refresh()->status);
+    }
+
+    #[DataProvider('whoWrites')]
+    public function test_reopening(bool $simulated): void
+    {
+        $report = $this->report('2026', status: ReportStatus::Closed);
+        $this->enter($simulated);
+
+        $this->write(ActivityReportResource::getUrl('view', ['record' => $report]), ViewActivityReport::class, [
+            'mountedActions' => [['name' => ClosingActions::REOPEN, 'arguments' => [], 'context' => [], 'data' => ['confirmation' => true]]],
+        ], [['callMountedAction', []]]);
+
+        $this->assertSame($simulated ? ReportStatus::Closed : ReportStatus::Draft, $report->refresh()->status);
     }
 
     private function enter(bool $simulated): void

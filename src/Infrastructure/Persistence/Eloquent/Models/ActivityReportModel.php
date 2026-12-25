@@ -28,6 +28,7 @@ use Modules\ActivityReport\Domain\ValueObjects\Generation;
  * @property Carbon|null $generation_requested_at
  * @property Carbon|null $generation_started_at
  * @property GenerationProblem|null $generation_problem
+ * @property Carbon|null $closed_at
  * @property Carbon|null $created_at
  * @property Carbon|null $updated_at
  * @property-read ActivityReportDraftModel|null $draft
@@ -64,6 +65,7 @@ final class ActivityReportModel extends Model
             'generation_requested_at' => 'datetime',
             'generation_started_at' => 'datetime',
             'generation_problem' => GenerationProblem::class,
+            'closed_at' => 'datetime',
         ];
     }
 

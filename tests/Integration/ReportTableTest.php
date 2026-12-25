@@ -19,7 +19,7 @@ final class ReportTableTest extends ModuleTestCase
     public function test_a_report_keeps_nothing_about_anybody(): void
     {
         $this->assertEqualsCanonicalizing(
-            ['id', 'fiscal_year', 'starts_on', 'ends_on', 'status', 'generated_at', 'generation_id', 'generation_problem', 'generation_requested_at', 'generation_started_at', 'created_at', 'updated_at'],
+            ['id', 'fiscal_year', 'starts_on', 'ends_on', 'status', 'generated_at', 'generation_id', 'generation_problem', 'generation_requested_at', 'generation_started_at', 'closed_at', 'created_at', 'updated_at'],
             Schema::getColumnListing('activity_report_reports'),
         );
     }

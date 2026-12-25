@@ -10,18 +10,24 @@ use Illuminate\Console\Scheduling\Schedule;
 use Modules\ActivityReport\Application\Services\ActivityReportServiceInterface;
 use Modules\ActivityReport\Application\Services\ActivityReviewServiceInterface;
 use Modules\ActivityReport\Application\Services\DraftGeneratorInterface;
+use Modules\ActivityReport\Application\Services\ReportClosingServiceInterface;
 use Modules\ActivityReport\Application\Services\ReportGenerationServiceInterface;
+use Modules\ActivityReport\Application\Services\ReportTextsServiceInterface;
 use Modules\ActivityReport\Console\ReleaseAbandonedGenerationsCommand;
 use Modules\ActivityReport\Domain\Repositories\ActivityReportRepositoryInterface;
 use Modules\ActivityReport\Domain\Repositories\DraftRepositoryInterface;
 use Modules\ActivityReport\Domain\Repositories\ReviewRepositoryInterface;
+use Modules\ActivityReport\Domain\Repositories\TextsRepositoryInterface;
 use Modules\ActivityReport\Infrastructure\Generation\DraftGenerator;
 use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityReportModel;
 use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Repositories\EloquentActivityReportRepository;
 use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Repositories\EloquentDraftRepository;
+use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Repositories\EloquentTextsRepository;
 use Modules\ActivityReport\Infrastructure\Services\ActivityReportService;
 use Modules\ActivityReport\Infrastructure\Services\ActivityReviewService;
+use Modules\ActivityReport\Infrastructure\Services\ReportClosingService;
 use Modules\ActivityReport\Infrastructure\Services\ReportGenerationService;
+use Modules\ActivityReport\Infrastructure\Services\ReportTextsService;
 use Modules\ActivityReport\Policies\ActivityReportPolicy;
 
 /**
@@ -44,6 +50,9 @@ final class ActivityReportServiceProvider extends ModuleServiceProvider
         $this->app->bind(DraftRepositoryInterface::class, EloquentDraftRepository::class);
         $this->app->bind(ReviewRepositoryInterface::class, EloquentDraftRepository::class);
         $this->app->bind(ActivityReviewServiceInterface::class, ActivityReviewService::class);
+        $this->app->bind(TextsRepositoryInterface::class, EloquentTextsRepository::class);
+        $this->app->bind(ReportTextsServiceInterface::class, ReportTextsService::class);
+        $this->app->bind(ReportClosingServiceInterface::class, ReportClosingService::class);
         $this->app->bind(ActivityReportServiceInterface::class, ActivityReportService::class);
         $this->app->bind(DraftGeneratorInterface::class, DraftGenerator::class);
         $this->app->bind(ReportGenerationServiceInterface::class, ReportGenerationService::class);

@@ -232,10 +232,11 @@ final class ViewActivityReportTest extends ModuleTestCase
             ->assertSee('Al menos 4')
             ->assertSee('Hay 1 asistencia de alguien sin cuenta.')
             ->assertSee('Sin datos')
-            ->assertSee('Queda 1 actividad por celebrar')
+            ->assertSee('Al generarla quedaba 1 actividad por celebrar')
+            ->assertSee('Regenérala cuando se hayan celebrado.')
             ->assertSee('No se ha podido leer: Torneos')
             ->assertDontSee('que no suma')
-            ->assertSee('Módulos que no están en marcha: forum')
+            ->assertSee('Módulos que no estaban en marcha al generarla: forum')
             ->assertSee('Módulos desinstalados: Reservas')
             ->assertSeeInOrder(['Al inicio', '10', 'Altas', '3', 'Bajas', '2', 'Al cierre', '11', 'El 15/06/2026'])
             ->assertSee('De 14 a 30 años: 4')
@@ -248,8 +249,8 @@ final class ViewActivityReportTest extends ModuleTestCase
         $this->web->unavailable('tournaments')->inactive('forum')->uninstalled('Reservas');
 
         $this->page($this->generate($this->report('2026')))
-            ->assertSee('Estos módulos no responden: tournaments')
-            ->assertSee('Deberían estar en marcha y no lo están')
+            ->assertSee('Al generarla no respondían estos módulos: tournaments')
+            ->assertSee('Puede faltar lo que registran. Avisa a la administración de la web.')
             ->assertSee('Lo que ya hubiera suyo en la memoria se queda como estaba. Si registraron algo más en este periodo, falta.')
             ->assertDontSee('no se han contado')
             ->assertDontSee('no se cuenta.');

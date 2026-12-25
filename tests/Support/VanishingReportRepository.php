@@ -13,6 +13,11 @@ use Modules\ActivityReport\Domain\ValueObjects\ReportPeriod;
  */
 final class VanishingReportRepository implements ActivityReportRepositoryInterface
 {
+    public function find(string $id): ?ActivityReport
+    {
+        return null;
+    }
+
     public function findForUpdate(string $id): ?ActivityReport
     {
         return null;
@@ -27,7 +32,7 @@ final class VanishingReportRepository implements ActivityReportRepositoryInterfa
 
     public function save(ActivityReport $report): void {}
 
-    public function saveGeneration(ActivityReport $report): void {}
+    public function saveStatus(ActivityReport $report): void {}
 
     public function beingGenerated(): array
     {

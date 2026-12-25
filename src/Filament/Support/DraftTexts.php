@@ -4,11 +4,9 @@ declare(strict_types=1);
 
 namespace Modules\ActivityReport\Filament\Support;
 
-use App\Application\Modules\Services\ModuleManagerServiceInterface;
-use App\Domain\Modules\ValueObjects\ModuleName;
+use App\Application\Services\TimezoneServiceInterface;
 use DateTimeInterface;
 use Illuminate\Support\Number;
-use Throwable;
 
 /**
  * How the figures of a report and what has to be said about them read in the panel. A figure that is
@@ -16,6 +14,8 @@ use Throwable;
  */
 final class DraftTexts
 {
+    private const int NAMES = 5;
+
     public static function number(?int $figure): string
     {
         return $figure === null ? self::text('numbers.unknown') : (string) Number::format($figure, locale: app()->getLocale());
@@ -32,23 +32,24 @@ final class DraftTexts
     }
 
     /**
-     * Modules by the name people read; the core is the site itself
-     *
-     * @param  list<string>  $modules
+     * An instant where people see it; nothing when there is none
      */
-    public static function modules(array $modules): string
+    public static function moment(?DateTimeInterface $instant): string
     {
-        return implode(', ', array_map(static function (string $module): string {
-            if ($module === 'core') {
-                return self::text('notices.core');
-            }
+        return $instant instanceof DateTimeInterface ? resolve(TimezoneServiceInterface::class)->format($instant) : '';
+    }
 
-            try {
-                return resolve(ModuleManagerServiceInterface::class)->find(new ModuleName($module))?->displayName() ?? $module;
-            } catch (Throwable) {
-                return $module;
-            }
-        }, $modules));
+    /**
+     * Between quotes, and only the first ones when they are many
+     *
+     * @param  list<string>  $names
+     */
+    public static function names(array $names): string
+    {
+        $shown = implode(', ', array_map(static fn (string $name): string => '"'.$name.'"', array_slice($names, 0, self::NAMES)));
+        $more = count($names) - self::NAMES;
+
+        return $more > 0 ? self::choice('and_more', $more, ['names' => $shown]) : $shown;
     }
 
     public static function gap(string $gap): string
