@@ -17,7 +17,7 @@ use Modules\ActivityReport\Domain\Review\ReviewedReport;
  * with it. Who may do it is decided by ActivityReportPolicy. Only a draft takes it, never while it is
  * being generated.
  *
- * Every change but adding one carries the `version` of the activity whoever writes had in front. If it is
+ * Every change but adding one carries the `version` of the activity whoever writes had in front (ReviewedReport). If it is
  * another by then, nothing is saved and it is said.
  */
 interface ActivityReviewServiceInterface
@@ -26,12 +26,6 @@ interface ActivityReviewServiceInterface
      * The report as it stands
      */
     public function report(string $reportId): ReviewedReport;
-
-    /**
-     * Which version of the activity this is: another once anybody writes about it or the report is
-     * generated again. Null when it is no longer there.
-     */
-    public function version(string $reportId, string $activityId): ?string;
 
     /**
      * Writes over what the web says of an activity, all at once. What the web says now is what the board

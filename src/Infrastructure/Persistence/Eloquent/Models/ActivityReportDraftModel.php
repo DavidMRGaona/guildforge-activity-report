@@ -19,9 +19,11 @@ use Illuminate\Support\Carbon;
  * @property int|null $people_external
  * @property int|null $volunteers_external
  * @property bool $is_partial_external
+ * @property bool $is_outdated_external
  * @property int|null $people_members
  * @property int|null $volunteers_members
  * @property bool $is_partial_members
+ * @property bool $is_outdated_members
  * @property bool $membership_unreadable
  * @property bool $membership_approximate
  * @property list<string> $membership_gaps
@@ -69,9 +71,11 @@ final class ActivityReportDraftModel extends Model
             'people_external' => 'integer',
             'volunteers_external' => 'integer',
             'is_partial_external' => 'boolean',
+            'is_outdated_external' => 'boolean',
             'people_members' => 'integer',
             'volunteers_members' => 'integer',
             'is_partial_members' => 'boolean',
+            'is_outdated_members' => 'boolean',
             'membership_unreadable' => 'boolean',
             'membership_approximate' => 'boolean',
             'membership_gaps' => 'array',

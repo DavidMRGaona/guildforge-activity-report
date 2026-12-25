@@ -19,6 +19,7 @@ use Modules\ActivityReport\Domain\Draft\SourceOutcome;
 use Modules\ActivityReport\Domain\Repositories\DraftRepositoryInterface;
 use Modules\ActivityReport\Domain\Repositories\ReviewRepositoryInterface;
 use Modules\ActivityReport\Domain\Review\BoardReview;
+use Modules\ActivityReport\Domain\Review\Contribution;
 use Modules\ActivityReport\Domain\Review\DistinctFigures;
 use Modules\ActivityReport\Domain\Review\Edition;
 use Modules\ActivityReport\Domain\Review\ReviewedDraft;
@@ -28,6 +29,7 @@ use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\ActivityRows;
 use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityReportActivityModel;
 use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityReportCampaignModel;
 use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityReportDraftModel;
+use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityReportModel;
 use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityReportReviewModel;
 
 /**
@@ -56,17 +58,17 @@ final readonly class EloquentDraftRepository implements DraftRepositoryInterface
 
     public function report(string $reportId): ReviewedReport
     {
+        // First, for the same reason as the reviews (ActivityRows::of)
+        $generatedAt = ActivityReportModel::query()->find($reportId)?->generated_at?->toDateTimeImmutable();
         $draft = ActivityReportDraftModel::query()->find($reportId);
         $rows = ActivityRows::of($reportId);
 
         return new ReviewedReport(
             ReviewedDraft::of(ActivityRows::activities($rows), ActivityRows::reviews($rows), ActivityRows::counted($rows)),
             $rows->mapWithKeys(static fn (ActivityReportActivityModel $row): array => [$row->id => ActivityRows::key($row)->value()])->all(),
-            $draft instanceof ActivityReportDraftModel ? [
-                Edition::External->value => new DistinctFigures($draft->people_external, $draft->volunteers_external, $draft->is_partial_external),
-                Edition::Members->value => new DistinctFigures($draft->people_members, $draft->volunteers_members, $draft->is_partial_members),
-            ] : [],
+            $draft instanceof ActivityReportDraftModel ? $this->distinct($draft) : [],
             $this->campaigns($reportId),
+            $generatedAt,
         );
     }
 
@@ -76,6 +78,9 @@ final readonly class EloquentDraftRepository implements DraftRepositoryInterface
             'activity_id' => $activityId,
             ...ActivityRows::reviewColumns($review),
         ])->save();
+
+        // The board has it in front: nothing more to be told of where it came from
+        ActivityReportActivityModel::query()->whereKey($activityId)->toBase()->update(['has_escaped' => false]);
     }
 
     public function saveByHand(string $reportId, string $activityId, ReportActivity $activity): void
@@ -107,9 +112,36 @@ final readonly class EloquentDraftRepository implements DraftRepositoryInterface
         }
     }
 
-    public function deleteByHand(string $activityId): void
+    public function deleteByHand(string $reportId, string $activityId): void
     {
-        ActivityReportActivityModel::query()->whereKey($activityId)->where('source', ActivityKey::BY_HAND)->delete();
+        $row = ActivityReportActivityModel::query()->where('report_id', $reportId)->where('source', ActivityKey::BY_HAND)->find($activityId);
+        $draft = ActivityReportDraftModel::query()->find($reportId);
+
+        if ($row instanceof ActivityReportActivityModel && $draft instanceof ActivityReportDraftModel) {
+            foreach ($this->distinct($draft) as $edition => $figures) {
+                $left = $figures->without(Contribution::fromArray($row->counted[$edition] ?? []));
+                $draft->forceFill([
+                    'people_'.$edition => $left->people,
+                    'volunteers_'.$edition => $left->volunteers,
+                    'is_outdated_'.$edition => $left->outdated,
+                ]);
+            }
+
+            $draft->save();
+        }
+
+        $row?->delete();
+    }
+
+    /**
+     * @return array<string, DistinctFigures> by edition
+     */
+    private function distinct(ActivityReportDraftModel $draft): array
+    {
+        return [
+            Edition::External->value => new DistinctFigures($draft->people_external, $draft->volunteers_external, $draft->is_partial_external, $draft->is_outdated_external),
+            Edition::Members->value => new DistinctFigures($draft->people_members, $draft->volunteers_members, $draft->is_partial_members, $draft->is_outdated_members),
+        ];
     }
 
     public function store(string $reportId, GeneratedDraft $generated): void
@@ -121,7 +153,8 @@ final readonly class EloquentDraftRepository implements DraftRepositoryInterface
 
     /**
      * On the row each activity already has. The ones that hold others go first, so the ones within
-     * them find their row. Of the ones the board added only whether the period leaves them out is written.
+     * them find their row. Of the ones the board added only whether the period leaves them out is
+     * written, and what they add to the different people.
      */
     private function storeActivities(string $reportId, Draft $draft): void
     {
@@ -167,6 +200,7 @@ final readonly class EloquentDraftRepository implements DraftRepositoryInterface
                 ActivityReportActivityModel::query()->whereKey($ids[$activity->facts->key->value()])->toBase()->update([
                     'state' => $activity->state->value,
                     'counted' => ActivityRows::countedColumn($draft->counted[$activity->facts->key->value()] ?? []),
+                    'was_counted' => $activity->wasCounted,
                 ]);
             }
         }
@@ -220,9 +254,11 @@ final readonly class EloquentDraftRepository implements DraftRepositoryInterface
             'people_external' => $external->people,
             'volunteers_external' => $external->volunteers,
             'is_partial_external' => $external->partial,
+            'is_outdated_external' => $external->outdated,
             'people_members' => $forMembers->people,
             'volunteers_members' => $forMembers->volunteers,
             'is_partial_members' => $forMembers->partial,
+            'is_outdated_members' => $forMembers->outdated,
             'membership_unreadable' => $notes->membershipUnreadable,
             'membership_approximate' => $notes->membershipApproximate,
             'membership_gaps' => array_column($notes->membershipGaps, 'value'),

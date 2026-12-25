@@ -14,13 +14,6 @@ use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityRe
 
 final readonly class EloquentActivityReportRepository implements ActivityReportRepositoryInterface
 {
-    public function find(string $id): ?ActivityReport
-    {
-        $model = ActivityReportModel::query()->find($id);
-
-        return $model instanceof ActivityReportModel ? $this->toEntity($model) : null;
-    }
-
     public function findForUpdate(string $id): ?ActivityReport
     {
         $model = ActivityReportModel::query()->lockForUpdate()->find($id);

@@ -122,7 +122,7 @@ final class ReviewRaceTest extends TestCase
         $this->travelTo('2026-06-15 10:00:00');
         $activity = $this->service()->addByHand($report, $this->byHand('Mesa redonda'));
 
-        return [$report, $activity, (string) $this->service()->version($report, $activity)];
+        return [$report, $activity, (string) $this->service()->report($report)->version($activity)];
     }
 
     private function byHand(string $title): ActivityByHandDTO

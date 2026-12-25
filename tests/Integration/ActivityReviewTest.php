@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\ActivityReport\Tests\Integration;
 
 use App\Application\PeriodActivities\DTOs\ActivityCampaignDTO;
+use App\Application\PeriodActivities\DTOs\PeriodActivityDTO;
 use App\Domain\PeriodActivities\PeriodActivityAccess;
 use App\Domain\PeriodActivities\PeriodActivityKind;
 use Closure;
@@ -14,6 +15,7 @@ use Modules\ActivityReport\Application\DTOs\ActivityByHandDTO;
 use Modules\ActivityReport\Application\DTOs\ActivityReviewDTO;
 use Modules\ActivityReport\Application\Services\ActivityReviewServiceInterface;
 use Modules\ActivityReport\Application\Services\ReportGenerationServiceInterface;
+use Modules\ActivityReport\Domain\Draft\ActivityKey;
 use Modules\ActivityReport\Domain\Draft\ActivityState;
 use Modules\ActivityReport\Domain\Enums\ReportStatus;
 use Modules\ActivityReport\Domain\Exceptions\ActivityChangedException;
@@ -34,6 +36,7 @@ use Modules\ActivityReport\Tests\Support\CreatesActivityReports;
 use Modules\ActivityReport\Tests\Support\GeneratesReports;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\Modules\ModuleTestCase;
+use Tests\Support\PeriodActivities\FakePeriodActivities;
 use Throwable;
 
 /**
@@ -115,7 +118,7 @@ final class ActivityReviewTest extends ModuleTestCase
     {
         $report = $this->reportWithTwoGames();
         $id = $this->service()->addByHand($report->id, $this->byHand('Mesa redonda', '2026-03-20 18:00', new Corrections('Mesa redonda', 'Biblioteca', 'Sobre juegos', AttendanceCorrection::of(20), 2, PeriodActivityAccess::Open, 0, 0)));
-        $columns = static fn (): array => array_diff_key((array) DB::table('activity_report_activities')->where('id', $id)->first(), ['counted' => 1]);
+        $columns = static fn (): array => array_diff_key((array) DB::table('activity_report_activities')->where('id', $id)->first(), ['counted' => 1, 'was_counted' => 1]);
         $before = $columns();
 
         $this->web->read('game-tables.table', 'Partidas', []);
@@ -293,6 +296,38 @@ final class ActivityReviewTest extends ModuleTestCase
         $this->assertSame(1, $this->totalsOf($report)->activities);
     }
 
+    /**
+     * That it counted when the report was generated is stored with it, or its people would still be there
+     */
+    public function test_letting_go_of_a_game_kept_since_leaves_its_event_a_minimum_of_volunteers(): void
+    {
+        $this->web->read('core.event', 'Eventos', [$this->webEvent(self::EVENT, accounts: [$this->account(), $this->account()])]);
+        $other = $this->webGame('other', players: [$this->account()], directors: [$this->account()], eventId: self::EVENT);
+        $this->web->read('game-tables.table', 'Partidas', [$other, $this->webGame('g', players: [$this->account()], directors: [$this->account(), $this->account()], eventId: self::EVENT)]);
+        $report = $this->generate($this->report('2026'));
+        $volunteers = fn (): array => [$this->activity($report, self::EVENT)->volunteers->count, $this->activity($report, self::EVENT)->volunteers->partial];
+        $this->web->read('game-tables.table', 'Partidas', [$other]);
+        $report = $this->generate($report);
+        $this->assertSame([1, false], $volunteers());
+
+        $this->keep($report, 'g');
+        $this->assertSame([2, true], $volunteers());
+        $report = $this->generate($report);
+        $this->keep($report, 'g', false);
+        $this->assertSame([1, true], $volunteers());
+    }
+
+    public function test_a_game_that_is_a_session_still_to_come_cannot_be_kept(): void
+    {
+        $report = $this->reportWithTwoGames();
+        $this->web->read('game-tables.table', 'Partidas', [$this->webGame('g2', 'Dos')]);
+        $this->web->read('game-tables.campaign_session', 'Sesiones', [$this->webSession('g1', 'Sesión uno', [$this->account()], new ActivityCampaignDTO('c1', 'La Marca del Este'), at: '2026-07-14 11:00')]);
+        $report = $this->generate($report);
+
+        $this->assertFalse($this->activity($report, 'g1')->canBeKept());
+        $this->assertRefused(ActivityChangedException::class, fn () => $this->keep($report, 'g1'));
+    }
+
     public function test_a_corrected_game_that_becomes_a_session_leaves_its_corrections_behind_to_be_seen(): void
     {
         $report = $this->reportWithTwoGames();
@@ -313,9 +348,124 @@ final class ActivityReviewTest extends ModuleTestCase
         $report = $this->reportWithTwoGames();
         $missing = '019b0000-0000-7000-8000-0000000000ff';
 
-        $this->assertNull($this->service()->version($report->id, $missing));
+        $this->assertNull($this->service()->report($report->id)->version($missing));
         $this->assertRefused(ActivityChangedException::class, fn () => $this->service()->hide($report->id, $missing, '0 '));
         $this->assertRefused(ActivityReportNotFoundException::class, fn () => $this->service()->addByHand($missing, $this->byHand('Mesa redonda')));
+    }
+
+    public function test_each_edition_is_read_with_its_own_people(): void
+    {
+        $this->web->read('game-tables.table', 'Partidas', array_map(fn (string $id): PeriodActivityDTO => $this->webGame($id, players: [$this->account(), $this->account()], directors: [$this->account()]), ['g1', 'g2', 'g3']));
+        $report = $this->generate($this->report('2026'));
+        $this->correct($report, 'g1', new Corrections, inExternal: false);
+        $report = $this->generate($report);
+
+        $this->assertSame([[4, 2], [6, 3]], array_map(fn (Edition $edition): array => [$this->totalsOf($report, $edition)->people, $this->totalsOf($report, $edition)->volunteers], [Edition::External, Edition::Members]));
+    }
+
+    public function test_deleting_takes_away_what_each_one_added_in_its_editions_until_it_is_generated_again(): void
+    {
+        $report = $this->reportWithTwoGames();
+        $talk = $this->service()->addByHand($report->id, $this->byHand('Mesa redonda', values: new Corrections('Mesa redonda', attendance: AttendanceCorrection::of(20), volunteers: 2)));
+        $outing = $this->service()->addByHand($report->id, new ActivityByHandDTO(PeriodActivityKind::Event, $this->at('2026-04-20 18:00'), null, new ActivityReviewDTO(new Corrections('Excursión', attendance: AttendanceCorrection::of(30), volunteers: 3), inExternal: false)));
+        $report = $this->generate($report);
+        $figures = fn (): array => array_map(fn (Edition $edition): array => [$this->totalsOf($report, $edition)->people, $this->totalsOf($report, $edition)->volunteers, $this->totalsOf($report, $edition)->outdated], [Edition::External, Edition::Members]);
+        $before = $figures();
+        $this->assertSame([[20, false], [30, false]], array_map(static fn (array $edition): array => [$edition[0], $edition[2]], $before));
+
+        $this->service()->deleteByHand($report->id, $outing, $this->versionOf($report, $outing));
+        $this->assertSame([20, false], [$figures()[0][0], $figures()[0][2]]);
+        $this->assertTrue($figures()[1][2]);
+        $this->assertLessThanOrEqual(20, $figures()[1][0]);
+
+        $this->service()->deleteByHand($report->id, $talk, $this->versionOf($report, $talk));
+        foreach ($figures() as [$people, $volunteers, $outdated]) {
+            $this->assertTrue($outdated);
+            $this->assertGreaterThanOrEqual(0, $people);
+            $this->assertLessThanOrEqual(3, $people);
+            $this->assertLessThanOrEqual(1, (int) $volunteers);
+        }
+
+        $this->generate($report);
+        $this->assertSame([[3, 1, false], [3, 1, false]], $figures());
+    }
+
+    /**
+     * In the storage zone the first minute of the year is still the day before
+     */
+    public function test_the_days_of_the_period_are_the_ones_of_the_clocks_of_the_site(): void
+    {
+        $this->travelTo($this->at('2027-02-01 10:00'));
+        $report = $this->reportWithTwoGames();
+        $first = $this->service()->addByHand($report->id, $this->byHand('El primer minuto', '2026-01-01 00:00'));
+        $last = $this->service()->addByHand($report->id, $this->byHand('El último minuto', '2026-12-31 23:59'));
+        $this->assertRefused(InvalidCorrectionException::class, fn () => $this->service()->addByHand($report->id, $this->byHand('Tarde', '2027-01-01 00:00')));
+
+        $report = $this->generate($report);
+        $this->assertSame([ActivityState::Current, ActivityState::Current], [$this->activity($report, $first)->web->state, $this->activity($report, $last)->web->state]);
+
+        $report->forceFill(['starts_on' => '2026-01-02'])->save();
+        $report = $this->generate($report);
+        $this->assertSame([ActivityState::OutOfPeriod, ActivityState::Current], [$this->activity($report, $first)->web->state, $this->activity($report, $last)->web->state]);
+    }
+
+    public function test_what_was_hidden_with_its_event_does_not_come_out_when_the_event_goes(): void
+    {
+        $this->web->read('core.event', 'Eventos', [$this->webEvent(self::EVENT, accounts: [$this->account()])]);
+        $game = fn (?string $event): FakePeriodActivities => $this->web->read('game-tables.table', 'Partidas', [$this->webGame('g', players: [$this->account()], eventId: $event)]);
+        $game(self::EVENT);
+        $report = $this->generate($this->report('2026'));
+        $this->hide($report, self::EVENT);
+
+        $this->web->read('core.event', 'Eventos', []);
+        $report = $this->generate($report);
+        $this->assertSame([true, true, 0], [$this->activity($report, 'g')->isHidden, $this->activity($report, 'g')->formerEvent instanceof ActivityKey, $this->totalsOf($report)->activities]);
+
+        // Without saying its event it comes out, and that is told until something of it is saved
+        $game(null);
+        $report = $this->generate($report);
+        $this->assertSame([false, true, 1], [$this->activity($report, 'g')->isHidden, $this->activity($report, 'g')->web->hasEscaped, $this->totalsOf($report)->activities]);
+        $report = $this->generate($report);
+        $this->assertTrue($this->activity($report, 'g')->web->hasEscaped);
+
+        $this->correct($report, 'g', new Corrections);
+        $this->assertFalse($this->activity($report, 'g')->web->hasEscaped);
+        $this->assertFalse($this->activity($this->generate($report), 'g')->web->hasEscaped);
+    }
+
+    public function test_once_its_event_is_shown_again_the_game_stands_on_its_own(): void
+    {
+        $this->web->read('core.event', 'Eventos', [$this->webEvent(self::EVENT, accounts: [$this->account()])]);
+        $this->web->read('game-tables.table', 'Partidas', [$this->webGame('g', players: [$this->account()], eventId: self::EVENT)]);
+        $report = $this->generate($this->report('2026'));
+        $this->hide($report, self::EVENT);
+        $this->web->read('core.event', 'Eventos', []);
+        $report = $this->generate($report);
+
+        $this->hide($report, self::EVENT, false);
+        $this->assertSame([false, null, 1], [$this->activity($report, 'g')->isHidden, $this->activity($report, 'g')->formerEvent, $this->totalsOf($report)->activities]);
+    }
+
+    /**
+     * What a report generated before has of its campaigns does not say in which sessions they were
+     */
+    public function test_the_migration_empties_the_players_of_the_campaigns_there_are(): void
+    {
+        $this->web->read('game-tables.campaign_session', 'Sesiones', [$this->webSession('s', 'Sesión uno', [$this->account(), $this->account()], new ActivityCampaignDTO('c1', 'La Marca del Este'))]);
+        $report = $this->generate($this->report('2026'));
+        $players = static fn (): array => DB::table('activity_report_campaigns')->pluck('players')->all();
+        $this->assertSame([2, 2], $players());
+
+        $migration = require __DIR__.'/../../database/migrations/2026_12_24_000005_tell_the_figures_of_each_edition_of_activity_reports.php';
+        $migration->down();
+        $this->assertSame([2], $players());
+        $migration->up();
+
+        $this->assertSame([null], $players());
+        $this->assertSame([0], DB::table('activity_report_campaigns')->pluck('players_partial')->map(static fn (mixed $partial): int => (int) $partial)->all());
+        $campaign = $this->service()->report($report->id)->campaigns(Edition::Members)[0];
+        // The ones of its busiest session, said as a minimum
+        $this->assertSame([1, 2, true], [$campaign->sessions, $campaign->players, $campaign->partial]);
     }
 
     private function reportWithTwoGames(): ActivityReportModel
@@ -358,7 +508,7 @@ final class ActivityReviewTest extends ModuleTestCase
 
     private function versionOf(ActivityReportModel $report, string $id): string
     {
-        return $this->service()->version($report->id, $id) ?? $this->fail('There is no such activity');
+        return $this->service()->report($report->id)->version($id) ?? $this->fail('There is no such activity');
     }
 
     private function activity(ActivityReportModel $report, string $sourceId): ReviewedActivity

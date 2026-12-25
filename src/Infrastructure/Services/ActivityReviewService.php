@@ -50,14 +50,6 @@ final readonly class ActivityReviewService implements ActivityReviewServiceInter
         return $this->reviews->report($reportId);
     }
 
-    public function version(string $reportId, string $activityId): ?string
-    {
-        $activity = $this->reviews->report($reportId)->activity($activityId);
-        $report = $this->reports->find($reportId);
-
-        return $activity instanceof ReviewedActivity && $report instanceof ActivityReport ? $this->versionOf($report, $activity) : null;
-    }
-
     public function correct(string $reportId, string $activityId, string $version, ActivityReviewDTO $data): void
     {
         $this->review($reportId, $activityId, $version, static function (ReviewedActivity $activity) use ($activityId, $data): BoardReview {
@@ -102,7 +94,7 @@ final readonly class ActivityReviewService implements ActivityReviewServiceInter
     {
         $this->whileHolding($reportId, function (ActivityReport $report) use ($activityId, $version): void {
             $this->byHand($report, $activityId, $version);
-            $this->reviews->deleteByHand($activityId);
+            $this->reviews->deleteByHand($report->id, $activityId);
         });
     }
 
@@ -171,19 +163,12 @@ final readonly class ActivityReviewService implements ActivityReviewServiceInter
 
     private function activity(ActivityReport $report, string $activityId, string $version): ReviewedActivity
     {
-        $activity = $this->reviews->report($report->id)->activity($activityId);
+        $reviewed = $this->reviews->report($report->id);
+        $activity = $reviewed->activity($activityId);
 
-        return $activity instanceof ReviewedActivity && $this->versionOf($report, $activity) === $version
+        return $activity instanceof ReviewedActivity && $reviewed->version($activityId) === $version
             ? $activity
             : throw ActivityChangedException::sinceItWasRead($activityId);
-    }
-
-    /**
-     * Generated again, what the web says of it may be another thing than what was corrected
-     */
-    private function versionOf(ActivityReport $report, ReviewedActivity $activity): string
-    {
-        return $activity->review->revision.' '.$report->generatedAt?->getTimestamp();
     }
 
     /**

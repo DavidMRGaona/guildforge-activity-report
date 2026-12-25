@@ -27,13 +27,21 @@ use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityRe
 final class ActivityRows
 {
     /**
-     * With their reviews, in the order they started
+     * With their reviews, in the order they started. The reviews are read first: whoever writes from what is
+     * read here carries their version, so if somebody writes between one query and the other the version is
+     * the old one and nothing is saved over it.
      *
      * @return Collection<int, ActivityReportActivityModel>
      */
     public static function of(string $reportId): Collection
     {
-        return ActivityReportActivityModel::query()->with('review')->where('report_id', $reportId)->orderBy('starts_at')->orderBy('id')->get();
+        $reviews = ActivityReportReviewModel::query()
+            ->whereIn('activity_id', ActivityReportActivityModel::query()->where('report_id', $reportId)->select('id'))
+            ->get()
+            ->keyBy('activity_id');
+
+        return ActivityReportActivityModel::query()->where('report_id', $reportId)->orderBy('starts_at')->orderBy('id')->get()
+            ->each(static fn (ActivityReportActivityModel $row): ActivityReportActivityModel => $row->setRelation('review', $reviews->get($row->id)));
     }
 
     /**
@@ -79,6 +87,9 @@ final class ActivityRows
                 ),
                 volunteers: new VolunteerFigures($row->volunteers, $row->volunteers_partial, $row->volunteers_own, $row->volunteers_guests),
                 parent: $parent instanceof ActivityReportActivityModel ? self::key($parent) : null,
+                isReplaced: $row->is_replaced,
+                hasEscaped: $row->has_escaped,
+                wasCounted: $row->was_counted,
             );
         })->all());
     }
@@ -160,6 +171,9 @@ final class ActivityRows
             'volunteers_partial' => $activity->volunteers->partial,
             'volunteers_own' => $activity->volunteers->own,
             'volunteers_guests' => $activity->volunteers->guests,
+            'was_counted' => $activity->wasCounted,
+            'is_replaced' => $activity->isReplaced,
+            'has_escaped' => $activity->hasEscaped,
         ];
     }
 

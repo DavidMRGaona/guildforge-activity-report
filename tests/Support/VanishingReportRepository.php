@@ -13,11 +13,6 @@ use Modules\ActivityReport\Domain\ValueObjects\ReportPeriod;
  */
 final class VanishingReportRepository implements ActivityReportRepositoryInterface
 {
-    public function find(string $id): ?ActivityReport
-    {
-        return null;
-    }
-
     public function findForUpdate(string $id): ?ActivityReport
     {
         return null;
