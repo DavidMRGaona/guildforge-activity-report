@@ -40,7 +40,7 @@ El trabajo pregunta a tres contratos del core, siempre fuera de una transacción
 - **Asistentes**: socios, no socios y "sin datos", el día en que empieza cada actividad en la zona horaria del sitio. Los invitados sin cuenta son no socios. Quien ya no se puede identificar, y aquellos de quienes no se sabe si eran socios, son "sin datos", nunca no socios.
 - **Una cifra que no se conoce es `null` y se escribe "No se sabe"**, nunca 0. Pasa con un evento cuyos participantes no se pueden leer y con uno en el que nadie se apuntó por la web, porque puede que no usara inscripciones. Si además hay módulos que no están en marcha, no se dice que nadie se apuntó, sino que no consta nadie.
 - Los asistentes de un evento son inscripciones confirmadas y jugadores de sus mesas, no asistencia comprobada, y se dice en cada uno.
-- **Resumen**: suma solo las actividades de primer nivel, con lo que dice la junta (ver "Repasar el borrador"). Se suma cada vez que se mira, no se guarda. Si las dos ediciones no dicen lo mismo, hay un resumen de cada una. Cuando de alguna no se conoce la asistencia, el total es la suma de las conocidas y dice cuántas faltan. Si no se conoce ninguna, no hay total. Las personas distintas juntan asistencia comprobada e inscripciones cuando hay de las dos, y se dice.
+- **Resumen**: suma solo las actividades de primer nivel, con lo que dice la junta (ver "Repasar el borrador"). Se suma cada vez que se mira, no se guarda, y dice cuándo se generó. Si las dos ediciones no dicen lo mismo, hay un resumen de cada una. Cuando de alguna no se conoce la asistencia, el total es la suma de las conocidas y dice cuántas faltan. Si no se conoce ninguna, no hay total. Las personas distintas juntan asistencia comprobada e inscripciones cuando hay de las dos, y se dice.
 - **Personas distintas**: "al menos N", un mínimo seguro. N es el mayor de dos números: las cuentas distintas de todo el periodo, y las personas que hubo seguro en la actividad con más gente. En una partida, una sesión o un torneo nadie está dos veces, así que son todas. Un evento junta varias cosas y puede contar a alguien más de una vez: ahí es el mayor de sus cuentas, sus invitados con correo y la actividad de dentro con más gente, nunca la suma. No se suman cuentas e invitados: el mismo invitado puede venir diez veces, y quien vino como invitado en enero puede tener cuenta en febrero. Para la actividad con más gente valen también las cifras de una lectura anterior que sigan sumando, porque cada fila guarda ese mínimo.
 - **Asistencias de personas sin cuenta**: se dicen al lado, una por cada vez que alguien vino sin cuenta. Quien ya no se puede identificar no está ahí, sino en "sin datos".
 - **Voluntarios**: quienes organizaron o dirigieron, con la misma regla. Los de un evento son los de lo que contiene y sigue sumando. La web no sabe quién organiza un evento, así que si nadie consta es "No se sabe", nunca 0. Quien dirige una partida de un evento con su cuenta cuenta como asistente del evento y también como voluntario. Quien la dirige sin cuenta es solo voluntario.
@@ -131,19 +131,24 @@ Cada cambio lleva la versión de la actividad que se tenía delante. Si otra per
 
 - **Introducción**, que sale en las dos ediciones.
 - **Apartados** con título y texto, hasta 20, cada uno para una edición o para las dos, en el orden que quiera la junta. Se ordenan arrastrando o con botones.
-- **Firma**, opcional: solo los cargos que firman, hasta seis, con lugar y fecha si se quiere. **El nombre no se pide ni se guarda**: se escribe a mano en el hueco que lleva cada cargo.
+- **Firma**, opcional: solo los cargos que firman, hasta seis, con lugar y fecha si se quiere. **El nombre no se pide ni se guarda**: se escribe a mano en el hueco que lleva cada cargo. Sin ningún cargo no hay firma, y el lugar y la fecha no se guardan.
 - Todo es texto sin formato, con párrafos. Lo que parezca HTML sale tal cual, y se quita lo que no se ve, igual que en las actividades.
 - Están en `activity_report_texts`, aparte de lo que escribe una generación, que ni los lee ni los toca.
-- Si otra persona los ha cambiado mientras tanto, o la memoria ha dejado de ser un borrador, no se guarda nada y se dice, con lo escrito todavía en pantalla.
+- Si otra persona los ha cambiado mientras tanto, la memoria ha dejado de ser un borrador o alguien la ha borrado, no se guarda nada y se dice, con lo escrito todavía en pantalla. Salir sin guardar pregunta antes.
 
 ## Cerrar y reabrir
 
 - **Cerrada no cambia nada**: ni generar, ni el ejercicio o el periodo, ni las actividades, ni los textos. Lo decide el servicio con la fila de la memoria bloqueada, así que tampoco entra lo que estuviera a medias: un formulario abierto o un trabajo atrasado en la cola. Solo se puede reabrir o borrar.
 - **Se cierra lo que se tenía delante.** Si alguien cambia algo con el diálogo abierto, no se cierra y se dice.
-- **No se puede cerrar** si está sin generar, si el periodo ha cambiado desde la última generación o si hay que regenerarla por algo que cambió la junta. En ese caso las personas distintas quedarían congeladas en un mínimo más bajo que el real. Regenerar lo resuelve siempre, también si algún origen no contesta.
-- **El resto solo se avisa** en el diálogo: el periodo no ha terminado, quedan actividades por celebrar, algo oculto vuelve a salir, algo escrito ya no se usa, no se sabe cuánta gente asistió a algo, o no se pudo leer un origen, un módulo o el historial de socios.
-- **Reabrir** pide marcar una casilla. La memoria vuelve a ser un borrador tal como estaba.
-- **Una memoria cerrada se lee igual** aunque cambien la web, sus módulos o sus socios: todo lo que enseña está en las tablas de este módulo, también los nombres de los orígenes y de los módulos, que se guardan al generar. Las sumas no se guardan, se hacen al mirar, así que **un cambio en `ReviewedDraft` o en `DistinctPeople` cambiaría también las cerradas**: quien lo haga tiene que decidir qué pasa con ellas. Por lo mismo, los máximos de los textos nunca se bajan.
+- **No se puede cerrar**, y el diálogo dice por qué, en cuatro casos. Regenerar los resuelve siempre, también si algún origen no contesta:
+  - Está sin generar.
+  - El periodo ha cambiado desde la última generación.
+  - El periodo ya ha acabado y la última generación es anterior a su final, así que puede faltar lo que se hizo después. El final es la medianoche del último día en la zona horaria del sitio.
+  - Hay que regenerarla por algo que cambió la junta. Las personas distintas quedarían congeladas en un mínimo más bajo que el real.
+- **El resto solo se avisa** en el diálogo: el periodo no ha terminado (y hasta cuándo llega la memoria), quedaban actividades por celebrar, algo oculto vuelve a salir, algo escrito ya no se usa, no se sabe cuánta gente asistió a algo, o no se pudo leer un origen, un módulo o el historial de socios.
+- **Reabrir** pide marcar una casilla. La memoria vuelve a ser un borrador tal como estaba, también con el aviso de que su última generación falló, si lo tenía. Cerrada no lo enseña.
+- **Una memoria cerrada no pide nada.** Cuenta lo que pasó al generarla (qué no se pudo leer, qué módulos no estaban en marcha), sin decir que se regenere ni que se avise a nadie. Los avisos y el filtro sobre cosas por hacer desaparecen.
+- **Una memoria cerrada se lee igual** aunque cambien la web, sus módulos o sus socios: todo lo que enseña está en las tablas de este módulo, también los nombres de los orígenes y de los módulos, que se guardan al generar. Las sumas no se guardan, se hacen al mirar, así que **un cambio en `ReviewedDraft` o en `DistinctPeople` cambiaría también las cerradas**: quien lo haga tiene que decidir qué pasa con ellas. Por lo mismo, los máximos de los textos nunca se bajan. Los días y las horas se enseñan en la zona horaria del sitio: cambiar esa zona cambia lo que muestra también una memoria cerrada.
 
 ## Límites conocidos
 
