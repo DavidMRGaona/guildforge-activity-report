@@ -2,7 +2,7 @@
 
 Memoria anual de actividades de la asociación para la plataforma GuildForge. Genera un borrador por ejercicio con lo que registra la web (eventos, partidas, sesiones de campaña y torneos, con sus asistentes socios y no socios), que la junta repasa y completa. De él salen una edición para entidades externas (ayuntamiento, registro de asociaciones, subvenciones) y otra para socios, en una vista imprimible y en una hoja de cálculo con una fila por actividad para copiar en los formularios oficiales.
 
-En desarrollo: el trabajo se sigue en las issues de este repositorio. Por ahora se crean, editan y borran memorias, se genera su borrador, se repasan sus actividades, se escriben sus textos y se cierran. Imprimirla y descargarla llegan en las siguientes.
+En desarrollo: el trabajo se sigue en las issues de este repositorio. Por ahora se crean, editan y borran memorias, se genera su borrador, se repasan sus actividades, se escriben sus textos, se cierran y se imprimen. Descargarla en una hoja de cálculo llega en la siguiente.
 
 ## Memorias
 
@@ -150,6 +150,27 @@ Cada cambio lleva la versión de la actividad que se tenía delante. Si otra per
 - **Una memoria cerrada no pide nada.** Cuenta lo que pasó al generarla (qué no se pudo leer, qué módulos no estaban en marcha), sin decir que se regenere ni que se avise a nadie. Los avisos y el filtro sobre cosas por hacer desaparecen.
 - **Una memoria cerrada se lee igual** aunque cambien la web, sus módulos o sus socios: todo lo que enseña está en las tablas de este módulo, también los nombres de los orígenes y de los módulos, que se guardan al generar. Las sumas no se guardan, se hacen al mirar, así que **un cambio en `ReviewedDraft` o en `DistinctPeople` cambiaría también las cerradas**: quien lo haga tiene que decidir qué pasa con ellas. Por lo mismo, los máximos de los textos nunca se bajan. Los días y las horas se enseñan en la zona horaria del sitio: cambiar esa zona cambia lo que muestra también una memoria cerrada.
 
+## Imprimir
+
+"Imprimir", en la página de la memoria, abre una hoja A4 que el navegador imprime o guarda como PDF. Arriba se elige la edición (para entidades externas o para socios) y si lleva el **anexo** con todas las actividades una a una, que por defecto no va. Sin generar no se imprime nada.
+
+- **Un borrador lleva "Borrador" en todas sus hojas**, también mientras se genera o si hay que regenerarlo. Cerrada sale limpia.
+- **Solo llega al navegador lo que sale en esa edición**, con lo que dice la junta: ni lo oculto, ni lo de la otra edición, ni ningún aviso del borrador, tampoco en el HTML. Lo que haya que hacer antes de imprimir se dice en la página de la memoria.
+- La de socios dice que lo es. La externa no dice que haya otra.
+- **Partidas sueltas**: juntas, con cuántos sistemas distintos, cuántas cada mes y los cinco sistemas más jugados. **Campañas**: una línea cada una. De los jugadores se dice cuántos eran socios solo si todos tenían cuenta. Las sesiones sin campaña indicada van una a una después.
+- La descripción que escribe la junta de una partida suelta o de una sesión de campaña solo sale en el anexo.
+- **Firma**: un hueco por cargo para firmar y escribir el nombre a mano.
+- **Lo que no se sabe se dice**, nunca es un 0, y la columna "Sin datos" solo está si hay alguien en ella. Al pie van las notas que hagan falta:
+  - Asistentes contados por inscripción, marcados con un asterisco.
+  - Qué es "Sin datos".
+  - Que las personas y los voluntarios distintos son un mínimo.
+  - Que las cifras de socios de fechas pasadas son aproximadas.
+  - Que puede faltar alguna actividad, cuando no se pudo leer algún origen, el core ya no lo ofrece o un módulo no respondía. No dice cuál. Un módulo apagado a propósito que nunca dio actividades no cuenta.
+- Si se generó antes de que acabara el periodo, dice hasta qué momento llega, también cerrada.
+- Que una cifra sea de una lectura anterior no se dice en el papel. Lo avisa el diálogo de cerrar.
+- El periodo impreso es el de la última generación, aunque después se haya editado.
+- Se puede abrir al impersonar en "solo mirar". Lo dice en pantalla, sin nombres, y no sale en el papel.
+
 ## Límites conocidos
 
 - Las personas distintas suelen ser más que el mínimo que se dice, sobre todo si vienen muchos invitados.
@@ -159,6 +180,7 @@ Cada cambio lleva la versión de la actividad que se tenía delante. Si otra per
 - Si el historial de socios falla un momento, el reparto entre socios y no socios pasa a "sin datos" hasta que se vuelve a generar, aunque antes estuviera bien. El total no cambia.
 - Cuando un origen no se ha podido leer, sus personas no se pueden comparar con las demás, porque no se guarda quiénes eran. Las personas distintas pueden bajar hasta que se lea otra vez, y la memoria lo dice.
 - Quién era socio se pregunta una vez por cada día con actividades (y por cada 500 cuentas de ese día), que es como lo ofrece el contrato.
+- La marca "Borrador", el número de página y la repetición de las cabeceras se han comprobado con Chrome. Otros navegadores pueden no numerar las páginas.
 - Al ocultar una actividad con el teclado, su fila desaparece y el foco vuelve al principio de la página.
 - Los módulos inactivos o desinstalados se nombran, pero no se sabe si tenían actividades.
 
@@ -170,7 +192,7 @@ El módulo no guarda datos personales, y lo declara con `keepsNoPersonalData()`.
 
 | Permiso | Para qué |
 |---|---|
-| `activity-report.manage` | Ver, crear, editar, generar, repasar, cerrar, reabrir y borrar las memorias. Sin él no aparece ni la entrada del menú |
+| `activity-report.manage` | Ver, crear, editar, generar, repasar, cerrar, reabrir, imprimir y borrar las memorias. Sin él no aparece ni la entrada del menú |
 
 Ningún rol lo tiene por defecto: la administración lo concede en el editor de roles.
 
@@ -191,4 +213,4 @@ vendor/bin/phpunit -c modules/activity-report/phpunit.xml
 sh scripts/check-module-quality.sh all activity-report
 ```
 
-El cálculo está en `src/Domain/Draft` y no toca la base de datos. Las personas distintas se calculan solo en `DistinctPeople`. Las sumas, solo en `ReviewedDraft` (`src/Domain/Review`), que junta lo de la web con lo de la junta: `ActivityReviewServiceInterface::report()` lo da ya montado, por edición, para el panel y para lo que se imprima o descargue. `AlwaysAtLeastTest` compara el mínimo, las actividades y las asistencias con lo que hubo de verdad en cientos de ejercicios al azar. `DraftComposer` recibe lo que contesta la web y lo que ya había, y devuelve cifras. `OverlapRaceTest`, `GenerationRaceTest` y `ReviewRaceTest` usan dos conexiones reales y solo corren en PostgreSQL.
+El cálculo está en `src/Domain/Draft` y no toca la base de datos. Las personas distintas se calculan solo en `DistinctPeople`. Las sumas, solo en `ReviewedDraft` (`src/Domain/Review`), que junta lo de la web con lo de la junta: `ActivityReviewServiceInterface::report()` lo da ya montado, por edición, para el panel y para lo que se imprima o descargue. Qué dice cada edición lo decide solo `EditionContents` (`src/Domain/Editions`), sin base de datos: lo que se imprima o descargue se pinta con lo que da, así que lo que no es de la edición no está a mano. Lo que solo es para socios irá en una parte propia, que en la externa es `null`. `EditionContentsServiceInterface::of()` lo lee todo con la fila de la memoria bloqueada para escribir, para no mezclar dos versiones. `AlwaysAtLeastTest` compara el mínimo, las actividades y las asistencias con lo que hubo de verdad en cientos de ejercicios al azar. `DraftComposer` recibe lo que contesta la web y lo que ya había, y devuelve cifras. `OverlapRaceTest`, `GenerationRaceTest` y `ReviewRaceTest` usan dos conexiones reales y solo corren en PostgreSQL.

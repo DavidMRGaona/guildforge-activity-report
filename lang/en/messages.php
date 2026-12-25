@@ -7,7 +7,7 @@ return [
 
     'permissions' => [
         'manage' => 'Manage activity reports',
-        'manage_description' => 'See, create, edit, generate, go over, close, reopen and delete the activity reports in the panel. Without this permission they are not shown.',
+        'manage_description' => 'See, create, edit, generate, go over, close, reopen, print and delete the activity reports in the panel. Without this permission they are not shown.',
     ],
 
     'reports' => [
@@ -527,8 +527,8 @@ return [
         'from_to' => 'From :start to :end',
         'until_other_day' => ':start, until :day at :end',
         'part_of' => 'Part of ":event"',
-        'players' => ':members members and :non_members non-members',
-        'players_no_data' => ':members members, :non_members non-members and :no_data with no data',
+        'players' => 'Members: :members. Non-members: :non_members.',
+        'players_no_data' => 'Members: :members. Non-members: :non_members. No data: :no_data.',
         'games' => [
             'count' => 'Games',
             'systems' => 'Different systems',

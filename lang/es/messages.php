@@ -7,7 +7,7 @@ return [
 
     'permissions' => [
         'manage' => 'Gestionar las memorias de actividades',
-        'manage_description' => 'Ver, crear, editar, generar, repasar, cerrar, reabrir y borrar las memorias de actividades en el panel. Sin este permiso no se ven.',
+        'manage_description' => 'Ver, crear, editar, generar, repasar, cerrar, reabrir, imprimir y borrar las memorias de actividades en el panel. Sin este permiso no se ven.',
     ],
 
     'reports' => [
@@ -527,8 +527,8 @@ return [
         'from_to' => 'De :start a :end',
         'until_other_day' => ':start, hasta el :day a las :end',
         'part_of' => 'Forma parte de ":event"',
-        'players' => ':members socios y :non_members no socios',
-        'players_no_data' => ':members socios, :non_members no socios y :no_data sin datos',
+        'players' => 'Socios: :members. No socios: :non_members.',
+        'players_no_data' => 'Socios: :members. No socios: :non_members. Sin datos: :no_data.',
         'games' => [
             'count' => 'Partidas',
             'systems' => 'Sistemas distintos',

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\ActivityReport\Tests\Feature\Filament;
 
+use App\Application\PeriodActivities\DTOs\ActivityCampaignDTO;
 use App\Application\Services\SiteBrandingServiceInterface;
 use App\Domain\Impersonation\Enums\ImpersonationMode;
 use App\Infrastructure\Impersonation\ImpersonationContext;
@@ -203,6 +204,42 @@ final class PrintActivityReportTest extends ModuleTestCase
             ->assertSee('Sin contar 1 actividad')
             ->assertSee('Sin datos')
             ->assertSee('personas de las que no se sabe si eran socias');
+    }
+
+    public function test_campaigns_members_and_dates_read_in_words(): void
+    {
+        [$ana, $luis] = [$this->account(), $this->account()];
+        $this->members->member($ana);
+        $campaign = new ActivityCampaignDTO('c', 'La Marca del Este');
+        $this->web->read('game-tables.campaign_session', 'Sesiones', [
+            $this->webSession('s1', 'Sesión 1', [$ana], $campaign, '2026-10-10 18:00'),
+            $this->webSession('s2', 'Sesión 2', [$ana, $luis], $campaign, '2026-10-17 18:00'),
+            $this->webSession('s3', 'Otra', [$ana], new ActivityCampaignDTO('d', 'Con invitados'), '2026-11-17 18:00', guests: 2),
+        ]);
+        $this->web->read('game-tables.table', 'Partidas', [$this->webGame('g', at: '2026-10-31 23:30')]);
+        $report = $this->generate($this->report('2026-2027', '2026-09-01', '2027-01-05'));
+        $report->draft?->forceFill(['members_closing' => 1234, 'members_closing_day' => '2027-01-05', 'members_by_age' => [['from' => 0, 'to' => 13, 'count' => 4], ['from' => 14, 'to' => 30, 'count' => 230], ['from' => 31, 'to' => null, 'count' => 990]], 'members_without_age' => 10])->save();
+
+        $this->printed($report)->assertOk()->assertSeeInOrder([
+            'Socios a 5 de enero de 2027',
+            '1.234',
+            'De 14 a 30 años: 230',
+            'Resto: 994',
+            'Sin fecha de nacimiento: 10',
+            'La Marca del Este',
+            'Socios: 1. No socios: 1.',
+            'Con invitados',
+            'Al menos 3',
+            // Two years in one report
+            'octubre 2026: 1',
+        ]);
+    }
+
+    public function test_an_event_that_ends_another_day_says_which(): void
+    {
+        $this->web->read('core.event', 'Eventos', [$this->webEvent(self::EVENT, at: '2026-03-14 20:00')]);
+
+        $this->printed($this->generated())->assertSeeInOrder(['14/03/2026', '20:00, hasta el 15/03/2026 a las 04:00']);
     }
 
     /**
