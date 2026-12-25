@@ -75,12 +75,17 @@ En la página de la memoria, la tabla de actividades tiene una pestaña por secc
 - **Corregir solo el total de asistentes deja el reparto en "Sin datos"**, también en el resumen. Si se escribe el reparto hacen falta los tres datos, y tienen que sumar el total.
 - Si la web cambia después de corregir, se avisa y la corrección sigue valiendo. Al guardar otra vez se da por visto.
 - No se puede corregir a "No se sabe" algo que la web sí sabe.
+- La descripción no está en la web. Empieza a verse en la fila, entera en "Ver detalles", y cuenta como corrección en el filtro "Corregidas".
+- De quienes vinieron sin cuenta y de quienes no se puede identificar solo se dice cuántos hubo si cabe en el reparto que escribe la junta.
+- De los textos se quita lo que no se ve (caracteres de control, marcas de dirección, espacios de ancho cero). El nombre y el lugar van en una línea. Los precios admiten dos decimales y no se redondean.
 
 ### Ocultar y elegir edición
 
 - Cada actividad sale en la edición para entidades externas, en la de socios o en las dos. Ocultarla la quita de las dos sin perder lo elegido. Las ocultas solo están en "Todas", y la que se había ido de la web se quita así de la vista.
 - **Ocultar un evento, o quitarlo de una edición, se lleva lo que tiene dentro.** Si no, sus partidas saldrían sueltas y sumarían.
 - **Ocultar algo de dentro de un evento solo deja de nombrarlo.** Las cifras del evento no cambian, porque esa gente estuvo en el evento.
+- **Lo elegido para un evento vale aunque el evento deje de estar en la web.** Mientras una partida siga diciendo que es de ese evento, sigue oculta o en la edición que se eligió para él, y su fila lo explica. Si se vuelve a mostrar el evento, la partida sale por su cuenta.
+- Si la partida deja de decir de qué evento es, no se puede saber qué quería la junta: sale suelta, con un aviso que se va al guardar algo de ella. Lo mismo con un evento que salía dentro de su torneo oculto y ahora sale aparte.
 
 ### Cifras de un evento y de lo que tiene dentro
 
@@ -91,13 +96,16 @@ En la página de la memoria, la tabla de actividades tiene una pestaña por secc
 ### Lo que ya no está en la web
 
 - "Mantener en la memoria" hace que vuelva a sumar con lo último que se supo, y "Dejar de mantener" lo deshace. Regenerar respeta lo elegido. Si era de un evento que está en la memoria, vuelve dentro de él.
-- No se ofrece cuando la web da ahora lo mismo como otro tipo de actividad (una partida que es sesión de una campaña), porque contaría dos veces.
+- **Mantener una partida de un evento que sigue en la memoria no suma nada**: suma la cifra del evento. Si a la web le faltan ahora sus asistentes, hay que corregir el evento.
+- Un evento que se mantiene conserva sus voluntarios. Si lo que tenía dentro ya no los da todos, son un mínimo.
+- **"Mantener" no caduca.** Si la actividad vuelve a la web, vale lo que diga la web. Si después se cancela, se sigue manteniendo hasta que se pulse "Dejar de mantener".
+- No se ofrece cuando la web da ahora lo mismo como otro tipo de actividad (una partida que es sesión de una campaña, también si esa sesión está por celebrar), porque contaría dos veces.
 - **Lo escrito no pasa de una fila a otra.** Cuando una partida pasa a sesión, o un torneo pasa a verse dentro de su evento, las cifras no significan lo mismo. La página lo avisa con el nombre de la actividad, y el filtro "Con cambios que ya no se usan" enseña qué se había escrito.
 
 ### Actividades a mano
 
-- Los mismos campos, con tipo, inicio y fin. Tienen que empezar dentro del periodo y haber empezado ya. Lo que se deja en blanco es "No se sabe".
-- Se guardan en la misma tabla, con el origen `manual`, que ningún módulo puede tener. Regenerar solo escribe en ellas si el periodo las deja fuera.
+- Los mismos campos, con tipo, inicio y fin. Tienen que empezar dentro del periodo, haber empezado ya y durar un año como mucho. Lo que se deja en blanco es "No se sabe".
+- Se guardan en la misma tabla, con el origen `manual`, que ningún módulo puede tener. Regenerar no toca nada de lo escrito en ellas. Solo apunta si el periodo las deja fuera y cuánta gente aportan a las personas distintas (`counted`).
 - Siempre salen sueltas: no se pueden meter dentro de un evento ni de una campaña.
 - Se editan, se ocultan y se borran. Borrar es para siempre y pide marcar una casilla. Las de la web no se borran, se ocultan.
 
@@ -107,12 +115,14 @@ No se guarda quiénes fueron, así que las personas y los voluntarios distintos 
 
 - Las sumas cambian al momento y la página pide regenerar.
 - Mientras tanto se resta entera la gente que aportaron las actividades que han cambiado, porque como mucho falta toda ella, y se toma la actividad con más gente si es mayor. El número puede quedarse corto, pero nunca pasarse. Con los jugadores de una campaña es igual.
+- Al borrar una actividad a mano se resta en el mismo momento lo que aportó a cada edición, porque su fila ya no estará para compararla, y queda apuntado que hay que regenerar.
+- Una memoria generada antes de que hubiera ediciones no sabe qué aportó cada actividad: pide regenerar aunque nadie haya cambiado nada, y de sus campañas solo se dice el mínimo de la sesión con más gente.
 - **Una actividad cuyo total corrige la junta solo aporta su cifra**, no las cuentas que sabía la web, porque no se sabe quiénes son los que vinieron. Si el total es el mismo que el de la web, se toman por las mismas personas.
 - En los asistentes que escribe la junta cada persona cuenta una vez, también en un evento. El formulario lo pide.
 
 ### Dos personas a la vez
 
-Cada cambio lleva la versión de la actividad que se tenía delante. Si otra persona la ha cambiado, o la memoria se ha vuelto a generar, no se guarda nada y se dice, con lo escrito todavía en pantalla. Ocultar, mostrar y mantener no piden confirmación ni pisan lo que haya escrito nadie.
+Cada cambio lleva la versión de la actividad que se tenía delante. Si otra persona la ha cambiado, o la memoria se ha vuelto a generar, no se guarda nada y se dice, con lo escrito todavía en pantalla. Para seguir hay que cerrar la actividad y abrirla otra vez. Ocultar, mostrar y mantener no piden confirmación ni pisan lo que haya escrito nadie.
 
 ## Límites conocidos
 
@@ -123,6 +133,7 @@ Cada cambio lleva la versión de la actividad que se tenía delante. Si otra per
 - Si el historial de socios falla un momento, el reparto entre socios y no socios pasa a "sin datos" hasta que se vuelve a generar, aunque antes estuviera bien. El total no cambia.
 - Cuando un origen no se ha podido leer, sus personas no se pueden comparar con las demás, porque no se guarda quiénes eran. Las personas distintas pueden bajar hasta que se lea otra vez, y la memoria lo dice.
 - Quién era socio se pregunta una vez por cada día con actividades (y por cada 500 cuentas de ese día), que es como lo ofrece el contrato.
+- Al ocultar una actividad con el teclado, su fila desaparece y el foco vuelve al principio de la página.
 - Los módulos inactivos o desinstalados se nombran, pero no se sabe si tenían actividades.
 
 ## Datos personales
@@ -139,7 +150,7 @@ Ningún rol lo tiene por defecto: la administración lo concede en el editor de 
 
 ## Requisitos
 
-- GuildForge core `^3.122`
+- GuildForge core `^3.126`
 - PHP >= 8.5, Laravel >= 13, Filament 5
 - La cola y el programador de tareas en marcha
 
