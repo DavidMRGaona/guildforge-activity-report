@@ -292,6 +292,29 @@ final class PrintActivityReportTest extends ModuleTestCase
     }
 
     /**
+     * The members are the ones of the day it was generated, so that is the day it says
+     */
+    public function test_the_members_of_one_generated_before_the_end_are_of_the_day_it_was(): void
+    {
+        $this->travelTo($this->at('2026-11-20 12:00'));
+
+        $this->printed($this->withMembers($this->movement(closingDay: '2026-11-20')), Edition::Members)->assertOk()
+            ->assertSeeInOrder(['Socios de la asociación', 'Al cierre', '14.234', 'A 20 de noviembre de 2026'])
+            ->assertDontSee('A 31 de diciembre de 2026');
+    }
+
+    public function test_the_ages_have_their_heading_only_when_they_are_known(): void
+    {
+        $this->printed($this->withMembers($this->movement()), Edition::Members)->assertOk()
+            ->assertSeeInOrder(['Al cierre', 'Por edades al cierre', 'De 14 a 30 años: 2.230']);
+
+        $withoutAges = MemberMovementDTO::known(40, 10, 2, 48, MembershipDay::fromString('2026-12-31'), AssociationMemberCountSource::Role, true);
+        $this->printed($this->withMembers($withoutAges), Edition::Members)->assertOk()
+            ->assertSee('Al cierre')
+            ->assertDontSee('Por edades');
+    }
+
+    /**
      * Neither in the HTML nor in what Livewire keeps of the page, which goes in it
      */
     public function test_nothing_of_how_the_members_changed_is_sent_in_the_external_edition(): void
@@ -330,7 +353,8 @@ final class PrintActivityReportTest extends ModuleTestCase
             $this->assertStringNotContainsString('messages.print', $why);
             // Whoever reads the paper has neither the panel nor its words, and reads it another day
             $this->assertDoesNotMatchRegularExpression('/\brol\b|configur|gener|\bhoy\b|cuenta/iu', $why);
-            $this->printed($unknown, Edition::Members)->assertSee($why);
+            // Of the three or four figures at once, not under each
+            $this->assertSame(1, substr_count((string) $this->printed($unknown, Edition::Members)->getContent(), e($why)), $gap->value);
         }
     }
 
@@ -679,9 +703,9 @@ final class PrintActivityReportTest extends ModuleTestCase
         );
     }
 
-    private function movement(bool $approximate = true): MemberMovementDTO
+    private function movement(bool $approximate = true, string $closingDay = '2026-12-31'): MemberMovementDTO
     {
-        return MemberMovementDTO::known(12040, 3210, 1016, 14234, MembershipDay::fromString('2026-12-31'), AssociationMemberCountSource::Register, $approximate, new MembersByAgeDTO(AgeBands::startingAt(0, 14, 31), [4, 2230, 11990], 10));
+        return MemberMovementDTO::known(12040, 3210, 1016, 14234, MembershipDay::fromString($closingDay), AssociationMemberCountSource::Register, $approximate, new MembersByAgeDTO(AgeBands::startingAt(0, 14, 31), [4, 2230, 11990], 10));
     }
 
     private function withMembers(MemberMovementDTO $movement): ActivityReportModel
