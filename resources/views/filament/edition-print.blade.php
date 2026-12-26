@@ -66,16 +66,48 @@
                         @endforeach
                     </dl>
                 @endif
-                <dl class="lines">
-                    <div>
-                        <dt>{{ $members['title'] }}</dt>
-                        <dd><strong>{{ $members['count'] }}</strong></dd>
-                        @foreach ($members['ages'] as $age)
-                            <dd>{{ $age }}</dd>
-                        @endforeach
-                    </div>
-                </dl>
+                @if ($movement === null)
+                    <dl class="lines">
+                        <div>
+                            <dt>{{ $members['title'] }}</dt>
+                            <dd><strong>{{ $members['count'] }}</strong></dd>
+                            @foreach ($members['ages'] as $age)
+                                <dd>{{ $age }}</dd>
+                            @endforeach
+                        </div>
+                    </dl>
+                @endif
             </section>
+
+            @if ($movement !== null)
+                <section>
+                    <h2>{{ $text('movement.title') }}</h2>
+                    <dl class="figures">
+                        @foreach ($movement['figures'] as $figure)
+                            <div>
+                                <dt>{{ $figure['label'] }}</dt>
+                                <dd class="value">{{ $figure['value'] }}</dd>
+                                @if ($figure['help'] !== null)
+                                    <dd class="small">{{ $figure['help'] }}</dd>
+                                @endif
+                            </div>
+                        @endforeach
+                    </dl>
+                    @if ($movement['why'] !== null)
+                        <p class="why">{{ $movement['why'] }}</p>
+                    @endif
+                    @if ($members['ages'] !== [])
+                        <dl class="lines">
+                            <div>
+                                <dt>{{ $text('movement.ages') }}</dt>
+                                @foreach ($members['ages'] as $age)
+                                    <dd>{{ $age }}</dd>
+                                @endforeach
+                            </div>
+                        </dl>
+                    @endif
+                </section>
+            @endif
 
             @foreach ($tables as $table)
                 <section>

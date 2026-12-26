@@ -4,11 +4,18 @@ declare(strict_types=1);
 
 namespace Modules\ActivityReport\Tests\Feature\Filament;
 
+use App\Application\Authorization\DTOs\MemberMovementDTO;
+use App\Application\Authorization\DTOs\MembersByAgeDTO;
 use App\Application\PeriodActivities\DTOs\ActivityAttendanceDTO;
 use App\Application\PeriodActivities\DTOs\ActivityCampaignDTO;
 use App\Application\PeriodActivities\DTOs\ActivityPeopleDTO;
 use App\Application\PeriodActivities\DTOs\PeriodActivityDTO;
 use App\Application\Services\SiteBrandingServiceInterface;
+use App\Domain\Authorization\Enums\AssociationMemberCountSource;
+use App\Domain\Authorization\Enums\MemberHistoryGap;
+use App\Domain\Authorization\Exceptions\AssociationMemberHistoryUnavailableException;
+use App\Domain\Authorization\ValueObjects\AgeBands;
+use App\Domain\Authorization\ValueObjects\MembershipDay;
 use App\Domain\Impersonation\Enums\ImpersonationMode;
 use App\Domain\PeriodActivities\PeriodActivityKind;
 use App\Infrastructure\Impersonation\ImpersonationContext;
@@ -32,6 +39,7 @@ use Modules\ActivityReport\Domain\Texts\TextSection;
 use Modules\ActivityReport\Filament\Resources\ActivityReportResource;
 use Modules\ActivityReport\Filament\Resources\ActivityReportResource\Pages\PrintActivityReport;
 use Modules\ActivityReport\Filament\Resources\ActivityReportResource\Pages\ViewActivityReport;
+use Modules\ActivityReport\Filament\Support\EditionSheet;
 use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityReportModel;
 use Modules\ActivityReport\Tests\Support\ActsWithReportPermissions;
 use Modules\ActivityReport\Tests\Support\CreatesActivityReports;
@@ -182,7 +190,7 @@ final class PrintActivityReportTest extends ModuleTestCase
             $members->assertDontSee('Convenio firmado');
 
             foreach ([$external, $members] as $page) {
-                foreach (['Partida oculta', 'Nombre de la web', '7919', '7.919', 'Torneos del módulo', 'un-modulo-apagado', 'Regenera', 'en la web:', 'Oculta', 'Altas'] as $ofTheDraft) {
+                foreach (['Partida oculta', 'Nombre de la web', '7919', '7.919', 'Torneos del módulo', 'un-modulo-apagado', 'Regenera', 'en la web:', 'Oculta'] as $ofTheDraft) {
                     $page->assertDontSee($ofTheDraft);
                 }
                 $page->assertSee('puede faltar alguna actividad');
@@ -250,6 +258,129 @@ final class PrintActivityReportTest extends ModuleTestCase
             // Two years in one report
             'octubre 2026: 1',
         ]);
+    }
+
+    /**
+     * The close is with the rest, so it adds up at a glance, and is not said twice
+     */
+    public function test_the_members_are_told_how_the_association_changed(): void
+    {
+        $this->web->read('core.event', 'Eventos', [$this->webEvent(self::EVENT, 'Jornadas', [$this->account()])]);
+        $report = $this->withMembers($this->movement());
+
+        $page = $this->printed($report, Edition::Members)->assertOk();
+        $page->assertSeeInOrder([
+            'Resumen',
+            'Voluntarios distintos',
+            'Socios de la asociación',
+            'Al inicio',
+            '12.040',
+            'Altas',
+            '3.210',
+            'Bajas',
+            '1.016',
+            'Al cierre',
+            '14.234',
+            'A 31 de diciembre de 2026',
+            'De 14 a 30 años: 2.230',
+            'Resto: 11.994',
+            'Sin fecha de nacimiento: 10',
+            'Eventos y jornadas',
+        ]);
+        $this->assertSame(1, substr_count((string) $page->getContent(), '14.234'));
+        $page->assertDontSee('Socios a 31 de diciembre');
+    }
+
+    /**
+     * Neither in the HTML nor in what Livewire keeps of the page, which goes in it
+     */
+    public function test_nothing_of_how_the_members_changed_is_sent_in_the_external_edition(): void
+    {
+        $known = $this->withMembers($this->movement());
+        $labels = ['Socios de la asociación', 'Al inicio', 'Altas', 'Bajas', 'Al cierre'];
+
+        foreach ([false, true] as $annex) {
+            $external = $this->printed($known, annex: $annex)->assertOk()->assertSee('Socios a 31 de diciembre de 2026')->assertSee('14.234')->assertSeeHtml('wire:snapshot');
+
+            foreach ([...$labels, '12.040', '3.210', '1.016', 'opening', 'joined', 'movement'] as $internal) {
+                $external->assertDontSee($internal);
+            }
+        }
+
+        $unknown = $this->withMembers(MemberMovementDTO::closingOnly(48, MembershipDay::fromString('2026-12-31'), AssociationMemberCountSource::Role, true, MemberHistoryGap::UntraceableAccounts));
+        $this->printed($unknown, Edition::Members)->assertSee('De alguna persona no se sabe');
+        $external = $this->printed($unknown)->assertOk()->assertSee('48');
+
+        foreach ([...$labels, 'De alguna persona no se sabe', 'untraceable'] as $internal) {
+            $external->assertDontSee($internal);
+        }
+    }
+
+    public function test_what_is_not_known_of_the_members_says_why_and_is_never_a_zero(): void
+    {
+        $onlyTheClose = $this->withMembers(MemberMovementDTO::closingOnly(48, MembershipDay::fromString('2026-12-31'), AssociationMemberCountSource::Register, true, MemberHistoryGap::BeforeHistory));
+        $this->assertSame(['No se sabe', 'No se sabe', 'No se sabe', '48'], $this->memberFigures($onlyTheClose));
+        $this->printed($onlyTheClose, Edition::Members)->assertSee('El historial de socios no está completo en este periodo.');
+
+        foreach (MemberHistoryGap::cases() as $gap) {
+            $unknown = $this->withMembers(MemberMovementDTO::unknown($gap));
+            $this->assertSame(array_fill(0, 4, 'No se sabe'), $this->memberFigures($unknown), $gap->value);
+
+            $why = EditionSheet::text('movement.unknown.'.$gap->value);
+            $this->assertStringNotContainsString('messages.print', $why);
+            // Whoever reads the paper has neither the panel nor its words, and reads it another day
+            $this->assertDoesNotMatchRegularExpression('/\brol\b|configur|gener|\bhoy\b|cuenta/iu', $why);
+            $this->printed($unknown, Edition::Members)->assertSee($why);
+        }
+    }
+
+    public function test_when_the_members_could_not_be_read_it_says_so_unless_there_were_figures(): void
+    {
+        $this->members->failure = AssociationMemberHistoryUnavailableException::historyUnreadable();
+        $never = $this->generated();
+        $this->assertSame(array_fill(0, 4, 'No se sabe'), $this->memberFigures($never));
+        $this->printed($never, Edition::Members)->assertSee('El historial de socios no se pudo leer al preparar la memoria.');
+
+        $this->members->failure = null;
+        $kept = $this->withMembers($this->movement());
+        $this->members->failure = AssociationMemberHistoryUnavailableException::historyUnreadable();
+        $this->generate($kept);
+        $this->assertSame(['12.040', '3.210', '1.016', '14.234'], $this->memberFigures($kept));
+        $this->printed($kept, Edition::Members)->assertDontSee('no se pudo leer');
+    }
+
+    public function test_that_the_members_are_approximate_is_said_once_and_only_when_they_are(): void
+    {
+        $account = $this->account();
+        $this->members->member($account);
+        $this->web->read('game-tables.table', 'Partidas', [$this->webGame('g', players: [$account])]);
+        $said = fn (MemberMovementDTO $movement): int => substr_count((string) $this->printed($this->withMembers($movement), Edition::Members)->assertOk()->getContent(), 'aproximad');
+
+        $this->assertSame(1, $said($this->movement()));
+
+        $this->members->approximate = false;
+        $this->assertSame(1, $said($this->movement()));
+        $this->assertSame(0, $said($this->movement(approximate: false)));
+        // There is no figure to say it of
+        $this->assertSame(0, $said(MemberMovementDTO::unknown(MemberHistoryGap::BeforeHistory)));
+    }
+
+    /**
+     * The figures were kept from the start, so nothing has to be generated again
+     */
+    public function test_a_report_that_was_already_closed_tells_it_too(): void
+    {
+        $report = $this->withMembers($this->movement());
+        $report->forceFill(['status' => ReportStatus::Closed])->save();
+        $this->members->failure = AssociationMemberHistoryUnavailableException::historyUnreadable();
+
+        $this->assertSame(['12.040', '3.210', '1.016', '14.234'], $this->memberFigures($report));
+    }
+
+    public function test_without_any_activity_the_members_are_still_told(): void
+    {
+        $this->printed($this->withMembers($this->movement()), Edition::Members)->assertOk()
+            ->assertSeeInOrder(['No consta ninguna actividad en este periodo.', 'Socios de la asociación', '12.040']);
     }
 
     public function test_an_event_that_ends_another_day_says_which(): void
@@ -546,6 +677,32 @@ final class PrintActivityReportTest extends ModuleTestCase
             eventId: $eventId,
             campaign: $campaign,
         );
+    }
+
+    private function movement(bool $approximate = true): MemberMovementDTO
+    {
+        return MemberMovementDTO::known(12040, 3210, 1016, 14234, MembershipDay::fromString('2026-12-31'), AssociationMemberCountSource::Register, $approximate, new MembersByAgeDTO(AgeBands::startingAt(0, 14, 31), [4, 2230, 11990], 10));
+    }
+
+    private function withMembers(MemberMovementDTO $movement): ActivityReportModel
+    {
+        $this->members->movement = $movement;
+
+        return $this->generated();
+    }
+
+    /**
+     * At the start, joined, left and at the close, as they are on the paper of the members
+     *
+     * @return list<string>
+     */
+    private function memberFigures(ActivityReportModel $report): array
+    {
+        $html = (string) $this->printed($report, Edition::Members)->assertOk()->getContent();
+        $this->assertSame(1, preg_match('#<h2>Socios de la asociación</h2>(.*?)</section>#s', $html, $section));
+        preg_match_all('#<dd class="value">(.*?)</dd>#', $section[1], $values);
+
+        return $values[1];
     }
 
     private function generated(string $year = '2026'): ActivityReportModel

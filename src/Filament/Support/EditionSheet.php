@@ -6,6 +6,7 @@ namespace Modules\ActivityReport\Filament\Support;
 
 use App\Application\Services\SiteBrandingServiceInterface;
 use App\Application\Services\TimezoneServiceInterface;
+use App\Domain\Authorization\Enums\MemberHistoryGap;
 use App\Domain\PeriodActivities\PeriodActivityKind;
 use DateTimeImmutable;
 use DateTimeInterface;
@@ -13,6 +14,7 @@ use Illuminate\Support\Carbon;
 use Modules\ActivityReport\Domain\Editions\EditionContents;
 use Modules\ActivityReport\Domain\Editions\EditionNote;
 use Modules\ActivityReport\Domain\Editions\HowCounted;
+use Modules\ActivityReport\Domain\Editions\MemberMovement;
 use Modules\ActivityReport\Domain\Editions\PublishedActivity;
 use Modules\ActivityReport\Domain\Editions\PublishedCampaign;
 use Modules\ActivityReport\Domain\Review\Edition;
@@ -45,6 +47,7 @@ final readonly class EditionSheet
      *     isEmpty: bool,
      *     summary: list<Figure>,
      *     members: array{title: string, count: string, ages: list<string>},
+     *     movement: array{figures: list<Figure>, why: string|null}|null,
      *     tables: list<Rows>,
      *     campaigns: list<array{title: string, sessions: string, sessionsHelp: string|null, players: string, playersHelp: string|null, isRegistered: bool}>,
      *     sessions: Rows|null,
@@ -77,6 +80,7 @@ final readonly class EditionSheet
                 'count' => DraftTexts::number($contents->members->count),
                 'ages' => $contents->members->byAge === null ? [] : DraftTexts::ages($contents->members->byAge, $contents->members->withoutAge),
             ],
+            'movement' => $sheet->movement(),
             'tables' => array_values(array_filter([
                 $sheet->table('events', $contents->events),
                 $sheet->table('tournaments', $contents->tournaments),
@@ -136,6 +140,30 @@ final readonly class EditionSheet
                 $this->without('summary.without_volunteers', $totals->withoutVolunteers),
             ]))),
         ];
+    }
+
+    /**
+     * With the close at the end, so it adds up at a glance
+     *
+     * @return array{figures: list<Figure>, why: string|null}|null
+     */
+    private function movement(): ?array
+    {
+        $movement = $this->contents->movement;
+
+        return $movement instanceof MemberMovement ? [
+            'figures' => [
+                $this->figure('movement.opening', DraftTexts::number($movement->opening)),
+                $this->figure('movement.joined', DraftTexts::number($movement->joined)),
+                $this->figure('movement.left', DraftTexts::number($movement->left)),
+                $this->figure('movement.closing', DraftTexts::number($this->contents->members->count), self::text('movement.closing_day', ['day' => self::day($this->contents->members->day)])),
+            ],
+            'why' => match (true) {
+                $movement->isUnreadable => self::text('movement.unknown.unreadable'),
+                $movement->gap instanceof MemberHistoryGap => self::text('movement.unknown.'.$movement->gap->value),
+                default => null,
+            },
+        ] : null;
     }
 
     /**
