@@ -321,6 +321,16 @@ final class PrintActivityReportTest extends ModuleTestCase
         $this->printed($report)->assertOk()->assertSeeHtml('data-label="Voluntarios">Al menos 2</td>');
     }
 
+    public function test_the_volunteers_written_in_the_event_of_a_tournament_are_at_least_the_ones_of_the_tournament(): void
+    {
+        $this->web->read('core.event', 'Eventos', [$this->webEvent(self::EVENT, 'Fiesta', [$this->account()])]);
+        $this->web->read('tournaments.tournament', 'Torneos', [$this->webTournament('cup', self::EVENT)]);
+        $report = $this->generated();
+        $this->correct($report, self::EVENT, new ActivityReviewDTO(new Corrections(volunteers: 9)));
+
+        $this->printed($report)->assertOk()->assertSeeHtml('data-label="Voluntarios">Al menos 9</td>');
+    }
+
     public function test_a_tournament_within_an_event_is_part_of_it(): void
     {
         $this->web->read('core.event', 'Eventos', [$this->webEvent(self::EVENT, 'Jornadas', [$this->account()])]);

@@ -220,6 +220,26 @@ final class ReviewedDraftTest extends TestCase
         }
     }
 
+    /**
+     * A tournament is told with its event, so whoever the board says ran the event ran at least that: the
+     * form of the event says so
+     */
+    public function test_the_volunteers_said_of_the_event_of_a_tournament_are_a_minimum_of_the_tournament(): void
+    {
+        $draft = $this->compose([$this->event('e', new People(['a'])), $this->tournament('t', new People(['a']), new People(['p', 'q']), 'e')]);
+        $volunteers = function (array $reviews) use ($draft): array {
+            $tournament = $this->activity($draft, 't', $reviews)->volunteers;
+
+            return [$tournament->count, $tournament->partial, $this->totals($draft, $reviews)->volunteers];
+        };
+        $ofTheEvent = [self::EVENTS.' e' => $this->corrected(volunteers: 9)];
+
+        $this->assertSame([2, false, 2], $volunteers([]));
+        $this->assertSame([9, true, 9], $volunteers($ofTheEvent));
+        // The exact figure is the one of the tournament
+        $this->assertSame([4, false, 4], $volunteers([...$ofTheEvent, self::TOURNAMENTS.' t' => $this->corrected(volunteers: 4)]));
+    }
+
     public function test_what_the_web_no_longer_gives_counts_again_only_when_it_is_kept(): void
     {
         $first = $this->compose([$this->game('g', new People(['a', 'b'])), $this->game('other', new People(['x']))]);

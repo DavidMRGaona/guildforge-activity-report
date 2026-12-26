@@ -52,7 +52,8 @@ final readonly class ReviewedActivity
     }
 
     /**
-     * An event that is one with its only tournament: of what the board writes of it, only the name is used
+     * An event that is one with its only tournament: of what the board writes of it, only the name, the editions
+     * and the volunteers (a minimum of the tournament) are used
      */
     public function isToldAsItsTournament(): bool
     {

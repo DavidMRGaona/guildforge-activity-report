@@ -384,7 +384,7 @@ return [
             ],
             'form' => [
                 'told_as_tournament' => 'This activity is told in the report as its tournament',
-                'told_as_tournament_help' => 'From here only the name of the event and the editions it goes in are used. The place, the attendees, the prices, the description and the rest are corrected in the row of the tournament.',
+                'told_as_tournament_help' => 'From here only the name of the event, the editions it goes in and the volunteers are used. The volunteers count as a minimum for the tournament. The exact number of volunteers, the place, the attendees, the prices, the description and the rest are corrected in the row of the tournament.',
                 'kind' => 'Kind of activity',
                 'kinds' => [
                     'event' => 'Event',

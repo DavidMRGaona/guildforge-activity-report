@@ -384,7 +384,7 @@ return [
             ],
             'form' => [
                 'told_as_tournament' => 'Esta actividad sale en la memoria como su torneo',
-                'told_as_tournament_help' => 'De aquí solo se usan el nombre del evento y las ediciones en las que sale. El lugar, los asistentes, los precios, la descripción y lo demás se corrigen en la fila del torneo.',
+                'told_as_tournament_help' => 'De aquí solo se usan el nombre del evento, las ediciones en las que sale y los voluntarios, que cuentan como un mínimo para el torneo. La cifra exacta de voluntarios, el lugar, los asistentes, los precios, la descripción y lo demás se corrigen en la fila del torneo.',
                 'kind' => 'Tipo de actividad',
                 'kinds' => [
                     'event' => 'Evento',

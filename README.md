@@ -75,7 +75,7 @@ En la página de la memoria, la tabla de actividades tiene una pestaña por secc
 - **Corregir solo el total de asistentes deja el reparto en "Sin datos"**, también en el resumen. Si se escribe el reparto hacen falta los tres datos, y tienen que sumar el total.
 - Si la web cambia después de corregir, se avisa y la corrección sigue valiendo. Al guardar otra vez se da por visto.
 - No se puede corregir a "No se sabe" algo que la web sí sabe.
-- **Un evento que es una sola actividad con su torneo** se cuenta como el torneo: del evento solo se usan su nombre y las ediciones en las que sale. El lugar, los asistentes, los precios, la descripción y lo demás se corrigen en la fila del torneo, y el formulario del evento lo avisa.
+- **Un evento que es una sola actividad con su torneo** se cuenta como el torneo: del evento solo se usan su nombre, las ediciones en las que sale y los voluntarios, que cuentan como un mínimo para el torneo ("Al menos 9"). La cifra exacta de voluntarios, el lugar, los asistentes, los precios, la descripción y lo demás se corrigen en la fila del torneo, y el formulario del evento lo avisa.
 - La descripción no está en la web. Empieza a verse en la fila, entera en "Ver detalles", y cuenta como corrección en el filtro "Corregidas".
 - De quienes vinieron sin cuenta y de quienes no se puede identificar solo se dice cuántos hubo si cabe en el reparto que escribe la junta.
 - De los textos se quita lo que no se ve (caracteres de control, marcas de dirección, espacios de ancho cero). El nombre y el lugar van en una línea. Los precios admiten dos decimales y no se redondean.

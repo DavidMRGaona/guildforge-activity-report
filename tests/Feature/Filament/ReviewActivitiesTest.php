@@ -104,7 +104,7 @@ final class ReviewActivitiesTest extends ModuleTestCase
         $report = $this->generate($this->report('2026'));
         $notice = 'Esta actividad sale en la memoria como su torneo';
 
-        $this->activities($report)->set('activeTab', 'all')->mountAction(TestAction::make(ReviewActions::CORRECT)->table($this->stored($report, self::EVENT)))->assertMountedActionModalSee([$notice, 'se corrigen en la fila del torneo']);
+        $this->activities($report)->set('activeTab', 'all')->mountAction(TestAction::make(ReviewActions::CORRECT)->table($this->stored($report, self::EVENT)))->assertMountedActionModalSee([$notice, 'los voluntarios, que cuentan como un mínimo para el torneo', 'se corrigen en la fila del torneo']);
         $this->activities($report)->set('activeTab', 'all')->mountAction(TestAction::make(ReviewActions::CORRECT)->table($this->stored($report, 'cup')))->assertMountedActionModalDontSee($notice);
 
         // With anything else in it, the event is told by itself
