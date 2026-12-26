@@ -10,7 +10,8 @@ use Modules\ActivityReport\Domain\Draft\MemberFigures;
 
 /**
  * How many members the association had at the close, which is all that both editions say of them: how many
- * joined and left is internal, so it is not here to be shown by mistake. Null when it is not known.
+ * joined and left is internal (MemberMovement), so it is not here to be shown by mistake. Null when it is
+ * not known.
  */
 final readonly class MembersAtClosing
 {
