@@ -218,6 +218,23 @@ final class EditionContentsTest extends TestCase
         );
     }
 
+    public function test_systems_played_alike_go_by_name_and_each_is_its_id(): void
+    {
+        $games = $this->contents($this->compose([
+            $this->played('g1', 'z', 'Zombicide', '2026-03-10 10:00'),
+            $this->played('g2', 'c', 'Catan', '2026-03-11 10:00'),
+            // Two systems may be called the same, and one may have changed its name
+            $this->played('g3', 'b1', 'Bang', '2026-03-12 10:00'),
+            $this->played('g4', 'b2', 'Bang', '2026-03-13 10:00'),
+            $this->played('g5', 'm', 'Magic', '2026-03-14 10:00'),
+            $this->played('g6', 'm', 'Magic: el encuentro', '2026-03-15 10:00'),
+        ]))->games;
+
+        $this->assertSame(5, $games->systems);
+        $this->assertSame(['Magic: el encuentro' => 2, 'Catan' => 1, 'Zombicide' => 1], array_diff_key(array_column($games->mostPlayed, 'games', 'name'), ['Bang' => 1]));
+        $this->assertSame(['Magic: el encuentro', 'Bang', 'Bang', 'Catan', 'Zombicide'], array_column($games->mostPlayed, 'name'));
+    }
+
     /**
      * What an event holds has its people counted in the event
      */
@@ -258,11 +275,11 @@ final class EditionContentsTest extends TestCase
     public function test_only_the_members_at_the_close_are_said(): void
     {
         $members = $this->contents($this->compose([]), members: new MemberFigures(
-            opening: 40, joined: 10, left: 2, closing: 48, closingDay: '2026-12-31',
+            opening: 40, joined: 10, left: 2, closing: 48, closingDay: '2026-11-20',
             byAge: [['from' => 14, 'to' => 30, 'count' => 21]], withoutAge: 1,
         ))->members;
 
-        $this->assertSame([48, '2026-12-31', 1], [$members->count, $members->day->format('Y-m-d'), $members->withoutAge]);
+        $this->assertSame([48, '2026-11-20', 1], [$members->count, $members->day->format('Y-m-d'), $members->withoutAge]);
         $this->assertSame(['count', 'day', 'byAge', 'withoutAge'], array_keys(get_object_vars($members)));
     }
 
@@ -324,6 +341,46 @@ final class EditionContentsTest extends TestCase
 
         $this->assertSame([EditionNote::AtLeast], $contents->notes());
         $this->assertSame([EditionNote::NoData, EditionNote::AtLeast], $contents->notes(withEveryActivity: true));
+    }
+
+    /**
+     * The board told the event apart, but what it holds is still told apart by the web
+     */
+    public function test_approximate_figures_within_an_event_need_their_note_wherever_they_show(): void
+    {
+        $byTheBoard = [self::EVENTS.' e' => new BoardReview(new Corrections(attendance: AttendanceCorrection::of(2, 1, 1, 0)))];
+        $approximate = new ReadingNotes(membershipApproximate: true);
+
+        $withGame = $this->contents($this->compose([$this->event('e', new People(['a'])), $this->game('g', new People(['a']), null, 'e')]), $byTheBoard, notes: $approximate);
+        $this->assertNotContains(EditionNote::Approximate, $withGame->notes());
+        $this->assertContains(EditionNote::Approximate, $withGame->notes(withEveryActivity: true));
+
+        // The line of the campaign tells its players apart, with or without the annex
+        $withSession = $this->contents($this->compose([$this->event('e', new People(['a'])), $this->campaignSession('s', new People(['a']), 'east', 'e')]), $byTheBoard, notes: $approximate);
+        $this->assertSame(1, $withSession->campaigns[0]->members);
+        $this->assertContains(EditionNote::Approximate, $withSession->notes());
+    }
+
+    /**
+     * It is told as its tournament, so nothing of its own is on the sheet to need a note
+     */
+    public function test_the_event_of_a_tournament_is_neither_listed_nor_noted(): void
+    {
+        $contents = $this->contents($this->compose([$this->event('fair', new People(['a', 'z'])), $this->tournament('cup', new People(['a']), null, 'fair')]));
+
+        $this->assertSame(['Cup'], $this->titles($contents->activities()));
+        $this->assertSame([EditionNote::AtLeast], $contents->notes(withEveryActivity: true));
+    }
+
+    public function test_a_campaign_alone_brings_its_notes(): void
+    {
+        $byTheBoard = [self::EVENTS.' e' => new BoardReview(new Corrections(attendance: AttendanceCorrection::of(2, 1, 1, 0)))];
+        $noData = $this->contents($this->compose([$this->event('e', new People(['a'])), $this->campaignSession('s', new People(['a', 'z']), 'east', 'e')]), $byTheBoard);
+        $this->assertSame([EditionNote::NoData, EditionNote::AtLeast], $noData->notes());
+
+        $session = $this->campaignSession('s', new People(['a']), 'east', 'e');
+        $registered = ReadActivity::attendedBy($session->facts, $session->day, AttendanceBasis::ConfirmedRegistrations, new People(['a']), null);
+        $this->assertSame([EditionNote::Registrations, EditionNote::AtLeast], $this->contents($this->compose([$this->event('e', new People(['a'])), $registered]), $byTheBoard)->notes());
     }
 
     public function test_whatever_could_not_be_read_is_said_without_naming_it(): void

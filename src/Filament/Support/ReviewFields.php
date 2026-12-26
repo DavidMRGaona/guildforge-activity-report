@@ -13,6 +13,7 @@ use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
+use Filament\Schemas\Components\Callout;
 use Filament\Schemas\Components\Component;
 use Filament\Schemas\Components\Section;
 use Illuminate\Support\HtmlString;
@@ -47,6 +48,7 @@ final class ReviewFields
     {
         return [
             Hidden::make(self::VERSION),
+            ...$activity->isToldAsItsTournament() ? [Callout::make(self::text('told_as_tournament'))->description(self::text('told_as_tournament_help'))->warning()] : [],
             Section::make([
                 self::title()->helperText(self::web($activity, CorrectedField::Title)),
                 self::place()->helperText(self::web($activity, CorrectedField::Place)),

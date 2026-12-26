@@ -11,9 +11,11 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
+use Modules\ActivityReport\Domain\Closing\ClosingBlocker;
 use Modules\ActivityReport\Domain\Enums\GenerationProblem;
 use Modules\ActivityReport\Domain\Enums\ReportStatus;
 use Modules\ActivityReport\Domain\ValueObjects\Generation;
+use Modules\ActivityReport\Domain\ValueObjects\ReportPeriod;
 
 /**
  * A report as stored. Written only through ActivityReportServiceInterface; the panel reads it.
@@ -98,6 +100,14 @@ final class ActivityReportModel extends Model
         return $this->status === ReportStatus::Generating
             ? Generation::problemOf($this->generation(), Carbon::now()->toDateTimeImmutable())
             : $this->generation_problem;
+    }
+
+    /**
+     * Why what it says is not of the period it has now, or null when it is
+     */
+    public function periodBlocker(): ?ClosingBlocker
+    {
+        return ClosingBlocker::ofPeriods($this->draft?->period(), ReportPeriod::between($this->starts_on, $this->ends_on));
     }
 
     /**

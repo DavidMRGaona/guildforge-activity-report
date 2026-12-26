@@ -57,7 +57,8 @@ final readonly class EditionContents
         public array $sessionsWithoutCampaign,
         public LooseGames $games,
         private array $every,
-        private bool $isApproximate,
+        private bool $areMembersApproximate,
+        private bool $isMembershipApproximate,
         private bool $mayBeIncomplete,
     ) {}
 
@@ -76,8 +77,6 @@ final readonly class EditionContents
         DateTimeZone $zone,
     ): self {
         $draft = $reviewed->draft;
-        // What it says is of the period it was generated for, whatever was edited since
-        $period = $reviewed->period ?? $report->period;
         $publish = static function (array $activities) use ($edition, $draft): array {
             usort($activities, static fn (ReviewedActivity $a, ReviewedActivity $b): int => $a->facts->startsAt <=> $b->facts->startsAt);
 
@@ -94,14 +93,14 @@ final readonly class EditionContents
         return new self(
             edition: $edition,
             year: $report->fiscalYear->value,
-            period: $period,
+            period: $report->period,
             isFinal: $report->status === ReportStatus::Closed,
             until: $reviewed->generatedAt < $end ? $reviewed->generatedAt : null,
             introduction: $texts->introduction,
             sections: $texts->sectionsIn($edition),
             signature: $texts->signature,
             totals: $reviewed->totals($edition),
-            members: MembersAtClosing::of($members, $period->endsOn),
+            members: MembersAtClosing::of($members, $report->period->endsOn),
             events: $publish($draft->onTheirOwn($edition, PeriodActivityKind::Event)),
             tournaments: $publish($draft->onTheirOwn($edition, PeriodActivityKind::Tournament)),
             campaigns: $campaigns,
@@ -114,11 +113,10 @@ final readonly class EditionContents
                 $draft->sum($edition, PeriodActivityKind::GameSession),
                 $zone,
             ),
-            every: $publish($shown),
-            isApproximate: ($members->approximate && $members->closing !== null)
-                || ($notes->membershipApproximate && array_any($shown, static fn (ReviewedActivity $activity): bool => $activity->isOnItsOwn()
-                    && HowCounted::of($activity) !== HowCounted::ByTheBoard
-                    && (int) $activity->attendance->members + (int) $activity->attendance->nonMembers > 0)),
+            // An event told as its tournament is already there
+            every: $publish(array_values(array_filter($shown, static fn (ReviewedActivity $activity): bool => ! $activity->isToldAsItsTournament()))),
+            areMembersApproximate: $members->approximate && $members->closing !== null,
+            isMembershipApproximate: $notes->membershipApproximate,
             mayBeIncomplete: $notes->modulesUnreadable
                 || $notes->unavailableModules !== []
                 || array_any($notes->sources, static fn (SourceAnswer $source): bool => $source->outcome !== SourceOutcome::Read),
@@ -127,32 +125,39 @@ final readonly class EditionContents
 
     /**
      * Every activity of the edition, one by one, from the first to the last. The ones within another
-     * (`isWithin`) are already counted in it.
+     * (`isWithin`) are already counted in it, and are left out unless they are asked for.
      *
      * @return list<PublishedActivity>
      */
-    public function activities(): array
+    public function activities(bool $withTheOnesWithin = true): array
     {
-        return $this->every;
+        return $withTheOnesWithin
+            ? $this->every
+            : array_values(array_filter($this->every, static fn (PublishedActivity $activity): bool => ! $activity->isWithin));
     }
 
     /**
-     * What has to be said under the figures, only when there is something to say it of
+     * What has to be said under the figures, only when there is something to say it of: the activities whose
+     * figures are there, each or added up with others, and the campaigns
      *
      * @param  bool  $withEveryActivity  whether they are listed one by one, also the ones within another
      * @return list<EditionNote>
      */
     public function notes(bool $withEveryActivity = false): array
     {
-        $listed = $withEveryActivity ? $this->every : array_filter($this->every, static fn (PublishedActivity $activity): bool => ! $activity->isWithin);
+        $activities = $this->activities($withEveryActivity);
 
         return array_values(array_filter(EditionNote::cases(), fn (EditionNote $note): bool => match ($note) {
-            EditionNote::Registrations => array_any($listed, static fn (PublishedActivity $activity): bool => $activity->howCounted === HowCounted::Registered)
+            EditionNote::Registrations => array_any($activities, static fn (PublishedActivity $activity): bool => $activity->howCounted === HowCounted::Registered)
                 || array_any($this->campaigns, static fn (PublishedCampaign $campaign): bool => $campaign->hasRegistrations),
-            EditionNote::NoData => array_any($listed, static fn (PublishedActivity $activity): bool => (int) $activity->noData > 0)
+            EditionNote::NoData => array_any($activities, static fn (PublishedActivity $activity): bool => (int) $activity->noData > 0)
                 || array_any($this->campaigns, static fn (PublishedCampaign $campaign): bool => (int) $campaign->noData > 0),
             EditionNote::AtLeast => (int) $this->totals->people > 0 || (int) $this->totals->volunteers > 0,
-            EditionNote::Approximate => $this->isApproximate,
+            // What the board tells apart is no longer the history of the members
+            EditionNote::Approximate => $this->areMembersApproximate || ($this->isMembershipApproximate && (
+                array_any($activities, static fn (PublishedActivity $activity): bool => $activity->howCounted !== HowCounted::ByTheBoard && (int) $activity->members + (int) $activity->nonMembers > 0)
+                || array_any($this->campaigns, static fn (PublishedCampaign $campaign): bool => (int) $campaign->members + (int) $campaign->nonMembers > 0)
+            )),
             EditionNote::MayBeIncomplete => $this->mayBeIncomplete,
         }));
     }

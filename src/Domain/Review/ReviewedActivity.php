@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\ActivityReport\Domain\Review;
 
+use App\Domain\PeriodActivities\PeriodActivityKind;
 use Modules\ActivityReport\Domain\Draft\ActivityFacts;
 use Modules\ActivityReport\Domain\Draft\ActivityKey;
 use Modules\ActivityReport\Domain\Draft\ActivityState;
@@ -48,6 +49,14 @@ final readonly class ReviewedActivity
     public function isOnItsOwn(): bool
     {
         return $this->counts && ! $this->parent instanceof ActivityKey;
+    }
+
+    /**
+     * An event that is one with its only tournament: of what the board writes of it, only the name is used
+     */
+    public function isToldAsItsTournament(): bool
+    {
+        return $this->parent instanceof ActivityKey && $this->facts->kind === PeriodActivityKind::Event;
     }
 
     public function isShownIn(Edition $edition): bool

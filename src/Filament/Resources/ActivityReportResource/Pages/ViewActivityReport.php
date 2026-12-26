@@ -13,6 +13,7 @@ use Filament\Schemas\Schema;
 use Filament\Support\Components\Attributes\Unexposed;
 use Livewire\Attributes\On;
 use Modules\ActivityReport\Application\Services\ReportClosingServiceInterface;
+use Modules\ActivityReport\Domain\Closing\ClosingBlocker;
 use Modules\ActivityReport\Domain\Closing\ClosingProspect;
 use Modules\ActivityReport\Filament\Resources\ActivityReportResource;
 use Modules\ActivityReport\Filament\Resources\ActivityReportResource\RelationManagers\ActivitiesRelationManager;
@@ -82,7 +83,9 @@ final class ViewActivityReport extends ViewRecord
                 ->label(EditionSheet::text('action'))
                 ->icon('heroicon-o-printer')
                 ->color('gray')
-                ->visible(fn (): bool => $this->isGenerated())
+                ->visible(fn (): bool => $this->periodBlocker() !== ClosingBlocker::NeverGenerated)
+                ->disabled(fn (): bool => $this->periodBlocker() instanceof ClosingBlocker)
+                ->tooltip(fn (): ?string => $this->periodBlocker() === ClosingBlocker::PeriodChanged ? EditionSheet::text('period_changed') : null)
                 ->url(fn (): string => ActivityReportResource::getUrl('print', ['record' => $this->getRecord()])),
             ClosingActions::close(),
             ClosingActions::reopen(),
@@ -93,11 +96,11 @@ final class ViewActivityReport extends ViewRecord
         ];
     }
 
-    private function isGenerated(): bool
+    private function periodBlocker(): ?ClosingBlocker
     {
         $report = $this->getRecord();
 
-        return $report instanceof ActivityReportModel && $report->draft()->exists();
+        return $report instanceof ActivityReportModel ? $report->periodBlocker() : ClosingBlocker::NeverGenerated;
     }
 
     /**

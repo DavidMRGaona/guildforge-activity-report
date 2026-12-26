@@ -75,12 +75,23 @@ final class EditionContentsTest extends ModuleTestCase
         $this->assertNull($this->contents($this->generate($early)->id)->until);
     }
 
-    public function test_what_it_says_is_of_the_period_it_was_generated_for(): void
+    /**
+     * What it says would be of other days than the ones the report is said to be of
+     */
+    public function test_with_another_period_since_it_was_generated_there_is_no_edition(): void
     {
         $report = $this->generate($this->report('2026'));
-        $report->forceFill(['starts_on' => '2026-02-01', 'ends_on' => '2026-06-30'])->save();
+        $report->forceFill(['fiscal_year' => '2027', 'starts_on' => '2027-01-01', 'ends_on' => '2027-12-31'])->save();
 
-        $this->assertSame('2026-12-31', $this->contents($report->id)->period->endsOn->format('Y-m-d'));
+        $this->assertNoEdition($report->id, ClosingBlocker::PeriodChanged);
+    }
+
+    public function test_only_another_name_for_the_year_is_what_the_board_says(): void
+    {
+        $report = $this->generate($this->report('2026'));
+        $report->forceFill(['fiscal_year' => 'Curso 2026'])->save();
+
+        $this->assertSame('Curso 2026', $this->contents($report->id)->year);
     }
 
     public function test_a_closed_report_is_final(): void
@@ -93,14 +104,7 @@ final class EditionContentsTest extends ModuleTestCase
 
     public function test_a_report_that_was_never_generated_has_no_edition(): void
     {
-        $id = $this->report('2026')->id;
-
-        try {
-            $this->contents($id);
-            $this->fail('It said something');
-        } catch (ReportNotReadyException $refused) {
-            $this->assertSame(ClosingBlocker::NeverGenerated, $refused->blocker);
-        }
+        $this->assertNoEdition($this->report('2026')->id, ClosingBlocker::NeverGenerated);
     }
 
     public function test_an_unknown_report_is_not_found(): void
@@ -135,6 +139,16 @@ final class EditionContentsTest extends ModuleTestCase
         $activities = $this->contents($this->generate($this->report('2026'))->id, Edition::Members)->activities();
 
         $this->assertSame([['Jornadas', false, null], ['Partida', true, 'Jornadas']], array_map(static fn (PublishedActivity $activity): array => [$activity->title, $activity->isWithin, $activity->event], $activities));
+    }
+
+    private function assertNoEdition(string $reportId, ClosingBlocker $because): void
+    {
+        try {
+            $this->contents($reportId);
+            $this->fail('It said something');
+        } catch (ReportNotReadyException $refused) {
+            $this->assertSame($because, $refused->blocker);
+        }
     }
 
     private function contents(string $reportId, Edition $edition = Edition::External): EditionContents

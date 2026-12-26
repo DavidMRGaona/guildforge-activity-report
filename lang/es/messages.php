@@ -383,6 +383,8 @@ return [
                 ],
             ],
             'form' => [
+                'told_as_tournament' => 'Esta actividad sale en la memoria como su torneo',
+                'told_as_tournament_help' => 'De aquí solo se usan el nombre del evento y las ediciones en las que sale. El lugar, los asistentes, los precios, la descripción y lo demás se corrigen en la fila del torneo.',
                 'kind' => 'Tipo de actividad',
                 'kinds' => [
                     'event' => 'Evento',
@@ -472,6 +474,7 @@ return [
         'heading' => 'Memoria de actividades :year',
         'draft' => 'Borrador',
         'edition_members' => 'Edición para socios',
+        'period_changed' => 'El periodo ha cambiado desde la última vez que se generó. Regenera la memoria para imprimirla.',
         'period' => 'Del :start al :end',
         'until' => 'Recoge las actividades registradas en la web hasta el :date.',
         'toolbar' => [

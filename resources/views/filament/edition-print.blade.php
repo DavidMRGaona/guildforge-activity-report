@@ -45,9 +45,9 @@
                 @endif
             </header>
 
-            @if ($introduction !== null)
-                <p class="written">{{ $introduction }}</p>
-            @endif
+            @foreach ($introduction as $paragraph)
+                <p class="written">{{ $paragraph }}</p>
+            @endforeach
 
             <section>
                 <h2>{{ $text('summary.title') }}</h2>
@@ -151,8 +151,10 @@
 
             @foreach ($sections as $section)
                 <section>
-                    <h2>{{ $section->title }}</h2>
-                    <p class="written">{{ $section->body }}</p>
+                    <h2>{{ $section['title'] }}</h2>
+                    @foreach ($section['paragraphs'] as $paragraph)
+                        <p class="written">{{ $paragraph }}</p>
+                    @endforeach
                 </section>
             @endforeach
 

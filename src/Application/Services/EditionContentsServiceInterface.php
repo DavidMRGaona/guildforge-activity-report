@@ -19,7 +19,7 @@ interface EditionContentsServiceInterface
      * All of one moment: never half of what somebody was writing
      *
      * @throws ActivityReportNotFoundException
-     * @throws ReportNotReadyException when it was never generated
+     * @throws ReportNotReadyException when it was never generated, or its period has changed since
      */
     public function of(string $reportId, Edition $edition): EditionContents;
 }

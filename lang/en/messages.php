@@ -383,6 +383,8 @@ return [
                 ],
             ],
             'form' => [
+                'told_as_tournament' => 'This activity is told in the report as its tournament',
+                'told_as_tournament_help' => 'From here only the name of the event and the editions it goes in are used. The place, the attendees, the prices, the description and the rest are corrected in the row of the tournament.',
                 'kind' => 'Kind of activity',
                 'kinds' => [
                     'event' => 'Event',
@@ -472,6 +474,7 @@ return [
         'heading' => 'Activity report :year',
         'draft' => 'Draft',
         'edition_members' => 'Edition for members',
+        'period_changed' => 'The period has changed since it was last generated. Generate the report again to print it.',
         'period' => 'From :start to :end',
         'until' => 'It has the activities recorded on the site until :date.',
         'toolbar' => [

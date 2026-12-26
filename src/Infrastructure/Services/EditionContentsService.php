@@ -17,7 +17,6 @@ use Modules\ActivityReport\Domain\Repositories\DraftRepositoryInterface;
 use Modules\ActivityReport\Domain\Repositories\ReviewRepositoryInterface;
 use Modules\ActivityReport\Domain\Repositories\TextsRepositoryInterface;
 use Modules\ActivityReport\Domain\Review\Edition;
-use Modules\ActivityReport\Domain\ValueObjects\ReportPeriod;
 
 /**
  * Whoever writes anything of a report holds its row, so while it is read here nobody does and what comes
@@ -39,9 +38,10 @@ final readonly class EditionContentsService implements EditionContentsServiceInt
             $report = $this->reports->findForReading($reportId) ?? throw ActivityReportNotFoundException::withId($reportId);
             $generated = $this->drafts->notes($reportId);
             $reviewed = $this->reviews->report($reportId);
+            $blocker = ClosingBlocker::ofPeriods($reviewed->period, $report->period);
 
-            if (! $generated instanceof GeneratedNotes || ! $reviewed->period instanceof ReportPeriod) {
-                throw ReportNotReadyException::because(ClosingBlocker::NeverGenerated);
+            if (! $generated instanceof GeneratedNotes || $blocker instanceof ClosingBlocker) {
+                throw ReportNotReadyException::because($blocker ?? ClosingBlocker::NeverGenerated);
             }
 
             return EditionContents::of(
@@ -51,7 +51,7 @@ final readonly class EditionContentsService implements EditionContentsServiceInt
                 $generated->members,
                 $generated->notes,
                 $edition,
-                $this->timezones->displayDayRange($reviewed->period->endsOn->format('Y-m-d'))[1],
+                $this->timezones->displayDayRange($report->period->endsOn->format('Y-m-d'))[1],
                 $this->timezones->displayTimezone(),
             );
         });

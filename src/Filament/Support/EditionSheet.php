@@ -41,7 +41,7 @@ final readonly class EditionSheet
      *     editionName: string|null,
      *     period: string,
      *     until: string|null,
-     *     introduction: string|null,
+     *     introduction: list<string>,
      *     isEmpty: bool,
      *     summary: list<Figure>,
      *     members: array{title: string, count: string, ages: list<string>},
@@ -51,7 +51,7 @@ final readonly class EditionSheet
      *     games: list<Figure>,
      *     gamesByPart: list<Figure>,
      *     gamesAreRegistered: bool,
-     *     sections: list<TextSection>,
+     *     sections: list<array{title: string, paragraphs: list<string>}>,
      *     annex: Rows|null,
      *     notes: list<array{mark: bool, text: string}>,
      *     roles: list<string>,
@@ -69,7 +69,7 @@ final readonly class EditionSheet
             'editionName' => $contents->edition === Edition::Members ? self::text('edition_members') : null,
             'period' => self::text('period', ['start' => self::day($contents->period->startsOn), 'end' => self::day($contents->period->endsOn)]),
             'until' => $contents->until instanceof DateTimeImmutable ? self::text('until', ['date' => DraftTexts::moment($contents->until)]) : null,
-            'introduction' => $contents->introduction,
+            'introduction' => self::paragraphs((string) $contents->introduction),
             'isEmpty' => $contents->activities() === [],
             'summary' => $sheet->summary(),
             'members' => [
@@ -86,7 +86,7 @@ final readonly class EditionSheet
             'games' => $sheet->games(),
             'gamesByPart' => $sheet->gamesByPart(),
             'gamesAreRegistered' => $contents->games->hasRegistrations,
-            'sections' => $contents->sections,
+            'sections' => array_map(static fn (TextSection $section): array => ['title' => $section->title, 'paragraphs' => self::paragraphs($section->body)], $contents->sections),
             'annex' => $hasAnnex ? $sheet->annex() : null,
             'notes' => array_map(static fn (EditionNote $note): array => ['mark' => $note === EditionNote::Registrations, 'text' => self::text('notes.'.$note->value)], $contents->notes($hasAnnex)),
             'roles' => $contents->signature->roles,
@@ -101,7 +101,8 @@ final readonly class EditionSheet
     {
         return implode(' - ', array_filter([
             self::text('heading', ['year' => $contents->year]),
-            DraftTexts::text('editions.'.$contents->edition->value),
+            // It stays in the PDF, and whoever gets the external one is not told of another
+            $contents->edition === Edition::Members ? DraftTexts::text('editions.members') : null,
             $contents->isFinal ? null : self::text('draft'),
         ]));
     }
@@ -211,8 +212,7 @@ final readonly class EditionSheet
      */
     private function annex(): array
     {
-        // An event told as its tournament is already there
-        $listed = array_values(array_filter($this->contents->activities(), static fn (PublishedActivity $activity): bool => ! $activity->isToldAsItsTournament()));
+        $listed = $this->contents->activities();
         $areAnyWithin = array_any($listed, static fn (PublishedActivity $activity): bool => $activity->isWithin);
 
         return [
@@ -314,6 +314,16 @@ final readonly class EditionSheet
     private function figure(string $key, string $value, ?string $help = null): array
     {
         return ['label' => self::text($key), 'value' => $value, 'help' => $help];
+    }
+
+    /**
+     * Each apart, with its own line breaks
+     *
+     * @return list<string>
+     */
+    private static function paragraphs(string $text): array
+    {
+        return array_values(array_filter(explode("\n\n", $text), static fn (string $paragraph): bool => $paragraph !== ''));
     }
 
     private function without(string $key, int $count): ?string

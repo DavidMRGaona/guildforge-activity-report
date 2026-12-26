@@ -16,6 +16,7 @@ use Filament\Support\Enums\TextSize;
 use Illuminate\Support\HtmlString;
 use Modules\ActivityReport\Application\Services\ActivityReviewServiceInterface;
 use Modules\ActivityReport\Application\Services\ReportTextsServiceInterface;
+use Modules\ActivityReport\Domain\Closing\ClosingBlocker;
 use Modules\ActivityReport\Domain\Draft\SourceOutcome;
 use Modules\ActivityReport\Domain\Enums\GenerationProblem;
 use Modules\ActivityReport\Domain\Enums\ReportStatus;
@@ -24,7 +25,6 @@ use Modules\ActivityReport\Domain\Review\EditionTotals;
 use Modules\ActivityReport\Domain\Review\ReviewedActivity;
 use Modules\ActivityReport\Domain\Review\ReviewedReport;
 use Modules\ActivityReport\Domain\Texts\BoardTexts;
-use Modules\ActivityReport\Domain\ValueObjects\ReportPeriod;
 use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityReportDraftModel;
 use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityReportModel;
 
@@ -108,11 +108,9 @@ final readonly class ReportOverview
         }
 
         if ($this->draft instanceof ActivityReportDraftModel) {
-            $period = ReportPeriod::between($this->draft->starts_on, $this->draft->ends_on);
-
-            if (! $period->equals(ReportPeriod::between($this->report->starts_on, $this->report->ends_on))) {
+            if ($this->report->periodBlocker() === ClosingBlocker::PeriodChanged) {
                 $callouts[] = Callout::make(DraftTexts::text('status.period_changed'))
-                    ->description(DraftTexts::text('status.period_changed_help', ['period' => ReportTexts::period($period)]))
+                    ->description(DraftTexts::text('status.period_changed_help', ['period' => ReportTexts::period($this->draft->period())]))
                     ->warning();
             }
         } elseif (! $this->report->isBeingGenerated()) {
@@ -212,7 +210,7 @@ final readonly class ReportOverview
         $hidden = count($this->reviewed->idsWhere(static fn (ReviewedActivity $activity): bool => $activity->isHidden));
 
         return Section::make($title)
-            ->description(DraftTexts::text('summary.generated_at', ['period' => ReportTexts::period(ReportPeriod::between($draft->starts_on, $draft->ends_on)), 'date' => DraftTexts::moment($this->reviewed->generatedAt)]))
+            ->description(DraftTexts::text('summary.generated_at', ['period' => ReportTexts::period($draft->period()), 'date' => DraftTexts::moment($this->reviewed->generatedAt)]))
             ->schema([
                 $this->figure('activities', DraftTexts::number($totals->activities), [
                     $apart > 0 ? DraftTexts::choice('summary.apart', $apart) : null,

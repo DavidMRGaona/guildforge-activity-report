@@ -91,12 +91,4 @@ final readonly class PublishedActivity
             included: $included,
         );
     }
-
-    /**
-     * An event told as its tournament, which has its people, its place and its price
-     */
-    public function isToldAsItsTournament(): bool
-    {
-        return $this->isWithin && $this->kind === PeriodActivityKind::Event;
-    }
 }

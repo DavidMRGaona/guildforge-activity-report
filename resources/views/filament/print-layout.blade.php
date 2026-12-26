@@ -94,7 +94,7 @@
 
         h3 { margin: 18px 0 8px; font-size: 15px; line-height: 1.3; break-after: avoid; }
 
-        .written { margin: 0; white-space: pre-line; orphans: 3; widows: 3; }
+        .written { margin: 0 0 12px; white-space: pre-line; orphans: 3; widows: 3; }
 
         .help { margin: 0 0 8px; color: #57534e; }
 
@@ -118,8 +118,6 @@
 
         dl.lines dd { margin: 0; }
 
-        ul { margin: 6px 0 0; padding-left: 20px; }
-
         table { width: 100%; border-collapse: collapse; table-layout: fixed; }
 
         thead { display: table-header-group; }
@@ -134,9 +132,14 @@
 
         .when { width: 17%; }
 
-        .number { width: 7%; text-align: right; }
+        /* No figure is ever broken in two, only the words next to it go to another line */
+        .number, .told, .value { overflow-wrap: normal; }
 
-        .number.wide { width: 12%; }
+        .number { width: 8%; text-align: right; }
+
+        td.number { font-size: 12.5px; padding-inline: 4px; }
+
+        .number.wide { width: 11%; }
 
         .number.unknown { text-align: center; }
 

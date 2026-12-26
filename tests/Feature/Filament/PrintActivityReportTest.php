@@ -16,6 +16,7 @@ use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use DateTimeImmutable;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
+use Livewire\Features\SupportLockedProperties\CannotUpdateLockedPropertyException;
 use Livewire\Livewire;
 use Modules\ActivityReport\Application\Authorization\ActivityReportPermissions;
 use Modules\ActivityReport\Application\DTOs\ActivityReviewDTO;
@@ -134,16 +135,7 @@ final class PrintActivityReportTest extends ModuleTestCase
     public function test_a_tournament_and_its_event_are_one_line_of_the_annex(): void
     {
         $this->web->read('core.event', 'Eventos', [$this->webEvent(self::EVENT, 'Fiesta de otoño', [$this->account()])]);
-        $this->web->read('tournaments.tournament', 'Torneos', [new PeriodActivityDTO(
-            id: 'cup',
-            kind: PeriodActivityKind::Tournament,
-            title: 'Copa',
-            startsAt: $this->at('2026-03-14 10:00'),
-            endsAt: null,
-            attendance: ActivityAttendanceDTO::actual(new ActivityPeopleDTO([$this->account()])),
-            volunteers: null,
-            eventId: self::EVENT,
-        )]);
+        $this->web->read('tournaments.tournament', 'Torneos', [$this->webTournament('cup', self::EVENT)]);
 
         $page = $this->printed($this->generated(), annex: true)->assertOk()->assertDontSee('Las que forman parte de un evento');
         // In its section and in the annex, always as the tournament
@@ -242,10 +234,10 @@ final class PrintActivityReportTest extends ModuleTestCase
         ]);
         $this->web->read('game-tables.table', 'Partidas', [$this->webGame('g', at: '2026-10-31 23:30')]);
         $report = $this->generate($this->report('2026-2027', '2026-09-01', '2027-01-05'));
-        $report->draft?->forceFill(['members_closing' => 1234, 'members_closing_day' => '2027-01-05', 'members_by_age' => [['from' => 0, 'to' => 13, 'count' => 4], ['from' => 14, 'to' => 30, 'count' => 230], ['from' => 31, 'to' => null, 'count' => 990]], 'members_without_age' => 10])->save();
+        $report->draft?->forceFill(['members_closing' => 1234, 'members_closing_day' => '2026-12-20', 'members_by_age' => [['from' => 0, 'to' => 13, 'count' => 4], ['from' => 14, 'to' => 30, 'count' => 230], ['from' => 31, 'to' => null, 'count' => 990]], 'members_without_age' => 10])->save();
 
         $this->printed($report)->assertOk()->assertSeeInOrder([
-            'Socios a 5 de enero de 2027',
+            'Socios a 20 de diciembre de 2026',
             '1.234',
             'De 14 a 30 años: 230',
             'Resto: 994',
@@ -267,6 +259,135 @@ final class PrintActivityReportTest extends ModuleTestCase
     }
 
     /**
+     * A 0 would say that no member came
+     */
+    public function test_when_nobody_can_be_told_apart_there_is_no_zero_of_members(): void
+    {
+        $this->web->read('game-tables.table', 'Partidas', [$this->webGame('g', unidentified: 4)]);
+        $html = (string) $this->printed($this->generated())->assertOk()->getContent();
+
+        foreach (['Asistencias de socios', 'Asistencias de no socios'] as $label) {
+            // In the summary and with the loose games
+            $this->assertSame(2, preg_match_all('#<dt>'.$label.'</dt>\s*<dd class="value">No se sabe</dd>#', $html), $label);
+        }
+    }
+
+    public function test_what_is_left_out_of_a_figure_is_said(): void
+    {
+        $this->web->read('game-tables.table', 'Partidas', [
+            $this->webGame('g1', players: [$this->account()]),
+            $this->webUnattended('g2', PeriodActivityKind::GameSession),
+        ]);
+
+        $html = (string) $this->printed($this->generated())->assertOk()->getContent();
+
+        $this->assertSame(2, substr_count($html, 'Sin contar 1 actividad de la que no se sabe cuánta gente asistió.'));
+        $this->assertStringContainsString('En 2 partidas no consta.', $html);
+        $this->assertStringContainsString('Sin contar 1 actividad de la que no se sabe.', $html);
+    }
+
+    public function test_figures_made_of_registrations_have_a_mark_wherever_they_are(): void
+    {
+        $this->web->read('core.event', 'Eventos', [$this->webEvent(self::EVENT, 'Jornadas', [$this->account(), $this->account()])]);
+        $this->web->read('game-tables.table', 'Partidas', [$this->webRegistered('g', PeriodActivityKind::GameSession)]);
+        $this->web->read('game-tables.campaign_session', 'Sesiones', [$this->webRegistered('s', PeriodActivityKind::CampaignSession, new ActivityCampaignDTO('c', 'La Marca del Este'))]);
+
+        $html = (string) preg_replace('/<!--.*?-->|\s+/', ' ', (string) $this->printed($this->generated())->assertOk()->getContent());
+
+        $this->assertMatchesRegularExpression('#data-label="Asistentes">2\*</td>#', $html);
+        $this->assertMatchesRegularExpression('#data-label="Jugadores distintos"> 1\* #', $html);
+        $this->assertStringContainsString('<h2>Partidas sueltas*</h2>', $html);
+        $this->assertStringContainsString('<p>* La cifra cuenta', $html);
+    }
+
+    public function test_the_mark_of_the_registrations_is_explained_only_when_it_is_there(): void
+    {
+        $this->web->read('core.event', 'Eventos', [$this->webEvent(self::EVENT, 'Fiesta', [$this->account()])]);
+        $this->web->read('tournaments.tournament', 'Torneos', [$this->webTournament('cup', self::EVENT)]);
+
+        $this->printed($this->generated(), annex: true)->assertOk()->assertDontSee('inscripciones confirmadas');
+    }
+
+    public function test_volunteers_that_may_be_more_are_at_least(): void
+    {
+        $this->web->read('core.event', 'Eventos', [$this->webEvent(self::EVENT, 'Jornadas', [$this->account()])]);
+        $this->web->read('game-tables.table', 'Partidas', [
+            $this->webGame('g1', directors: [$this->account(), $this->account(), $this->account()], eventId: self::EVENT),
+            $this->webGame('g2', directors: [$this->account(), $this->account()], eventId: self::EVENT),
+        ]);
+        $report = $this->generated();
+        $this->correct($report, 'g1', new ActivityReviewDTO(new Corrections(volunteers: 1)));
+
+        $this->printed($report)->assertOk()->assertSeeHtml('data-label="Voluntarios">Al menos 2</td>');
+    }
+
+    public function test_a_tournament_within_an_event_is_part_of_it(): void
+    {
+        $this->web->read('core.event', 'Eventos', [$this->webEvent(self::EVENT, 'Jornadas', [$this->account()])]);
+        $this->web->read('game-tables.table', 'Partidas', [$this->webGame('g', eventId: self::EVENT)]);
+        $this->web->read('tournaments.tournament', 'Torneos', [$this->webTournament('cup', self::EVENT)]);
+
+        $page = $this->printed($this->generated(), annex: true)->assertOk()->assertDontSee('Es el torneo del evento');
+        $this->assertSame(2, substr_count((string) $page->getContent(), 'Forma parte de &quot;Jornadas&quot;'));
+    }
+
+    /**
+     * The browser calls the PDF like the page, and keeps the name in it
+     */
+    public function test_the_file_of_the_external_edition_does_not_say_there_is_another(): void
+    {
+        $report = $this->generated();
+        $this->printed($report)->assertSeeHtml('<title>Memoria de actividades 2026 - Borrador</title>');
+        $this->printed($report, Edition::Members)->assertSeeHtml('<title>Memoria de actividades 2026 - Para socios - Borrador</title>');
+
+        $report->forceFill(['status' => ReportStatus::Closed])->save();
+        $this->printed($report)->assertSeeHtml('<title>Memoria de actividades 2026</title>');
+    }
+
+    public function test_the_edition_cannot_be_changed_from_the_browser_of_an_open_page(): void
+    {
+        $page = Livewire::test(PrintActivityReport::class, ['record' => $this->generated()->id]);
+
+        foreach (['edition' => 'members', 'hasAnnex' => true, 'reportId' => Str::uuid7()->toString()] as $property => $value) {
+            try {
+                $page->set($property, $value);
+                $this->fail("{$property} was changed");
+            } catch (CannotUpdateLockedPropertyException $refused) {
+                $this->assertSame($property, $refused->property);
+            }
+        }
+    }
+
+    /**
+     * Each on its own, so the browser never leaves a line of one alone on a sheet
+     */
+    public function test_a_text_has_its_paragraphs_and_keeps_its_line_breaks(): void
+    {
+        $report = $this->generated();
+        $this->write($report, new BoardTexts("Uno\nsigue\n\nDos", [new TextSection('Apartado', "Tres\n\nCuatro")]));
+
+        $page = $this->printed($report)->assertOk();
+        foreach (["Uno\nsigue", 'Dos', 'Tres', 'Cuatro'] as $paragraph) {
+            $page->assertSeeHtml('<p class="written">'.$paragraph.'</p>');
+        }
+    }
+
+    /**
+     * What only a browser can tell is looked at by hand; this keeps the rules it depends on
+     */
+    public function test_the_rules_that_the_paper_depends_on_are_there(): void
+    {
+        $css = (string) $this->printed($this->generated())->getContent();
+
+        // Repeated on every sheet, not only on the first
+        $this->assertMatchesRegularExpression('/@media print \{.*\.draft-mark \{[^}]*position: fixed;/s', $css);
+        // No figure is ever broken in two
+        $this->assertMatchesRegularExpression('/\.number, \.told, \.value \{[^}]*overflow-wrap: normal;/s', $css);
+        $this->assertMatchesRegularExpression('/\n\s+thead \{ display: table-header-group; \}/', $css);
+        $this->assertMatchesRegularExpression('/\n\s+tr \{ break-inside: avoid; \}/', $css);
+    }
+
+    /**
      * A column for nobody would only raise questions
      */
     public function test_without_anybody_unknown_there_is_no_column_for_them(): void
@@ -285,11 +406,14 @@ final class PrintActivityReportTest extends ModuleTestCase
     {
         $this->web->read('core.event', 'Eventos', [$this->webEvent(self::EVENT, '<img src=x onerror=alert(1)>')]);
         $report = $this->generated();
-        $this->write($report, new BoardTexts('<script>alert(2)</script>'));
+        $this->write($report, new BoardTexts('<script>alert(2)</script>', [new TextSection('<b>Uno</b>', '<b>Dos</b>')]));
 
         $this->printed($report, annex: true)->assertOk()
             ->assertDontSeeHtml('<img src=x')
             ->assertDontSeeHtml('<script>alert(2)')
+            ->assertDontSeeHtml('<b>Uno')
+            ->assertDontSeeHtml('<b>Dos')
+            ->assertSee('<b>Dos</b>')
             ->assertSee('<script>alert(2)</script>');
     }
 
@@ -325,6 +449,22 @@ final class PrintActivityReportTest extends ModuleTestCase
 
         $this->printed($report)->assertNotFound();
         Livewire::test(ViewActivityReport::class, ['record' => $report->id])->assertActionHidden('print');
+    }
+
+    public function test_with_another_period_since_it_was_generated_it_is_not_printed_and_the_button_says_why(): void
+    {
+        $report = $this->generated();
+        $report->forceFill(['fiscal_year' => '2027', 'starts_on' => '2027-01-01', 'ends_on' => '2027-12-31'])->save();
+
+        $this->printed($report)->assertNotFound();
+        Livewire::test(ViewActivityReport::class, ['record' => $report->id])
+            ->assertActionVisible('print')
+            ->assertActionDisabled('print')
+            ->assertSeeHtml('El periodo ha cambiado desde la última vez que se generó. Regenera la memoria para imprimirla.');
+
+        $this->generate($report);
+        $this->printed($report)->assertOk()->assertSee('Memoria de actividades 2027');
+        Livewire::test(ViewActivityReport::class, ['record' => $report->id])->assertActionEnabled('print');
     }
 
     public function test_it_is_opened_from_the_page_of_the_report_in_any_status(): void
@@ -365,6 +505,36 @@ final class PrintActivityReportTest extends ModuleTestCase
     public function test_without_an_impersonation_it_says_nothing_of_one(): void
     {
         $this->printed($this->generated())->assertOk()->assertDontSee('impersonando');
+    }
+
+    private function webTournament(string $id, string $eventId): PeriodActivityDTO
+    {
+        return $this->webActivity($id, PeriodActivityKind::Tournament, ActivityAttendanceDTO::actual(new ActivityPeopleDTO([$this->account()])), eventId: $eventId);
+    }
+
+    private function webRegistered(string $id, PeriodActivityKind $kind, ?ActivityCampaignDTO $campaign = null): PeriodActivityDTO
+    {
+        return $this->webActivity($id, $kind, ActivityAttendanceDTO::confirmedRegistrations(new ActivityPeopleDTO([$this->account()])), $campaign);
+    }
+
+    private function webUnattended(string $id, PeriodActivityKind $kind): PeriodActivityDTO
+    {
+        return $this->webActivity($id, $kind, ActivityAttendanceDTO::unknown());
+    }
+
+    private function webActivity(string $id, PeriodActivityKind $kind, ActivityAttendanceDTO $attendance, ?ActivityCampaignDTO $campaign = null, ?string $eventId = null): PeriodActivityDTO
+    {
+        return new PeriodActivityDTO(
+            id: $id,
+            kind: $kind,
+            title: 'Actividad '.$id,
+            startsAt: $this->at('2026-03-14 10:00'),
+            endsAt: null,
+            attendance: $attendance,
+            volunteers: null,
+            eventId: $eventId,
+            campaign: $campaign,
+        );
     }
 
     private function generated(string $year = '2026'): ActivityReportModel

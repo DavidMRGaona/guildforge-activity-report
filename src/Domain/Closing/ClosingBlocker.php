@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace Modules\ActivityReport\Domain\Closing;
 
+use Modules\ActivityReport\Domain\ValueObjects\ReportPeriod;
+
 /**
- * Why a report cannot be closed yet. Generating it puts an end to any of them.
+ * Why a report cannot be closed yet. Generating it puts an end to any of them. The two that `ofPeriods()`
+ * tells also keep it from being printed: what it says is not of the days it is said to be.
  */
 enum ClosingBlocker: string
 {
@@ -20,4 +23,16 @@ enum ClosingBlocker: string
 
     /** Its different people are only a minimum, lower than what a generation would tell */
     case Outdated = 'outdated';
+
+    /**
+     * @param  ReportPeriod|null  $generatedFor  null when it never was
+     */
+    public static function ofPeriods(?ReportPeriod $generatedFor, ReportPeriod $period): ?self
+    {
+        return match (true) {
+            ! $generatedFor instanceof ReportPeriod => self::NeverGenerated,
+            ! $generatedFor->equals($period) => self::PeriodChanged,
+            default => null,
+        };
+    }
 }
