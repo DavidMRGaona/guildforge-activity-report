@@ -7,17 +7,20 @@ namespace Modules\ActivityReport\Filament\Resources;
 use App\Filament\Actions\RowDetailsAction;
 use App\Filament\Resources\BaseResource;
 use App\Filament\Support\PanelNavigationGroup;
+use Closure;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Actions\ViewAction;
 use Filament\Forms\Components\Checkbox;
+use Filament\Panel;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Schemas\Components\Section;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Route;
 use Modules\ActivityReport\Application\Services\ActivityReportServiceInterface;
 use Modules\ActivityReport\Domain\Enums\ReportStatus;
 use Modules\ActivityReport\Domain\Exceptions\ActivityReportNotFoundException;
@@ -33,6 +36,7 @@ use Modules\ActivityReport\Filament\Resources\ActivityReportResource\RelationMan
 use Modules\ActivityReport\Filament\Support\ReportFields;
 use Modules\ActivityReport\Filament\Support\ReportTexts;
 use Modules\ActivityReport\Filament\Support\UnknownLast;
+use Modules\ActivityReport\Http\Controllers\EditionSpreadsheetController;
 use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityReportModel;
 
 /**
@@ -189,6 +193,17 @@ final class ActivityReportResource extends BaseResource
             'texts' => EditReportTexts::route('/{record}/textos'),
             'print' => PrintActivityReport::route('/{record}/imprimir'),
         ];
+    }
+
+    /**
+     * The spreadsheet of an edition is a file, not a page: it goes with the pages, behind the same middleware
+     */
+    public static function routes(Panel $panel, ?Closure $registerPageRoutes = null): void
+    {
+        parent::routes($panel, static function () use ($registerPageRoutes): void {
+            $registerPageRoutes?->__invoke();
+            Route::get('/{record}/hoja-de-calculo', EditionSpreadsheetController::class)->name('spreadsheet');
+        });
     }
 
     /**
