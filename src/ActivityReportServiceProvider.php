@@ -10,6 +10,7 @@ use Illuminate\Console\Scheduling\Schedule;
 use Modules\ActivityReport\Application\Services\ActivityReportServiceInterface;
 use Modules\ActivityReport\Application\Services\ActivityReviewServiceInterface;
 use Modules\ActivityReport\Application\Services\DraftGeneratorInterface;
+use Modules\ActivityReport\Application\Services\EditionContentsServiceInterface;
 use Modules\ActivityReport\Application\Services\ReportClosingServiceInterface;
 use Modules\ActivityReport\Application\Services\ReportGenerationServiceInterface;
 use Modules\ActivityReport\Application\Services\ReportTextsServiceInterface;
@@ -25,6 +26,7 @@ use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Repositories\Eloq
 use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Repositories\EloquentTextsRepository;
 use Modules\ActivityReport\Infrastructure\Services\ActivityReportService;
 use Modules\ActivityReport\Infrastructure\Services\ActivityReviewService;
+use Modules\ActivityReport\Infrastructure\Services\EditionContentsService;
 use Modules\ActivityReport\Infrastructure\Services\ReportClosingService;
 use Modules\ActivityReport\Infrastructure\Services\ReportGenerationService;
 use Modules\ActivityReport\Infrastructure\Services\ReportTextsService;
@@ -53,6 +55,7 @@ final class ActivityReportServiceProvider extends ModuleServiceProvider
         $this->app->bind(TextsRepositoryInterface::class, EloquentTextsRepository::class);
         $this->app->bind(ReportTextsServiceInterface::class, ReportTextsService::class);
         $this->app->bind(ReportClosingServiceInterface::class, ReportClosingService::class);
+        $this->app->bind(EditionContentsServiceInterface::class, EditionContentsService::class);
         $this->app->bind(ActivityReportServiceInterface::class, ActivityReportService::class);
         $this->app->bind(DraftGeneratorInterface::class, DraftGenerator::class);
         $this->app->bind(ReportGenerationServiceInterface::class, ReportGenerationService::class);

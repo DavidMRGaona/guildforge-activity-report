@@ -7,6 +7,7 @@ namespace Modules\ActivityReport\Tests\Integration;
 use App\Application\Services\TimezoneServiceInterface;
 use App\Domain\PeriodActivities\PeriodActivityKind;
 use DateTimeImmutable;
+use DateTimeZone;
 use Illuminate\Contracts\Bus\Dispatcher;
 use Illuminate\Support\Facades\DB;
 use Modules\ActivityReport\Application\DTOs\ActivityByHandDTO;
@@ -19,6 +20,8 @@ use Modules\ActivityReport\Domain\Draft\MembershipBook;
 use Modules\ActivityReport\Domain\Draft\ReadingNotes;
 use Modules\ActivityReport\Domain\Draft\ReportActivity;
 use Modules\ActivityReport\Domain\Draft\WebReading;
+use Modules\ActivityReport\Domain\Editions\EditionContents;
+use Modules\ActivityReport\Domain\Entities\ActivityReport;
 use Modules\ActivityReport\Domain\Enums\ReportStatus;
 use Modules\ActivityReport\Domain\Exceptions\ActivityChangedException;
 use Modules\ActivityReport\Domain\Exceptions\ReportChangedException;
@@ -30,6 +33,7 @@ use Modules\ActivityReport\Domain\Repositories\DraftRepositoryInterface;
 use Modules\ActivityReport\Domain\Repositories\ReviewRepositoryInterface;
 use Modules\ActivityReport\Domain\Repositories\TextsRepositoryInterface;
 use Modules\ActivityReport\Domain\Review\Corrections;
+use Modules\ActivityReport\Domain\Review\Edition;
 use Modules\ActivityReport\Domain\Texts\BoardTexts;
 use Modules\ActivityReport\Domain\ValueObjects\ReportPeriod;
 use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityReportActivityModel;
@@ -39,6 +43,7 @@ use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Repositories\Eloq
 use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Repositories\EloquentDraftRepository;
 use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Repositories\EloquentTextsRepository;
 use Modules\ActivityReport\Infrastructure\Services\ActivityReviewService;
+use Modules\ActivityReport\Infrastructure\Services\EditionContentsService;
 use Modules\ActivityReport\Infrastructure\Services\ReportClosingService;
 use Modules\ActivityReport\Infrastructure\Services\ReportGenerationService;
 use Modules\ActivityReport\Infrastructure\Services\ReportTextsService;
@@ -57,6 +62,9 @@ final class ReviewRaceTest extends TestCase
     /** The row of the report, read to hold it before anything is read of its activities */
     private const string LOCKED_READ = '/^select .* from "activity_report_reports" .* for update$/';
 
+    /** The same, by who only reads: others may too */
+    private const string SHARED_READ = '/^select .* from "activity_report_reports" .* for share$/';
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -69,6 +77,7 @@ final class ReviewRaceTest extends TestCase
         $this->app->instance(Dispatcher::class, $this->createStub(Dispatcher::class));
         // Read from its settings otherwise, which live in the other schema
         $timezones = $this->createStub(TimezoneServiceInterface::class);
+        $timezones->method('displayTimezone')->willReturn(new DateTimeZone('UTC'));
         $timezones->method('toDisplay')->willReturnArgument(0);
         $timezones->method('displayDayRange')->willReturnCallback(static fn (string $day): array => [new DateTimeImmutable($day), new DateTimeImmutable($day)->modify('+1 day')]);
         $this->app->instance(TimezoneServiceInterface::class, $timezones);
@@ -199,6 +208,36 @@ final class ReviewRaceTest extends TestCase
     /**
      * As a generation leaves it, with what was added by hand already counted
      */
+    /**
+     * So nothing that is printed is half of what somebody was writing
+     */
+    public function test_who_reads_an_edition_waits_for_who_writes(): void
+    {
+        $report = $this->report('2026', generatedAt: '2026-06-01 10:00:00');
+        $this->storeDraft($report->id);
+        $edition = fn (): EditionContents => $this->app->make(EditionContentsService::class)->of($report->id, Edition::External);
+
+        $this->secondWaitsForFirst(
+            fn () => $this->app->make(ReportTextsService::class)->save($report->id, 0, new BoardTexts('Una')),
+            $edition,
+            self::SHARED_READ,
+        );
+
+        $this->assertSame('Una', $edition()->introduction);
+    }
+
+    public function test_two_people_read_an_edition_at_once_and_who_writes_waits_for_them(): void
+    {
+        $report = $this->report('2026', generatedAt: '2026-06-01 10:00:00');
+        $this->storeDraft($report->id);
+        $read = fn (): ?ActivityReport => $this->app->make(EloquentActivityReportRepository::class)->findForReading($report->id);
+
+        $this->secondWaitsForFirst($read, function () use ($report, $read): void {
+            $this->assertInstanceOf(ActivityReport::class, $read());
+            $this->app->make(ReportTextsService::class)->save($report->id, 0, new BoardTexts('Una'));
+        }, self::LOCKED_READ);
+    }
+
     private function storeDraft(string $report): void
     {
         $earlier = $this->app->make(DraftRepositoryInterface::class)->earlier($report);

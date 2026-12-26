@@ -29,10 +29,15 @@ final class ActivityTexts
      */
     public static function facts(ReviewedActivity $activity): string
     {
+        return self::terms($activity->facts->place, $activity->facts->access, $activity->facts->memberCents, $activity->facts->nonMemberCents);
+    }
+
+    public static function terms(?string $place, ?PeriodActivityAccess $access, ?int $memberCents, ?int $nonMemberCents): string
+    {
         return implode(' · ', array_filter([
-            $activity->facts->place,
-            $activity->facts->access instanceof PeriodActivityAccess ? self::access($activity->facts->access) : null,
-            self::price($activity->facts->memberCents, $activity->facts->nonMemberCents),
+            $place,
+            $access instanceof PeriodActivityAccess ? self::access($access) : null,
+            self::price($memberCents, $nonMemberCents),
         ]));
     }
 
@@ -55,11 +60,19 @@ final class ActivityTexts
             return $event->facts->title === $activity->facts->title ? null : DraftTexts::text('activities.held_in', ['event' => $event->facts->title]);
         }
 
+        return self::included(array_count_values(array_map(static fn (ReviewedActivity $part): string => $part->facts->kind->value, $shown)));
+    }
+
+    /**
+     * @param  array<string, int>  $counts  by PeriodActivityKind
+     */
+    public static function included(array $counts): ?string
+    {
         $included = [];
+
         foreach ([PeriodActivityKind::Tournament, PeriodActivityKind::CampaignSession, PeriodActivityKind::GameSession] as $kind) {
-            $count = count(array_filter($shown, static fn (ReviewedActivity $part): bool => $part->facts->kind === $kind));
-            if ($count > 0) {
-                $included[] = DraftTexts::choice('activities.included.'.$kind->value, $count);
+            if (($counts[$kind->value] ?? 0) > 0) {
+                $included[] = DraftTexts::choice('activities.included.'.$kind->value, $counts[$kind->value]);
             }
         }
 

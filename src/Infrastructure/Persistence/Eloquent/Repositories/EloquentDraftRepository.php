@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Repositories;
 
+use App\Domain\Authorization\Enums\MemberHistoryGap;
 use DateTimeImmutable;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
@@ -12,7 +13,9 @@ use Modules\ActivityReport\Domain\Draft\CampaignFigures;
 use Modules\ActivityReport\Domain\Draft\Draft;
 use Modules\ActivityReport\Domain\Draft\EarlierDraft;
 use Modules\ActivityReport\Domain\Draft\GeneratedDraft;
+use Modules\ActivityReport\Domain\Draft\GeneratedNotes;
 use Modules\ActivityReport\Domain\Draft\MemberFigures;
+use Modules\ActivityReport\Domain\Draft\ReadingNotes;
 use Modules\ActivityReport\Domain\Draft\ReportActivity;
 use Modules\ActivityReport\Domain\Draft\SourceAnswer;
 use Modules\ActivityReport\Domain\Draft\SourceOutcome;
@@ -54,6 +57,22 @@ final readonly class EloquentDraftRepository implements DraftRepositoryInterface
             reviews: ActivityRows::reviews($rows),
             counted: ActivityRows::counted($rows),
         );
+    }
+
+    public function notes(string $reportId): ?GeneratedNotes
+    {
+        $draft = ActivityReportDraftModel::query()->find($reportId);
+
+        return $draft instanceof ActivityReportDraftModel ? new GeneratedNotes($this->toMembers($draft), new ReadingNotes(
+            sources: $this->sources($draft),
+            unavailableModules: $draft->unavailable_modules,
+            modulesUnreadable: $draft->modules_unreadable,
+            inactiveModules: $draft->inactive_modules,
+            uninstalledModules: $draft->uninstalled_modules,
+            membershipUnreadable: $draft->membership_unreadable,
+            membershipApproximate: $draft->membership_approximate,
+            membershipGaps: array_values(array_filter(array_map(MemberHistoryGap::tryFrom(...), $draft->membership_gaps))),
+        )) : null;
     }
 
     public function report(string $reportId): ReviewedReport

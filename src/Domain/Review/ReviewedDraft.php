@@ -109,33 +109,41 @@ final readonly class ReviewedDraft
         return array_map(fn (ActivityKey $part): ReviewedActivity => $this->activities[$part->value()], $this->arrangement->within($key));
     }
 
+    /**
+     * The activities that go in an edition and are not within another: the ones that add to it
+     *
+     * @return list<ReviewedActivity>
+     */
+    public function onTheirOwn(Edition $edition, ?PeriodActivityKind $kind = null): array
+    {
+        return array_values(array_filter($this->activities, static fn (ReviewedActivity $activity): bool => $activity->isOnItsOwn()
+            && $activity->isShownIn($edition)
+            && (! $kind instanceof PeriodActivityKind || $activity->facts->kind === $kind)));
+    }
+
+    /**
+     * The attendances of an edition, or only the ones of a kind of activity
+     */
+    public function sum(Edition $edition, ?PeriodActivityKind $kind = null): AttendanceSum
+    {
+        return AttendanceSum::of(array_map(static fn (ReviewedActivity $activity): AttendanceFigures => $activity->attendance, $this->onTheirOwn($edition, $kind)));
+    }
+
     public function totals(Edition $edition, DistinctFigures $generated): EditionTotals
     {
-        $count = $attendances = $members = $nonMembers = $noData = 0;
-        $guestAttendances = $guestVolunteers = $withoutAttendance = $withoutVolunteers = 0;
+        $guestVolunteers = $withoutVolunteers = 0;
         $bases = [];
 
-        foreach ($this->activities as $key => $activity) {
-            $guestVolunteers += $this->contribution($key, $edition)->volunteers === null ? 0 : $activity->volunteers->guests;
+        foreach (array_keys($this->activities) as $key) {
+            $guestVolunteers += $this->contribution($key, $edition)->volunteers === null ? 0 : $this->activities[$key]->volunteers->guests;
+        }
 
-            if (! $activity->isOnItsOwn() || ! $activity->isShownIn($edition)) {
-                continue;
-            }
-
-            $count++;
+        foreach ($this->onTheirOwn($edition) as $activity) {
             $withoutVolunteers += $activity->volunteers->count === null ? 1 : 0;
 
             if (! $activity->attendance->isKnown()) {
-                $withoutAttendance++;
-
                 continue;
             }
-
-            $attendances += $activity->attendance->total;
-            $members += (int) $activity->attendance->members;
-            $nonMembers += (int) $activity->attendance->nonMembers;
-            $noData += (int) $activity->attendance->noData;
-            $guestAttendances += (int) $activity->attendance->guests;
 
             // What the board writes is neither
             if (! $activity->isByHand() && ! $activity->review->corrections->attendance instanceof AttendanceCorrection) {
@@ -143,18 +151,18 @@ final readonly class ReviewedDraft
             }
         }
 
-        $noneKnown = $count > 0 && $withoutAttendance === $count;
-        $noVolunteerKnown = $count > 0 && $withoutVolunteers === $count;
+        $sum = $this->sum($edition);
+        $noVolunteerKnown = $sum->activities > 0 && $withoutVolunteers === $sum->activities;
 
         return new EditionTotals(
-            activities: $count,
-            attendances: $noneKnown ? null : $attendances,
-            members: $noneKnown ? null : $members,
-            nonMembers: $noneKnown ? null : $nonMembers,
-            noData: $noneKnown ? null : $noData,
-            withoutAttendance: $withoutAttendance,
-            guestAttendances: $noneKnown ? null : $guestAttendances,
-            people: $noneKnown ? null : $this->people($edition, (int) $generated->people),
+            activities: $sum->activities,
+            attendances: $sum->attendances,
+            members: $sum->members,
+            nonMembers: $sum->nonMembers,
+            noData: $sum->noData,
+            withoutAttendance: $sum->withoutAttendance,
+            guestAttendances: $sum->guestAttendances,
+            people: $sum->attendances === null ? null : $this->people($edition, (int) $generated->people),
             volunteers: $noVolunteerKnown ? null : $this->volunteersOf($edition, (int) $generated->volunteers),
             guestVolunteers: $guestVolunteers,
             withoutVolunteers: $withoutVolunteers,

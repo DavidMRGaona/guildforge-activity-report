@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace Modules\ActivityReport\Tests\Feature\Filament;
 
+use App\Application\PeriodActivities\DTOs\ActivityAttendanceDTO;
 use App\Application\PeriodActivities\DTOs\ActivityCampaignDTO;
+use App\Application\PeriodActivities\DTOs\ActivityPeopleDTO;
 use App\Application\PeriodActivities\DTOs\PeriodActivityDTO;
 use App\Domain\Impersonation\Enums\ImpersonationMode;
 use App\Domain\PeriodActivities\PeriodActivityAccess;
+use App\Domain\PeriodActivities\PeriodActivityKind;
 use App\Infrastructure\Impersonation\ImpersonationContext;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Filament\Actions\Testing\TestAction;
@@ -88,6 +91,25 @@ final class ReviewActivitiesTest extends ModuleTestCase
             ->assertTableColumnFormattedStateSet('title', 'Jornadas', $event)
             ->assertTableColumnFormattedStateSet('attendees', '2', $event)
             ->assertDontSee('Corregido:');
+    }
+
+    /**
+     * What is written there would be nowhere, and nothing would say so
+     */
+    public function test_the_event_of_a_tournament_says_where_it_is_corrected(): void
+    {
+        $this->web->read('core.event', 'Eventos', [$this->webEvent(self::EVENT, accounts: [$this->account()])]);
+        $tournament = new PeriodActivityDTO('cup', PeriodActivityKind::Tournament, 'Copa', $this->at('2026-03-14 10:00'), null, ActivityAttendanceDTO::actual(new ActivityPeopleDTO([$this->account()])), null, eventId: self::EVENT);
+        $this->web->read('tournaments.tournament', 'Torneos', [$tournament]);
+        $report = $this->generate($this->report('2026'));
+        $notice = 'Esta actividad sale en la memoria como su torneo';
+
+        $this->activities($report)->set('activeTab', 'all')->mountAction(TestAction::make(ReviewActions::CORRECT)->table($this->stored($report, self::EVENT)))->assertMountedActionModalSee([$notice, 'los voluntarios, que cuentan como un mínimo para el torneo', 'se corrigen en la fila del torneo']);
+        $this->activities($report)->set('activeTab', 'all')->mountAction(TestAction::make(ReviewActions::CORRECT)->table($this->stored($report, 'cup')))->assertMountedActionModalDontSee($notice);
+
+        // With anything else in it, the event is told by itself
+        $this->web->read('game-tables.table', 'Partidas', [$this->webGame('g1', eventId: self::EVENT)]);
+        $this->activities($this->generate($report))->set('activeTab', 'all')->mountAction(TestAction::make(ReviewActions::CORRECT)->table($this->stored($report, self::EVENT)))->assertMountedActionModalDontSee($notice);
     }
 
     public function test_the_counters_follow_every_change_at_once(): void

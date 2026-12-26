@@ -38,9 +38,7 @@ final readonly class ClosingProspect
                 $texts->revision,
                 $reviewed->fingerprint(),
             ])),
-            match (true) {
-                ! $reviewed->generatedAt instanceof DateTimeImmutable => ClosingBlocker::NeverGenerated,
-                $reviewed->period?->equals($report->period) !== true => ClosingBlocker::PeriodChanged,
+            ClosingBlocker::ofPeriods($reviewed->period, $report->period) ?? match (true) {
                 $isOver && $reviewed->generatedAt < $end => ClosingBlocker::GeneratedBeforeTheEnd,
                 array_any(Edition::cases(), static fn (Edition $edition): bool => $reviewed->totals($edition)->outdated) => ClosingBlocker::Outdated,
                 default => null,

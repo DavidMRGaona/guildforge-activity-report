@@ -8,6 +8,7 @@ use App\Domain\Authorization\Enums\AssociationMemberCountSource;
 use App\Domain\Authorization\Enums\MemberHistoryGap;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
+use Modules\ActivityReport\Domain\ValueObjects\ReportPeriod;
 
 /**
  * What a report says as a whole. A null figure is not known, never a 0.
@@ -58,6 +59,14 @@ final class ActivityReportDraftModel extends Model
      * @var list<string>
      */
     protected $guarded = ['*'];
+
+    /**
+     * The one it was generated for
+     */
+    public function period(): ReportPeriod
+    {
+        return ReportPeriod::between($this->starts_on, $this->ends_on);
+    }
 
     /**
      * @return array<string, string>

@@ -16,6 +16,7 @@ use Filament\Support\Enums\TextSize;
 use Illuminate\Support\HtmlString;
 use Modules\ActivityReport\Application\Services\ActivityReviewServiceInterface;
 use Modules\ActivityReport\Application\Services\ReportTextsServiceInterface;
+use Modules\ActivityReport\Domain\Closing\ClosingBlocker;
 use Modules\ActivityReport\Domain\Draft\SourceOutcome;
 use Modules\ActivityReport\Domain\Enums\GenerationProblem;
 use Modules\ActivityReport\Domain\Enums\ReportStatus;
@@ -24,7 +25,6 @@ use Modules\ActivityReport\Domain\Review\EditionTotals;
 use Modules\ActivityReport\Domain\Review\ReviewedActivity;
 use Modules\ActivityReport\Domain\Review\ReviewedReport;
 use Modules\ActivityReport\Domain\Texts\BoardTexts;
-use Modules\ActivityReport\Domain\ValueObjects\ReportPeriod;
 use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityReportDraftModel;
 use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityReportModel;
 
@@ -108,11 +108,9 @@ final readonly class ReportOverview
         }
 
         if ($this->draft instanceof ActivityReportDraftModel) {
-            $period = ReportPeriod::between($this->draft->starts_on, $this->draft->ends_on);
-
-            if (! $period->equals(ReportPeriod::between($this->report->starts_on, $this->report->ends_on))) {
+            if ($this->report->periodBlocker() === ClosingBlocker::PeriodChanged) {
                 $callouts[] = Callout::make(DraftTexts::text('status.period_changed'))
-                    ->description(DraftTexts::text('status.period_changed_help', ['period' => ReportTexts::period($period)]))
+                    ->description(DraftTexts::text('status.period_changed_help', ['period' => ReportTexts::period($this->draft->period())]))
                     ->warning();
             }
         } elseif (! $this->report->isBeingGenerated()) {
@@ -212,7 +210,7 @@ final readonly class ReportOverview
         $hidden = count($this->reviewed->idsWhere(static fn (ReviewedActivity $activity): bool => $activity->isHidden));
 
         return Section::make($title)
-            ->description(DraftTexts::text('summary.generated_at', ['period' => ReportTexts::period(ReportPeriod::between($draft->starts_on, $draft->ends_on)), 'date' => DraftTexts::moment($this->reviewed->generatedAt)]))
+            ->description(DraftTexts::text('summary.generated_at', ['period' => ReportTexts::period($draft->period()), 'date' => DraftTexts::moment($this->reviewed->generatedAt)]))
             ->schema([
                 $this->figure('activities', DraftTexts::number($totals->activities), [
                     $apart > 0 ? DraftTexts::choice('summary.apart', $apart) : null,
@@ -265,7 +263,7 @@ final readonly class ReportOverview
             if ($draft->members_by_age !== null) {
                 $entries[] = TextEntry::make('members_ages')
                     ->label(DraftTexts::text('members.ages'))
-                    ->state($this->ages($draft->members_by_age, (int) $draft->members_without_age))
+                    ->state(DraftTexts::ages($draft->members_by_age, (int) $draft->members_without_age))
                     ->listWithLineBreaks()
                     ->columnSpanFull();
             }
@@ -289,30 +287,6 @@ final readonly class ReportOverview
             ->description($why === '' ? null : $why)
             ->schema($entries)
             ->columns(['default' => 2, 'xl' => 4]);
-    }
-
-    /**
-     * The band asked for by the registers of youth associations, and everybody else together
-     *
-     * @param  list<array{from: int, to: int|null, count: int}>  $bands
-     * @return list<string>
-     */
-    private function ages(array $bands, int $unknown): array
-    {
-        $lines = [];
-        $rest = 0;
-
-        foreach ($bands as $band) {
-            if ($band['from'] > 0 && $band['to'] !== null) {
-                $lines[] = DraftTexts::text('members.age_between', ['from' => (string) $band['from'], 'to' => (string) $band['to'], 'count' => DraftTexts::number($band['count'])]);
-            } else {
-                $rest += $band['count'];
-            }
-        }
-
-        $lines[] = DraftTexts::text('members.age_rest', ['count' => DraftTexts::number($rest)]);
-
-        return $unknown > 0 ? [...$lines, DraftTexts::text('members.age_unknown', ['count' => DraftTexts::number($unknown)])] : $lines;
     }
 
     /**
