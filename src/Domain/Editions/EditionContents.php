@@ -125,7 +125,7 @@ final readonly class EditionContents
 
     /**
      * Every activity of the edition, one by one, from the first to the last. The ones within another
-     * (`isWithin`) are already counted in it, and are left out unless they are asked for.
+     * (`isWithin`) are not added up apart, and are left out unless they are asked for.
      *
      * @return list<PublishedActivity>
      */
@@ -153,12 +153,21 @@ final readonly class EditionContents
             EditionNote::NoData => array_any($activities, static fn (PublishedActivity $activity): bool => (int) $activity->noData > 0)
                 || array_any($this->campaigns, static fn (PublishedCampaign $campaign): bool => (int) $campaign->noData > 0),
             EditionNote::AtLeast => (int) $this->totals->people > 0 || (int) $this->totals->volunteers > 0,
-            // What the board tells apart is no longer the history of the members
-            EditionNote::Approximate => $this->areMembersApproximate || ($this->isMembershipApproximate && (
-                array_any($activities, static fn (PublishedActivity $activity): bool => $activity->howCounted !== HowCounted::ByTheBoard && (int) $activity->members + (int) $activity->nonMembers > 0)
-                || array_any($this->campaigns, static fn (PublishedCampaign $campaign): bool => (int) $campaign->members + (int) $campaign->nonMembers > 0)
-            )),
+            EditionNote::Approximate => $this->areMembersApproximate
+                || array_any($activities, $this->isSplitApproximate(...))
+                || ($this->isMembershipApproximate && array_any($this->campaigns, static fn (PublishedCampaign $campaign): bool => (int) $campaign->members + (int) $campaign->nonMembers > 0)),
             EditionNote::MayBeIncomplete => $this->mayBeIncomplete,
         }));
+    }
+
+    /**
+     * Whether who was a member at an activity comes from an approximate history. What the board tells apart
+     * no longer does.
+     */
+    public function isSplitApproximate(PublishedActivity $activity): bool
+    {
+        return $this->isMembershipApproximate
+            && $activity->howCounted !== HowCounted::ByTheBoard
+            && (int) $activity->members + (int) $activity->nonMembers > 0;
     }
 }

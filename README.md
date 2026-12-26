@@ -2,7 +2,7 @@
 
 Memoria anual de actividades de la asociación para la plataforma GuildForge. Genera un borrador por ejercicio con lo que registra la web (eventos, partidas, sesiones de campaña y torneos, con sus asistentes socios y no socios), que la junta repasa y completa. De él salen una edición para entidades externas (ayuntamiento, registro de asociaciones, subvenciones) y otra para socios, en una vista imprimible y en una hoja de cálculo con una fila por actividad para copiar en los formularios oficiales.
 
-En desarrollo: el trabajo se sigue en las issues de este repositorio. Por ahora se crean, editan y borran memorias, se genera su borrador, se repasan sus actividades, se escriben sus textos, se cierran y se imprimen. Descargarla en una hoja de cálculo llega en la siguiente.
+En desarrollo: el trabajo se sigue en las issues de este repositorio. Por ahora se crean, editan y borran memorias, se genera su borrador, se repasan sus actividades, se escriben sus textos, se cierran, se imprimen y se descargan en una hoja de cálculo.
 
 ## Memorias
 
@@ -171,6 +171,18 @@ Cada cambio lleva la versión de la actividad que se tenía delante. Si otra per
 - Que una cifra sea de una lectura anterior no se dice en el papel. Lo avisa el diálogo de cerrar.
 - Se puede abrir al impersonar en "solo mirar". Lo dice en pantalla, sin nombres, y no sale en el papel.
 
+## Hoja de cálculo
+
+"Hoja de cálculo", en la página de la memoria, descarga un `.xlsx` de la edición que se elija, con una fila por actividad de la primera a la última (las partidas sueltas, una a una). Sirve para copiar los datos en los formularios oficiales. Usa lo que dice la junta cuando lo ha corregido, y sigue las mismas reglas que imprimir: cuándo se puede, qué sale en cada edición y cómo se llama el archivo. Un borrador lo dice también en el nombre de la hoja.
+
+- **17 columnas**: fecha (`AAAA-MM-DD`), hora de inicio, hora de fin, tipo, título, evento al que pertenece, campaña, lugar, acceso, precio para socios, precio para no socios, asistentes, socios, no socios, sin datos, voluntarios y cómo se contó. Los días y las horas son los que ve la gente. Si acaba otro día, la hora de fin lleva también su fecha. La campaña va en blanco en lo que no es de ninguna y en las sesiones que no la indican.
+- **Las cifras y los precios son números**, los precios en euros. Lo gratuito es un 0 y lo que no se sabe va en blanco, nunca un 0.
+- **Lo que forma parte de un evento no va**, porque en la memoria no se suma aparte, tampoco cuando del evento no se sabe la asistencia. Así la suma de asistentes, socios, no socios y sin datos da lo mismo que el resumen de esa edición. Los voluntarios no, porque el resumen cuenta personas distintas. Una casilla lo incluye y avisa de que la suma puede no dar entonces lo mismo que el resumen.
+- **"Cómo se contó"** dice de cada fila si son inscripciones, si lo indicó la junta, si no se sabe, si el reparto de socios es aproximado, si los voluntarios son un mínimo (en su columna va el número) y si forma parte de un evento y no se suma aparte.
+- Lo que alguien escribió es siempre texto, también si empieza por `=`, `+`, `-` o `@`.
+- No lleva las notas del papel sobre la memoria entera: ni hasta cuándo llega si se generó antes de tiempo, ni que pueda faltar alguna actividad. Lo dice la página de la memoria.
+- La descarga es una dirección propia (`/hoja-de-calculo`), que comprueba el permiso cada vez y funciona al impersonar en "solo mirar" porque solo lee.
+
 ## Límites conocidos
 
 - Las personas distintas suelen ser más que el mínimo que se dice, sobre todo si vienen muchos invitados.
@@ -183,6 +195,7 @@ Cada cambio lleva la versión de la actividad que se tenía delante. Si otra per
 - La marca "Borrador", el número de página y la repetición de las cabeceras se han comprobado con Chrome. Otros navegadores pueden no numerar las páginas.
 - Al ocultar una actividad con el teclado, su fila desaparece y el foco vuelve al principio de la página.
 - Los módulos inactivos o desinstalados se nombran, pero no se sabe si tenían actividades.
+- La hora se escribe como la marca el reloj. La noche en que se atrasa la hora, el final de una actividad puede parecer anterior a su inicio ("02:30" y "02:10"), en el papel y en la hoja de cálculo.
 
 ## Datos personales
 
@@ -192,7 +205,7 @@ El módulo no guarda datos personales, y lo declara con `keepsNoPersonalData()`.
 
 | Permiso | Para qué |
 |---|---|
-| `activity-report.manage` | Ver, crear, editar, generar, repasar, cerrar, reabrir, imprimir y borrar las memorias. Sin él no aparece ni la entrada del menú |
+| `activity-report.manage` | Ver, crear, editar, generar, repasar, cerrar, reabrir, imprimir, descargar y borrar las memorias. Sin él no aparece ni la entrada del menú |
 
 Ningún rol lo tiene por defecto: la administración lo concede en el editor de roles.
 

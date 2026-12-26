@@ -125,6 +125,7 @@ final class PrintActivityReportTest extends ModuleTestCase
 
         $this->printed($this->generated(), annex: true)->assertOk()->assertSeeInOrder([
             'Anexo: todas las actividades',
+            'Las que forman parte de un evento no se suman aparte.',
             'Jornadas',
             'Mesa de las jornadas',
             'Forma parte de &quot;Jornadas&quot;',
@@ -137,7 +138,7 @@ final class PrintActivityReportTest extends ModuleTestCase
         $this->web->read('core.event', 'Eventos', [$this->webEvent(self::EVENT, 'Fiesta de otoño', [$this->account()])]);
         $this->web->read('tournaments.tournament', 'Torneos', [$this->webTournament('cup', self::EVENT)]);
 
-        $page = $this->printed($this->generated(), annex: true)->assertOk()->assertDontSee('Las que forman parte de un evento');
+        $page = $this->printed($this->generated(), annex: true)->assertOk()->assertDontSee('no se suman aparte');
         // In its section and in the annex, always as the tournament
         $this->assertSame([2, 2], [substr_count((string) $page->getContent(), 'Es el torneo del evento &quot;Fiesta de otoño&quot;'), substr_count((string) $page->getContent(), 'Fiesta de otoño')]);
     }
