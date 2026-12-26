@@ -177,8 +177,8 @@ Cada cambio lleva la versión de la actividad que se tenía delante. Si otra per
 
 - **17 columnas**: fecha (`AAAA-MM-DD`), hora de inicio, hora de fin, tipo, título, evento al que pertenece, campaña, lugar, acceso, precio para socios, precio para no socios, asistentes, socios, no socios, sin datos, voluntarios y cómo se contó. Los días y las horas son los que ve la gente. Si acaba otro día, la hora de fin lleva también su fecha. La campaña va en blanco en lo que no es de ninguna y en las sesiones que no la indican.
 - **Las cifras y los precios son números**, los precios en euros. Lo gratuito es un 0 y lo que no se sabe va en blanco, nunca un 0.
-- **Lo que forma parte de un evento no va**, porque ya está contado en él. Así la suma de asistentes, socios, no socios y sin datos da lo mismo que el resumen de esa edición. Los voluntarios no, porque el resumen cuenta personas distintas. Una casilla lo incluye y avisa de que al sumar contaría dos veces.
-- **"Cómo se contó"** dice de cada fila si son inscripciones, si lo indicó la junta, si no se sabe, si el reparto de socios es aproximado, si los voluntarios son un mínimo (en su columna va el número) y si ya está contada en su evento.
+- **Lo que forma parte de un evento no va**, porque en la memoria no se suma aparte, tampoco cuando del evento no se sabe la asistencia. Así la suma de asistentes, socios, no socios y sin datos da lo mismo que el resumen de esa edición. Los voluntarios no, porque el resumen cuenta personas distintas. Una casilla lo incluye y avisa de que la suma puede no dar entonces lo mismo que el resumen.
+- **"Cómo se contó"** dice de cada fila si son inscripciones, si lo indicó la junta, si no se sabe, si el reparto de socios es aproximado, si los voluntarios son un mínimo (en su columna va el número) y si forma parte de un evento y no se suma aparte.
 - Lo que alguien escribió es siempre texto, también si empieza por `=`, `+`, `-` o `@`.
 - No lleva las notas del papel sobre la memoria entera: ni hasta cuándo llega si se generó antes de tiempo, ni que pueda faltar alguna actividad. Lo dice la página de la memoria.
 - La descarga es una dirección propia (`/hoja-de-calculo`), que comprueba el permiso cada vez y funciona al impersonar en "solo mirar" porque solo lee.
@@ -195,6 +195,7 @@ Cada cambio lleva la versión de la actividad que se tenía delante. Si otra per
 - La marca "Borrador", el número de página y la repetición de las cabeceras se han comprobado con Chrome. Otros navegadores pueden no numerar las páginas.
 - Al ocultar una actividad con el teclado, su fila desaparece y el foco vuelve al principio de la página.
 - Los módulos inactivos o desinstalados se nombran, pero no se sabe si tenían actividades.
+- La hora se escribe como la marca el reloj. La noche en que se atrasa la hora, el final de una actividad puede parecer anterior a su inicio ("02:30" y "02:10"), en el papel y en la hoja de cálculo.
 
 ## Datos personales
 

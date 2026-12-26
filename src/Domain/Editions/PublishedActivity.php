@@ -23,7 +23,7 @@ final readonly class PublishedActivity
      * @param  int|null  $members  null too when of nobody it is known
      * @param  bool  $isVolunteersMinimum  there may have been more
      * @param  bool  $areVolunteersByTheBoard  written on the activity itself, so exact
-     * @param  bool  $isWithin  its people are already counted in another activity of the edition
+     * @param  bool  $isWithin  it is part of another activity of the edition, and is not added up apart
      * @param  string|null  $event  the event it is of, when it goes in the edition
      * @param  array<string, int>  $included  how many of each kind it holds, by PeriodActivityKind
      */

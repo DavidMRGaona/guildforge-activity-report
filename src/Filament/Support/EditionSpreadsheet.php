@@ -29,7 +29,7 @@ final readonly class EditionSpreadsheet
     ) {}
 
     /**
-     * @param  bool  $withTheOnesWithin  also what is already counted in its event, which adds up twice
+     * @param  bool  $withTheOnesWithin  also what is part of an event, which the report does not add up apart
      */
     public static function of(EditionContents $contents, bool $withTheOnesWithin): SpreadsheetTemplateDTO
     {

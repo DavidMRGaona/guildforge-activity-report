@@ -513,7 +513,7 @@ return [
             'sessions_without_campaign' => 'Sesiones sin campaña indicada',
             'games' => 'Partidas sueltas',
             'annex' => 'Anexo: todas las actividades',
-            'annex_help' => 'Las que forman parte de un evento ya están contadas en él.',
+            'annex_help' => 'Las que forman parte de un evento no se suman aparte.',
         ],
         'columns' => [
             'when' => 'Fecha',
@@ -562,7 +562,7 @@ return [
         'description' => 'Un archivo .xlsx con una fila por actividad, para copiar los datos en los formularios oficiales.',
         'edition' => 'Edición',
         'with_those_within' => 'Incluir también lo que forma parte de un evento',
-        'with_those_within_help' => 'Sus asistentes ya están contados en su evento. Al sumar una columna contarían dos veces. La última columna dice cuáles son.',
+        'with_those_within_help' => 'En la memoria no se suma aparte, así que con ello la suma de una columna puede no dar lo mismo que el resumen. La última columna dice cuáles son.',
         'download' => 'Descargar',
         'sheets' => [
             'external' => 'Actividades',
@@ -597,6 +597,6 @@ return [
         'approximate' => 'El reparto entre socios y no socios es aproximado.',
         'volunteers_by_the_board' => 'Voluntarios indicados por la junta.',
         'volunteers_minimum' => 'Los voluntarios son un mínimo.',
-        'within' => 'Ya está contada en el evento al que pertenece.',
+        'within' => 'Forma parte de un evento y no se suma aparte.',
     ],
 ];

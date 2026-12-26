@@ -20,6 +20,7 @@ use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
 use Livewire\Livewire;
 use Modules\ActivityReport\Application\Authorization\ActivityReportPermissions;
+use Modules\ActivityReport\Application\DTOs\ActivityByHandDTO;
 use Modules\ActivityReport\Application\DTOs\ActivityReviewDTO;
 use Modules\ActivityReport\Application\Services\ActivityReviewServiceInterface;
 use Modules\ActivityReport\Application\Services\EditionContentsServiceInterface;
@@ -30,6 +31,7 @@ use Modules\ActivityReport\Domain\Review\Edition;
 use Modules\ActivityReport\Filament\Resources\ActivityReportResource;
 use Modules\ActivityReport\Filament\Resources\ActivityReportResource\Pages\ViewActivityReport;
 use Modules\ActivityReport\Filament\Support\EditionSpreadsheet;
+use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityReportActivityModel;
 use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityReportModel;
 use Modules\ActivityReport\Tests\Support\ActsWithReportPermissions;
 use Modules\ActivityReport\Tests\Support\CreatesActivityReports;
@@ -128,7 +130,71 @@ final class EditionSpreadsheetTest extends ModuleTestCase
         $this->assertSame(['2026-03-16 20:00', '2026-10-25 01:00'], array_column(array_slice($this->rows($this->generated()), 1), 2));
     }
 
-    public function test_what_an_event_holds_is_left_out_unless_it_is_asked_for_and_then_says_it_is_counted_already(): void
+    /**
+     * Half past midnight is still the day before in UTC
+     */
+    public function test_the_day_is_the_one_people_see(): void
+    {
+        $this->web->read('game-tables.table', 'Partidas', [$this->activity('g', PeriodActivityKind::GameSession, 'De madrugada', '2026-07-15 00:30', '2026-07-15 01:30')]);
+
+        $this->assertSame(['2026-07-15', '00:30', '01:30'], array_slice($this->rows($this->generated())[1], 0, 3));
+    }
+
+    /**
+     * Neither tells when it was over. The first cannot be written any more, but may be stored.
+     */
+    public function test_an_end_that_is_not_after_the_start_is_blank(): void
+    {
+        $this->web->read('game-tables.table', 'Partidas', [
+            $this->activity('before', PeriodActivityKind::GameSession, 'Antes', '2026-03-14 10:00', '2026-03-14 12:00'),
+            $this->activity('same', PeriodActivityKind::GameSession, 'A la vez', '2026-03-15 10:00', '2026-03-15 10:00'),
+        ]);
+        $report = $this->generated();
+        $this->stored($report, 'before')->forceFill(['ends_at' => $this->at('2026-03-14 09:00')])->save();
+
+        $this->assertSame([['10:00', null], ['10:00', null]], array_map(static fn (array $row): array => array_slice($row, 1, 2), array_slice($this->rows($report), 1)));
+    }
+
+    /**
+     * Always the same, or two downloads of a closed report would differ
+     */
+    public function test_the_ones_that_start_together_are_in_the_order_they_are_stored_by(): void
+    {
+        $this->web->read('game-tables.table', 'Partidas', array_map(
+            fn (string $id): PeriodActivityDTO => $this->activity($id, PeriodActivityKind::GameSession, $id, '2026-03-14 10:00'),
+            ['a', 'b', 'c'],
+        ));
+        $report = $this->generated();
+        // Not the order they were written in
+        foreach (['a' => 'c', 'b' => 'a', 'c' => 'b'] as $title => $start) {
+            ActivityReportActivityModel::query()->whereKey($this->stored($report, $title)->id)->update(['id' => $start.'0000000-0000-7000-8000-000000000000']);
+        }
+
+        $this->assertSame(['b', 'c', 'a'], array_column(array_slice($this->rows($report), 1), 4));
+    }
+
+    public function test_one_added_by_hand_says_who_gave_its_volunteers_only_when_there_are_any(): void
+    {
+        $report = $this->generated();
+        foreach (['Con voluntarios' => 3, 'Sin saberlo' => null] as $title => $volunteers) {
+            $this->reviews()->addByHand($report->id, new ActivityByHandDTO(
+                PeriodActivityKind::Event,
+                $this->at($volunteers === null ? '2026-03-15 10:00' : '2026-03-14 10:00'),
+                null,
+                new ActivityReviewDTO(new Corrections(title: $title, attendance: AttendanceCorrection::of(20), volunteers: $volunteers)),
+            ));
+        }
+
+        $this->assertSame(
+            [
+                ['Con voluntarios', 3.0, 'Asistentes indicados por la junta. Voluntarios indicados por la junta.'],
+                ['Sin saberlo', null, 'Asistentes indicados por la junta.'],
+            ],
+            array_map(static fn (array $row): array => [$row[4], $row[15], $row[16]], array_slice($this->rows($report), 1)),
+        );
+    }
+
+    public function test_what_an_event_holds_is_left_out_unless_it_is_asked_for_and_then_says_it_is_not_added_up_apart(): void
     {
         $report = $this->reportWithEverything();
 
@@ -137,8 +203,11 @@ final class EditionSpreadsheetTest extends ModuleTestCase
 
         $all = array_slice($this->rows($report, withThoseWithin: true), 1);
         $this->assertCount(count($alone) + 1, $all);
+        foreach (['0', '', 'true', '11'] as $other) {
+            $this->assertCount(count($alone) + 1, $this->rowsOf($this->bytes($this->get($this->address($report->id).'?incluidas='.$other))));
+        }
         $within = array_find($all, static fn (array $row): bool => $row[4] === 'Mesa de las jornadas');
-        $this->assertSame(['Partida', 'Jornadas', 1.0, 'Asistencia registrada. Ya está contada en el evento al que pertenece.'], [$within[3] ?? null, $within[5] ?? null, $within[11] ?? null, $within[16] ?? null]);
+        $this->assertSame(['Partida', 'Jornadas', 1.0, 'Asistencia registrada. Forma parte de un evento y no se suma aparte.'], [$within[3] ?? null, $within[5] ?? null, $within[11] ?? null, $within[16] ?? null]);
     }
 
     /**
@@ -419,7 +488,7 @@ final class EditionSpreadsheetTest extends ModuleTestCase
             $this->assertMatchesRegularExpression('/<input[^>]*name="edicion"[^>]*value="external"[^>]*checked/s', $html);
             $this->assertMatchesRegularExpression('/<input[^>]*name="edicion"[^>]*value="members"(?![^>]*checked)/s', $html);
             $this->assertMatchesRegularExpression('/<input[^>]*name="incluidas"[^>]*value="1"(?![^>]*checked)/s', $html);
-            $this->assertStringContainsString('Al sumar una columna contarían dos veces', $html);
+            $this->assertStringContainsString('La última columna dice cuáles son', $html);
         }
     }
 

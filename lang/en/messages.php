@@ -513,7 +513,7 @@ return [
             'sessions_without_campaign' => 'Sessions with no campaign given',
             'games' => 'Loose games',
             'annex' => 'Annex: every activity',
-            'annex_help' => 'The ones that are part of an event are already counted in it.',
+            'annex_help' => 'The ones that are part of an event are not added up separately.',
         ],
         'columns' => [
             'when' => 'Date',
@@ -562,7 +562,7 @@ return [
         'description' => 'An .xlsx file with a row for each activity, to copy the data into official forms.',
         'edition' => 'Edition',
         'with_those_within' => 'Include also what is part of an event',
-        'with_those_within_help' => 'Their attendees are already counted in their event. Adding up a column would count them twice. The last column says which ones they are.',
+        'with_those_within_help' => 'The report does not add it up separately, so with it the sum of a column may differ from the summary. The last column says which ones they are.',
         'download' => 'Download',
         'sheets' => [
             'external' => 'Activities',
@@ -597,6 +597,6 @@ return [
         'approximate' => 'The split between members and non-members is approximate.',
         'volunteers_by_the_board' => 'Volunteers given by the board.',
         'volunteers_minimum' => 'The volunteers are a minimum.',
-        'within' => 'Already counted in the event it is part of.',
+        'within' => 'It is part of an event and is not added up separately.',
     ],
 ];

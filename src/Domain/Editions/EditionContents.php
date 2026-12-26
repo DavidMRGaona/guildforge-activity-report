@@ -125,7 +125,7 @@ final readonly class EditionContents
 
     /**
      * Every activity of the edition, one by one, from the first to the last. The ones within another
-     * (`isWithin`) are already counted in it, and are left out unless they are asked for.
+     * (`isWithin`) are not added up apart, and are left out unless they are asked for.
      *
      * @return list<PublishedActivity>
      */
