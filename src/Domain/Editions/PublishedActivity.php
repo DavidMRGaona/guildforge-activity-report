@@ -22,6 +22,7 @@ final readonly class PublishedActivity
     /**
      * @param  int|null  $members  null too when of nobody it is known
      * @param  bool  $isVolunteersMinimum  there may have been more
+     * @param  bool  $areVolunteersByTheBoard  written on the activity itself, so exact
      * @param  bool  $isWithin  its people are already counted in another activity of the edition
      * @param  string|null  $event  the event it is of, when it goes in the edition
      * @param  array<string, int>  $included  how many of each kind it holds, by PeriodActivityKind
@@ -45,6 +46,7 @@ final readonly class PublishedActivity
         public HowCounted $howCounted,
         public ?int $volunteers,
         public bool $isVolunteersMinimum,
+        public bool $areVolunteersByTheBoard,
         public bool $isWithin,
         public ?string $event,
         public array $included,
@@ -86,6 +88,7 @@ final readonly class PublishedActivity
             howCounted: HowCounted::of($activity),
             volunteers: $activity->volunteers->count,
             isVolunteersMinimum: $activity->volunteers->partial && $activity->volunteers->count !== null,
+            areVolunteersByTheBoard: $activity->volunteers->count !== null && ($activity->isByHand() || $activity->review->corrections->volunteers !== null),
             isWithin: $activity->parent instanceof ActivityKey,
             event: $event?->facts->title,
             included: $included,
