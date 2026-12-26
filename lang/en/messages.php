@@ -576,6 +576,7 @@ return [
             'kind' => 'Kind',
             'title' => 'Title',
             'event' => 'Event it is part of',
+            'campaign' => 'Campaign',
             'place' => 'Place',
             'access' => 'Access',
             'member_price' => 'Price for members (euros)',

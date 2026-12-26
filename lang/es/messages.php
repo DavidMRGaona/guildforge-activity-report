@@ -576,6 +576,7 @@ return [
             'kind' => 'Tipo',
             'title' => 'Título',
             'event' => 'Evento al que pertenece',
+            'campaign' => 'Campaña',
             'place' => 'Lugar',
             'access' => 'Acceso',
             'member_price' => 'Precio para socios (euros)',

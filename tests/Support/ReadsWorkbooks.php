@@ -24,7 +24,7 @@ trait ReadsWorkbooks
         $rows = [];
 
         foreach ($this->nodes($this->partOf($workbook, 'xl/worksheets/sheet1.xml'), '//x:sheetData/x:row') as $row) {
-            $cells = array_fill(0, 16, null);
+            $cells = array_fill(0, 17, null);
 
             foreach ($row->getElementsByTagName('c') as $cell) {
                 $value = $cell->getElementsByTagName('v')->item(0)?->textContent;

@@ -19,7 +19,7 @@ use Modules\ActivityReport\Domain\Editions\PublishedActivity;
 final readonly class EditionSpreadsheet
 {
     private const array COLUMNS = [
-        'day', 'starts_at', 'ends_at', 'kind', 'title', 'event', 'place', 'access', 'member_price', 'non_member_price',
+        'day', 'starts_at', 'ends_at', 'kind', 'title', 'event', 'campaign', 'place', 'access', 'member_price', 'non_member_price',
         'attendees', 'members', 'non_members', 'no_data', 'volunteers', 'how_counted',
     ];
 
@@ -73,6 +73,7 @@ final readonly class EditionSpreadsheet
             DraftTexts::text('activities.form.kinds.'.$activity->kind->value),
             $activity->title,
             $activity->event,
+            $activity->campaign,
             $activity->place,
             $activity->access instanceof PeriodActivityAccess ? ActivityTexts::access($activity->access) : null,
             $this->euros($activity->memberCents),

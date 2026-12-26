@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\ActivityReport\Tests\Feature\Filament;
 
 use App\Application\PeriodActivities\DTOs\ActivityAttendanceDTO;
+use App\Application\PeriodActivities\DTOs\ActivityCampaignDTO;
 use App\Application\PeriodActivities\DTOs\ActivityPeopleDTO;
 use App\Application\PeriodActivities\DTOs\ActivityPriceDTO;
 use App\Application\PeriodActivities\DTOs\PeriodActivityDTO;
@@ -85,13 +86,13 @@ final class EditionSpreadsheetTest extends ModuleTestCase
         $rows = $this->rows($this->generated());
 
         $this->assertSame([
-            'Fecha', 'Hora de inicio', 'Hora de fin', 'Tipo', 'Título', 'Evento al que pertenece', 'Lugar', 'Acceso',
+            'Fecha', 'Hora de inicio', 'Hora de fin', 'Tipo', 'Título', 'Evento al que pertenece', 'Campaña', 'Lugar', 'Acceso',
             'Precio para socios (euros)', 'Precio para no socios (euros)', 'Asistentes', 'Socios', 'No socios', 'Sin datos', 'Voluntarios', 'Cómo se contó',
         ], $rows[0]);
         $this->assertSame(['Primera', 'Jornadas', 'Última'], array_column(array_slice($rows, 1), 4));
         // Texts are texts and figures are figures, with the times where people see them
         $this->assertSame([
-            '2026-07-14', '10:00', '20:30', 'Evento', 'Jornadas', null, 'Casa de la cultura', 'Abierta',
+            '2026-07-14', '10:00', '20:30', 'Evento', 'Jornadas', null, null, 'Casa de la cultura', 'Abierta',
             0.0, 10.5, 3.0, 1.0, 2.0, 0.0, 1.0, 'Inscripciones confirmadas, no asistencia comprobada.',
         ], $rows[2]);
     }
@@ -101,7 +102,7 @@ final class EditionSpreadsheetTest extends ModuleTestCase
         $this->web->read('core.event', 'Eventos', [$this->activity(self::EVENT, PeriodActivityKind::Event, 'Charla', '2026-03-14 10:00', attendance: ActivityAttendanceDTO::unknown())]);
 
         $this->assertSame(
-            ['2026-03-14', '10:00', null, 'Evento', 'Charla', null, null, null, null, null, null, null, null, null, null, 'No se sabe cuánta gente asistió.'],
+            ['2026-03-14', '10:00', null, 'Evento', 'Charla', null, null, null, null, null, null, null, null, null, null, null, 'No se sabe cuánta gente asistió.'],
             $this->rows($this->generated())[1],
         );
     }
@@ -110,7 +111,7 @@ final class EditionSpreadsheetTest extends ModuleTestCase
     {
         $this->web->read('game-tables.table', 'Partidas', [$this->activity('g', PeriodActivityKind::GameSession, 'Mesa', '2026-03-14 10:00', people: new ActivityPeopleDTO([], 0, 4))]);
 
-        $this->assertSame([4.0, null, null, 4.0], array_slice($this->rows($this->generated())[1], 10, 4));
+        $this->assertSame([4.0, null, null, 4.0], array_slice($this->rows($this->generated())[1], 11, 4));
     }
 
     /**
@@ -137,7 +138,7 @@ final class EditionSpreadsheetTest extends ModuleTestCase
         $all = array_slice($this->rows($report, withThoseWithin: true), 1);
         $this->assertCount(count($alone) + 1, $all);
         $within = array_find($all, static fn (array $row): bool => $row[4] === 'Mesa de las jornadas');
-        $this->assertSame(['Partida', 'Jornadas', 1.0, 'Asistencia registrada. Ya está contada en el evento al que pertenece.'], [$within[3] ?? null, $within[5] ?? null, $within[10] ?? null, $within[15] ?? null]);
+        $this->assertSame(['Partida', 'Jornadas', 1.0, 'Asistencia registrada. Ya está contada en el evento al que pertenece.'], [$within[3] ?? null, $within[5] ?? null, $within[11] ?? null, $within[16] ?? null]);
     }
 
     /**
@@ -153,8 +154,8 @@ final class EditionSpreadsheetTest extends ModuleTestCase
             $totals = resolve(EditionContentsServiceInterface::class)->of($report->id, $edition)->totals;
             $sum = static fn (int $column): int => (int) array_sum(array_column($rows, $column));
 
-            $this->assertSame([$totals->activities, $totals->attendances, $totals->members, $totals->nonMembers, $totals->noData], [count($rows), $sum(10), $sum(11), $sum(12), $sum(13)], $edition->value);
-            $this->assertSame($totals->withoutAttendance, count(array_filter($rows, static fn (array $row): bool => $row[10] === null)), $edition->value);
+            $this->assertSame([$totals->activities, $totals->attendances, $totals->members, $totals->nonMembers, $totals->noData], [count($rows), $sum(11), $sum(12), $sum(13), $sum(14)], $edition->value);
+            $this->assertSame($totals->withoutAttendance, count(array_filter($rows, static fn (array $row): bool => $row[11] === null)), $edition->value);
         }
     }
 
@@ -169,6 +170,43 @@ final class EditionSpreadsheetTest extends ModuleTestCase
         $this->assertSame(['Torneo', 'Copa', 'Fiesta'], array_slice($rows[1], 3, 3));
     }
 
+    /**
+     * «Sesión 1» alone does not tell which
+     */
+    public function test_a_session_says_its_campaign_and_the_rest_leave_it_blank(): void
+    {
+        $this->web->read('game-tables.campaign_session', 'Sesiones de campaña', [
+            $this->activity('s1', PeriodActivityKind::CampaignSession, 'Sesión 1', '2026-03-14 10:00', campaign: new ActivityCampaignDTO('east', 'La Marca del Este')),
+            $this->activity('s2', PeriodActivityKind::CampaignSession, 'Sesión perdida', '2026-03-15 10:00'),
+            $this->activity('s3', PeriodActivityKind::CampaignSession, 'Sesión 1', '2026-03-16 10:00', campaign: new ActivityCampaignDTO('sum', '=1+1')),
+        ]);
+        $this->web->read('game-tables.table', 'Partidas', [$this->activity('g', PeriodActivityKind::GameSession, 'Mesa suelta', '2026-03-17 10:00')]);
+        $bytes = $this->bytes($this->download($this->generated()));
+
+        $this->assertSame(
+            [['Sesión 1', null, 'La Marca del Este'], ['Sesión perdida', null, null], ['Sesión 1', null, '=1+1'], ['Mesa suelta', null, null]],
+            array_map(static fn (array $row): array => array_slice($row, 4, 3), array_slice($this->rowsOf($bytes), 1)),
+        );
+        $this->assertStringNotContainsString('<f', $this->partOf($bytes, 'xl/worksheets/sheet1.xml'));
+    }
+
+    public function test_a_campaign_only_for_the_members_is_nowhere_in_the_external_file(): void
+    {
+        $this->web->read('game-tables.campaign_session', 'Sesiones de campaña', [
+            $this->activity('inside', PeriodActivityKind::CampaignSession, 'Sesión 1', '2026-03-14 10:00', campaign: new ActivityCampaignDTO('inner', 'Campaña interna')),
+            $this->activity('open', PeriodActivityKind::CampaignSession, 'Sesión 1', '2026-03-15 10:00', campaign: new ActivityCampaignDTO('outer', 'Campaña abierta')),
+        ]);
+        $report = $this->generated();
+        $this->correct($report, 'inside', new ActivityReviewDTO(new Corrections, false, true));
+
+        foreach ([false, true] as $withThoseWithin) {
+            $external = $this->bytes($this->download($report, Edition::External, $withThoseWithin));
+            $this->assertSame(['Campaña', 'Campaña abierta'], array_column($this->rowsOf($external), 6));
+            $this->assertStringNotContainsString('Campaña interna', $this->everythingIn($external));
+            $this->assertSame(['Campaña', 'Campaña interna', 'Campaña abierta'], array_column($this->rows($report, Edition::Members, $withThoseWithin), 6));
+        }
+    }
+
     public function test_it_says_what_the_board_corrected_and_how_the_rest_was_counted(): void
     {
         $this->web->read('core.event', 'Eventos', [$this->activity(self::EVENT, PeriodActivityKind::Event, 'De la web', '2026-03-14 10:00')]);
@@ -181,8 +219,8 @@ final class EditionSpreadsheetTest extends ModuleTestCase
 
         $rows = $this->rows($report);
 
-        $this->assertSame(['De la junta', null, 'Plaza', null, 2.5, null, 20.0, 12.0, 5.0, 3.0, 4.0, 'Asistentes indicados por la junta. Voluntarios indicados por la junta.'], array_slice($rows[1], 4));
-        $this->assertSame('Inscripciones confirmadas, no asistencia comprobada.', $rows[2][15]);
+        $this->assertSame(['De la junta', null, null, 'Plaza', null, 2.5, null, 20.0, 12.0, 5.0, 3.0, 4.0, 'Asistentes indicados por la junta. Voluntarios indicados por la junta.'], array_slice($rows[1], 4));
+        $this->assertSame('Inscripciones confirmadas, no asistencia comprobada.', $rows[2][16]);
     }
 
     public function test_volunteers_that_are_a_minimum_are_a_figure_and_say_so(): void
@@ -192,7 +230,7 @@ final class EditionSpreadsheetTest extends ModuleTestCase
         $report = $this->generated();
         $this->correct($report, self::EVENT, new ActivityReviewDTO(new Corrections(volunteers: 9)));
 
-        $this->assertSame([9.0, 'Asistencia registrada. Los voluntarios son un mínimo.'], array_slice($this->rows($report)[1], 14));
+        $this->assertSame([9.0, 'Asistencia registrada. Los voluntarios son un mínimo.'], array_slice($this->rows($report)[1], 15));
     }
 
     public function test_approximate_figures_of_members_say_so_only_where_there_are_any(): void
@@ -207,7 +245,7 @@ final class EditionSpreadsheetTest extends ModuleTestCase
 
         $this->assertSame(
             ['Asistencia registrada. El reparto entre socios y no socios es aproximado.', 'Asistencia registrada.'],
-            array_column(array_slice($this->rows($this->generated()), 1), 15),
+            array_column(array_slice($this->rows($this->generated()), 1), 16),
         );
     }
 
@@ -226,7 +264,7 @@ final class EditionSpreadsheetTest extends ModuleTestCase
 
         $rows = array_slice($this->rowsOf($bytes), 1);
         $this->assertSame(array_map(mb_trim(...), $titles), array_map(static fn (array $row): string => mb_trim((string) $row[4]), $rows));
-        $this->assertSame(array_column($rows, 4), array_column($rows, 6));
+        $this->assertSame(array_column($rows, 4), array_column($rows, 7));
         $this->assertStringNotContainsString('<f', $this->partOf($bytes, 'xl/worksheets/sheet1.xml'));
     }
 
@@ -298,7 +336,7 @@ final class EditionSpreadsheetTest extends ModuleTestCase
 
             foreach (Edition::cases() as $edition) {
                 $heading = $this->rowsOf((string) resolve(SpreadsheetWriterInterface::class)->write(EditionSpreadsheet::of(resolve(EditionContentsServiceInterface::class)->of($report->id, $edition), true)))[0];
-                $this->assertSame($headings, [$heading[0], $heading[15]]);
+                $this->assertSame($headings, [$heading[0], $heading[16]]);
             }
         }
     }
@@ -428,6 +466,7 @@ final class EditionSpreadsheetTest extends ModuleTestCase
         ?string $place = null,
         ?ActivityPriceDTO $price = null,
         ?PeriodActivityAccess $access = null,
+        ?ActivityCampaignDTO $campaign = null,
     ): PeriodActivityDTO {
         $people ??= new ActivityPeopleDTO([$this->account()]);
 
@@ -448,6 +487,7 @@ final class EditionSpreadsheetTest extends ModuleTestCase
             volunteers: $volunteers,
             place: $place,
             eventId: $eventId,
+            campaign: $campaign,
             price: $price,
             access: $access,
         );
