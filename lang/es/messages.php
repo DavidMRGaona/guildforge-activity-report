@@ -139,7 +139,7 @@ return [
         'gaps' => [
             'not_configured' => 'No hay registro de socios ni un rol de socio configurado.',
             'register_without_history' => 'El registro de socios solo sabe cuántos hay hoy.',
-            'before_history' => 'El historial de socios no llega tan atrás.',
+            'before_history' => 'El historial de socios no llega tan atrás o le falta la fecha de alguna baja.',
             'future_day' => 'El periodo no había empezado cuando se generó.',
             'untraceable_accounts' => 'A alguna cuenta se le dio o quitó el rol de socio sin dejar constancia de la fecha.',
         ],
@@ -506,6 +506,23 @@ return [
             'without_volunteers' => '{1} Sin contar :count actividad de la que no se sabe.|[2,*] Sin contar :count actividades de las que no se sabe.',
         ],
         'members' => 'Socios a :day',
+        'movement' => [
+            'title' => 'Socios de la asociación',
+            'opening' => 'Al inicio',
+            'joined' => 'Altas',
+            'left' => 'Bajas',
+            'closing' => 'Al cierre',
+            'closing_day' => 'A :day',
+            'ages' => 'Por edades al cierre',
+            'unknown' => [
+                'not_configured' => 'La web no lleva un registro de socios.',
+                'register_without_history' => 'El registro de socios no guarda el historial de altas y bajas.',
+                'before_history' => 'El historial de socios no está completo en este periodo.',
+                'future_day' => 'El periodo no había empezado cuando se preparó la memoria.',
+                'untraceable_accounts' => 'De alguna persona no se sabe en qué fecha se hizo socia o dejó de serlo.',
+                'unreadable' => 'El historial de socios no se pudo leer al preparar la memoria.',
+            ],
+        ],
         'sections' => [
             'events' => 'Eventos y jornadas',
             'tournaments' => 'Torneos',

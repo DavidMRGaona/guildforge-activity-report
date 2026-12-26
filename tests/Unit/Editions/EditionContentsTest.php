@@ -26,6 +26,7 @@ use Modules\ActivityReport\Domain\Draft\VolunteerFigures;
 use Modules\ActivityReport\Domain\Editions\EditionContents;
 use Modules\ActivityReport\Domain\Editions\EditionNote;
 use Modules\ActivityReport\Domain\Editions\HowCounted;
+use Modules\ActivityReport\Domain\Editions\MemberMovement;
 use Modules\ActivityReport\Domain\Editions\PublishedActivity;
 use Modules\ActivityReport\Domain\Editions\PublishedCampaign;
 use Modules\ActivityReport\Domain\Entities\ActivityReport;
@@ -272,7 +273,7 @@ final class EditionContentsTest extends TestCase
         $this->assertSame(['Para todos', 'Interno'], $titles($this->contents($this->compose([]), texts: $texts, edition: Edition::Members)));
     }
 
-    public function test_only_the_members_at_the_close_are_said(): void
+    public function test_how_many_members_there_were_at_the_close_is_told_apart_from_the_rest(): void
     {
         $members = $this->contents($this->compose([]), members: new MemberFigures(
             opening: 40, joined: 10, left: 2, closing: 48, closingDay: '2026-11-20',
@@ -281,6 +282,68 @@ final class EditionContentsTest extends TestCase
 
         $this->assertSame([48, '2026-11-20', 1], [$members->count, $members->day->format('Y-m-d'), $members->withoutAge]);
         $this->assertSame(['count', 'day', 'byAge', 'withoutAge'], array_keys(get_object_vars($members)));
+    }
+
+    public function test_only_the_members_are_told_how_many_joined_and_left(): void
+    {
+        $figures = new MemberFigures(opening: 7019, joined: 7027, left: 7039, closing: 7007, closingDay: '2026-12-31', approximate: true);
+        $movement = $this->contents($this->compose([]), members: $figures, edition: Edition::Members)->movement;
+
+        $this->assertInstanceOf(MemberMovement::class, $movement);
+        $this->assertSame([7019, 7027, 7039, null, false], [$movement->opening, $movement->joined, $movement->left, $movement->gap, $movement->isUnreadable]);
+
+        // Nowhere in the external one, not only out of sight
+        $external = $this->contents($this->compose([]), members: $figures);
+        $this->assertNull($external->movement);
+        $this->assertStringContainsString('7007', print_r($external, true));
+        $this->assertDoesNotMatchRegularExpression('/7019|7027|7039/', print_r($external, true));
+    }
+
+    public function test_the_external_edition_does_not_have_why_the_movement_is_not_known_either(): void
+    {
+        $external = $this->contents($this->compose([]), members: new MemberFigures(closing: 48, closingDay: '2026-12-31', gap: MemberHistoryGap::UntraceableAccounts));
+
+        $this->assertNull($external->movement);
+        $this->assertStringNotContainsString('untraceable', print_r($external, true));
+    }
+
+    public function test_a_movement_that_is_not_known_is_nothing_and_says_why(): void
+    {
+        $why = function (MemberFigures $figures): array {
+            $movement = $this->contents($this->compose([]), members: $figures, edition: Edition::Members)->movement;
+            $this->assertInstanceOf(MemberMovement::class, $movement);
+            $this->assertSame([null, null, null], [$movement->opening, $movement->joined, $movement->left]);
+
+            return [$movement->gap, $movement->isUnreadable];
+        };
+
+        $this->assertSame([MemberHistoryGap::NotConfigured, false], $why(new MemberFigures(gap: MemberHistoryGap::NotConfigured)));
+        // The close may be known alone
+        $this->assertSame([MemberHistoryGap::BeforeHistory, false], $why(new MemberFigures(closing: 48, closingDay: '2026-12-31', gap: MemberHistoryGap::BeforeHistory)));
+        $this->assertSame([null, true], $why(MemberFigures::unreadable(null)));
+        // Nothing was kept, so what matters is that it could not be read now
+        $this->assertSame([null, true], $why(MemberFigures::unreadable(new MemberFigures(gap: MemberHistoryGap::FutureDay))));
+    }
+
+    /**
+     * That a figure is of an earlier reading is said when closing the report, not on paper
+     */
+    public function test_figures_kept_from_an_earlier_reading_are_said_as_any_other(): void
+    {
+        $movement = fn (MemberFigures $earlier): ?MemberMovement => $this->contents($this->compose([]), members: MemberFigures::unreadable($earlier), edition: Edition::Members)->movement;
+
+        $known = $movement(new MemberFigures(40, 10, 2, 48, '2026-12-31'));
+        $this->assertSame([40, 10, 2, null, false], [$known?->opening, $known?->joined, $known?->left, $known?->gap, $known?->isUnreadable]);
+
+        $onlyTheClose = $movement(new MemberFigures(closing: 48, closingDay: '2026-12-31', gap: MemberHistoryGap::BeforeHistory));
+        $this->assertSame([MemberHistoryGap::BeforeHistory, false], [$onlyTheClose?->gap, $onlyTheClose?->isUnreadable]);
+    }
+
+    public function test_nobody_joining_is_a_zero_and_not_unknown(): void
+    {
+        $movement = $this->contents($this->compose([]), members: new MemberFigures(0, 0, 0, 0, '2026-12-31'), edition: Edition::Members)->movement;
+
+        $this->assertSame([0, 0, 0], [$movement?->opening, $movement?->joined, $movement?->left]);
     }
 
     public function test_when_the_members_are_not_known_the_day_is_the_last_of_the_period(): void

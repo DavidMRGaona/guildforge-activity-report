@@ -34,6 +34,7 @@ final readonly class EditionContents
     /**
      * @param  DateTimeImmutable|null  $until  when it was generated, if its period was not over: it goes no further
      * @param  list<TextSection>  $sections
+     * @param  MemberMovement|null  $movement  only for the members
      * @param  list<PublishedActivity>  $events
      * @param  list<PublishedActivity>  $tournaments
      * @param  list<PublishedCampaign>  $campaigns
@@ -51,6 +52,7 @@ final readonly class EditionContents
         public Signature $signature,
         public EditionTotals $totals,
         public MembersAtClosing $members,
+        public ?MemberMovement $movement,
         public array $events,
         public array $tournaments,
         public array $campaigns,
@@ -101,6 +103,7 @@ final readonly class EditionContents
             signature: $texts->signature,
             totals: $reviewed->totals($edition),
             members: MembersAtClosing::of($members, $report->period->endsOn),
+            movement: $edition === Edition::Members ? MemberMovement::of($members) : null,
             events: $publish($draft->onTheirOwn($edition, PeriodActivityKind::Event)),
             tournaments: $publish($draft->onTheirOwn($edition, PeriodActivityKind::Tournament)),
             campaigns: $campaigns,

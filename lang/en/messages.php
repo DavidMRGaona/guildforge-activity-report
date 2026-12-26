@@ -139,7 +139,7 @@ return [
         'gaps' => [
             'not_configured' => 'There is neither a register of members nor a member role set up.',
             'register_without_history' => 'The register of members only knows how many there are today.',
-            'before_history' => 'The member history does not go that far back.',
+            'before_history' => 'The member history does not go that far back, or the date somebody left is missing.',
             'future_day' => 'The period had not started when it was generated.',
             'untraceable_accounts' => 'Some account was given or lost the member role with no record of the date.',
         ],
@@ -506,6 +506,23 @@ return [
             'without_volunteers' => '{1} Without :count activity where it is not known.|[2,*] Without :count activities where it is not known.',
         ],
         'members' => 'Members on :day',
+        'movement' => [
+            'title' => 'Members of the association',
+            'opening' => 'At the start',
+            'joined' => 'Joined',
+            'left' => 'Left',
+            'closing' => 'At the close',
+            'closing_day' => 'On :day',
+            'ages' => 'By age at the close',
+            'unknown' => [
+                'not_configured' => 'The site keeps no register of members.',
+                'register_without_history' => 'The register of members does not keep who joined and left in the past.',
+                'before_history' => 'The member history is not complete in this period.',
+                'future_day' => 'The period had not started when the report was prepared.',
+                'untraceable_accounts' => 'Of somebody it is not known on which date they became a member or stopped being one.',
+                'unreadable' => 'The member history could not be read when the report was prepared.',
+            ],
+        ],
         'sections' => [
             'events' => 'Events',
             'tournaments' => 'Tournaments',

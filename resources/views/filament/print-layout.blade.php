@@ -98,6 +98,8 @@
 
         .help { margin: 0 0 8px; color: #57534e; }
 
+        .why { margin: 14px 0 0; }
+
         dl { margin: 0; }
 
         dl.figures { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px 20px; }
