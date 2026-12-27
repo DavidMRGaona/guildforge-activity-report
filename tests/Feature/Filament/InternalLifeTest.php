@@ -244,11 +244,12 @@ final class InternalLifeTest extends ModuleTestCase
         $this->web->inactive('forum');
         $this->periodTotals->inactive('forum');
 
-        $this->page($this->generate($report))
+        $page = $this->page($this->generate($report))
             ->assertSee('Las actividades suyas que ya hubiera en la memoria se quedan como estaban.')
             // It may be one that never had any
-            ->assertSee('Si alguno tenía cifras de vida interna, ya no salen.')
-            ->assertDontSee('412');
+            ->assertSee('Si alguno tenía cifras de vida interna, ya no salen.');
+        // In what is read: the page has ids made at random
+        $this->assertStringNotContainsString('412', $this->text($page));
         $this->assertStringNotContainsString('ida interna', $this->printed($report, Edition::Members));
 
         $this->fakeWeb();
