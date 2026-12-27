@@ -129,21 +129,34 @@ final class InternalLifeTest extends ModuleTestCase
         $html = $this->printed($report, Edition::Members);
         $this->assertMatchesRegularExpression('#<h3>Foro</h3>\s*(<!--.*?-->\s*)*<p>No se pudo leer al preparar la memoria\.</p>#s', $html);
         $this->assertStringNotContainsString('puede faltar', $html);
-        $this->page($report)
-            ->assertSee('No se han podido leer las cifras de vida interna de: Foro')
-            ->assertSee('No hay nada suyo en la memoria.');
+        $text = $this->text($this->page($report));
+        $this->assertStringContainsString('No se han podido leer las cifras de vida interna de: Foro No hay nada suyo en la memoria.', $text);
+        // Only in the notice, not as a group without figures
+        $this->assertStringNotContainsString('Cuánto hubo en el periodo', $text);
+        $this->assertSame(1, substr_count($text, 'Foro'));
+
+        $this->periodTotals->read('surveys.survey', 'Encuestas', [new PeriodTotalDTO('answers', 'Respuestas', 3)]);
+        $text = $this->text($this->page($this->generate($report)));
+        $this->assertStringContainsString('Cuánto hubo en el periodo', $text);
+        $this->assertSame([1, 1], [substr_count($text, 'Foro'), substr_count($text, 'Encuestas')]);
     }
 
     /**
      * Those of June would pass for the ones of the whole year
      */
-    public function test_figures_kept_from_before_the_end_of_the_period_say_until_when_they_go(): void
+    public function test_figures_read_before_the_end_of_the_period_say_until_when_they_go(): void
     {
         $this->travelTo($this->at('2026-06-15 10:00'));
         $this->periodTotals->read('forum.activity', 'Foro', [new PeriodTotalDTO('posts', 'Mensajes', 412)]);
         $report = $this->generate($this->report('2026'));
-        // The sheet already says until when it goes
-        $this->assertStringNotContainsString('Cuenta hasta', $this->printed($report, Edition::Members));
+        $this->assertMatchesRegularExpression('#Mensajes</dt>\s*<dd class="value">412</dd>.*Cuenta hasta el 15/06/2026 10:00\.#s', $this->printed($report, Edition::Members));
+        $this->assertStringNotContainsString('Cuenta hasta', $this->printed($report));
+
+        // Each its own while the period goes on
+        $this->travelTo($this->at('2026-09-01 10:00'));
+        $this->periodTotals->failed('forum.activity', 'Foro')->read('surveys.survey', 'Encuestas', [new PeriodTotalDTO('answers', 'Respuestas', 9)]);
+        $report = $this->generate($report);
+        $this->assertMatchesRegularExpression('#<h3>Foro</h3>.*Cuenta hasta el 15/06/2026 10:00\..*<h3>Encuestas</h3>.*Cuenta hasta el 01/09/2026 10:00\.#s', $this->printed($report, Edition::Members));
 
         $this->travelTo($this->at('2027-01-10 12:00'));
         $this->periodTotals->failed('forum.activity', 'Foro');
@@ -232,9 +245,15 @@ final class InternalLifeTest extends ModuleTestCase
         $this->periodTotals->inactive('forum');
 
         $this->page($this->generate($report))
-            ->assertSee('Las actividades suyas que ya hubiera en la memoria se quedan como estaban, y sus cifras de vida interna dejan de salir.')
+            ->assertSee('Las actividades suyas que ya hubiera en la memoria se quedan como estaban.')
+            // It may be one that never had any
+            ->assertSee('Si alguno tenía cifras de vida interna, ya no salen.')
             ->assertDontSee('412');
         $this->assertStringNotContainsString('ida interna', $this->printed($report, Edition::Members));
+
+        $this->fakeWeb();
+        $this->web->uninstalled('Foro');
+        $this->page($this->generate($report))->assertSee('Si alguno tenía cifras de vida interna, ya no salen.');
     }
 
     public function test_what_could_not_be_read_is_said_before_closing_and_does_not_stop_it(): void
@@ -285,13 +304,19 @@ final class InternalLifeTest extends ModuleTestCase
         $report->draft?->forceFill(['internal_life' => null])->save();
 
         $this->assertStringNotContainsString('ida interna', $this->printed($report, Edition::Members));
-        $this->page($report)->assertSee('Esta memoria no lleva vida interna')->assertSee('Regenérala si quieres');
+        $this->page($report)->assertSee('Esta memoria no lleva vida interna')->assertSee('Regenérala si quieres')
+            ->mountAction(ClosingActions::CLOSE)
+            ->assertMountedActionModalSee('Se generó antes de que las memorias llevaran vida interna, así que la edición para socios no la tiene.');
 
+        // Nor what became of the figures of a module that does not run
+        $report->draft?->forceFill(['inactive_modules' => ['Foro'], 'uninstalled_modules' => ['Reservas']])->save();
+        $this->page($report)->assertSee('Foro')->assertDontSee('cifras de vida interna');
         $report->forceFill(['status' => ReportStatus::Closed])->save();
-        $this->page($report)->assertDontSee('ida interna');
+        $this->page($report)->assertSee('Reservas')->assertDontSee('ida interna');
 
         $report->forceFill(['status' => ReportStatus::Draft])->save();
-        $this->page($this->generate($report))->assertDontSee('no lleva vida interna');
+        $this->page($this->generate($report))->assertDontSee('no lleva vida interna')
+            ->mountAction(ClosingActions::CLOSE)->assertMountedActionModalDontSee('llevaran vida interna');
     }
 
     /**

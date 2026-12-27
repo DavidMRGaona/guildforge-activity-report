@@ -6,6 +6,7 @@ namespace Modules\ActivityReport\Filament\Support;
 
 use Closure;
 use Modules\ActivityReport\Domain\Closing\ClosingProspect;
+use Modules\ActivityReport\Domain\Draft\InternalLife;
 use Modules\ActivityReport\Domain\Draft\SourceOutcome;
 use Modules\ActivityReport\Domain\Enums\GenerationProblem;
 use Modules\ActivityReport\Domain\Review\ReviewedActivity;
@@ -58,6 +59,7 @@ final readonly class ClosingNotices
             $failed === [] ? null : $this->say('sources', ['sources' => implode(', ', $failed)]),
             $wereModulesMissing ? $this->say('modules') : null,
             $this->draft->membership_unreadable || $this->draft->members_unreadable ? $this->say('membership') : null,
+            $life instanceof InternalLife ? null : $this->say('no_internal_life'),
         ]));
     }
 

@@ -60,8 +60,8 @@ El trabajo pregunta a cuatro contratos del core, siempre fuera de una transacci�
   - Si un origen falla, o no se puede preguntar a su módulo, se queda lo último que se leyó **para el mismo periodo**, y la página lo avisa con su nombre. Si no había nada, o era de otro periodo, no hay cifras: nunca un 0.
   - Si nadie lo ofrece ya, porque su módulo está desactivado o desinstalado, sus cifras se van al regenerar.
   - Un fallo no impide generar ni cerrar. Lo dicen la página y el diálogo de cerrar.
-  - Lo que no se pudo leer se guarda aparte de lo de las actividades (`internal_life`), para que no salga ninguna nota en la edición externa. En la página, un módulo que falla en los dos sitios se nombra una vez.
-  - Una memoria generada antes de que existiera no la tiene (`null`). Mientras es un borrador, la página lo dice y propone regenerarla.
+  - Lo que no se pudo leer se guarda aparte de lo de las actividades (`internal_life`), para que no salga ninguna nota en la edición externa. En la página, un módulo que no responde a ninguno de los dos se nombra una vez. Un origen de actividades y otro de totales que fallan son dos avisos, aunque sean del mismo módulo.
+  - Una memoria generada antes de que existiera no la tiene (`null`). Mientras es un borrador, la página lo dice y propone regenerarla, y el diálogo de cerrar avisa. Una cerrada no habla de ella.
 - Una partida que pasa a ser sesión de una campaña cambia de origen, y con él de fila. La antigua se marca en cuanto la web da la nueva, aunque falle su origen, así que no sale dos veces.
 - Los jugadores de una campaña que no se puede leer se conservan si el periodo y las sesiones son los mismos. Si no, "No se sabe".
 
@@ -167,7 +167,7 @@ Cada cambio lleva la versión de la actividad que se tenía delante. Si otra per
 - **Solo llega al navegador lo que sale en esa edición**, con lo que dice la junta: ni lo oculto, ni lo de la otra edición, ni ningún aviso del borrador, tampoco en el HTML. Lo que haya que hacer antes de imprimir se dice en la página de la memoria.
 - El papel de la de socios dice que lo es, y también el nombre del archivo. En los de la externa nada dice que haya otra.
 - **Socios de la asociación**: la edición para socios lleva, después del resumen, cuántos había al inicio, las altas, las bajas y cuántos había al cierre, con su día y por edades. La externa solo dice cuántos había al cierre, dentro del resumen, y en la de socios esa línea no está para no repetirlo. Lo que no se sabe lleva debajo el motivo, con palabras para quien no usa el panel (`print.movement.unknown`, aparte de los motivos de la página de la memoria). Las cifras se guardan desde el principio al generar, así que también sale en una memoria que ya estuviera cerrada.
-- **Vida interna**: solo en la edición para socios, después de las actividades, un grupo de cifras por origen. Si uno no se pudo leer y no había nada de antes, lo dice. Si sus cifras son de una lectura anterior al final del periodo, dice hasta cuándo cuentan, porque si no pasarían por las del año entero. Si no se pudo preguntar a algún módulo, dice que puede faltar alguna cifra, sin nombrarlo. En la externa no hay ni cifras, ni nombres, ni avisos.
+- **Vida interna**: solo en la edición para socios, después de las actividades, un grupo de cifras por origen. Si uno no se pudo leer y no había nada de antes, lo dice. Si sus cifras se leyeron antes de que acabara el periodo, dice hasta cuándo cuentan, cada uno lo suyo y aunque la lectura fuera buena, porque si no pasarían por las del año entero. Si no se pudo preguntar a algún módulo, dice que puede faltar alguna cifra, sin nombrarlo. En la externa no hay ni cifras, ni nombres, ni avisos.
 - **Partidas sueltas**: juntas, con cuántos sistemas distintos, cuántas cada mes y los cinco sistemas más jugados. **Campañas**: una línea cada una. De los jugadores se dice cuántos eran socios solo si todos tenían cuenta. Las sesiones sin campaña indicada van una a una después.
 - La descripción que escribe la junta de una partida suelta o de una sesión de campaña solo sale en el anexo.
 - **Firma**: un hueco por cargo para firmar y escribir el nombre a mano.
@@ -178,7 +178,7 @@ Cada cambio lleva la versión de la actividad que se tenía delante. Si otra per
   - Que las cifras de socios de fechas pasadas son aproximadas.
   - Que puede faltar alguna actividad, cuando no se pudo leer algún origen, el core ya no lo ofrece o un módulo no respondía. No dice cuál. Un módulo apagado a propósito que nunca dio actividades no cuenta.
 - Si se generó antes de que acabara el periodo, dice hasta qué momento llega, también cerrada.
-- Que una cifra sea de una lectura anterior no se dice en el papel. Lo avisa el diálogo de cerrar. La excepción son las de la vida interna que se quedaron a medio periodo.
+- Que una cifra sea de una lectura anterior no se dice en el papel. Lo avisa el diálogo de cerrar. La excepción son las de la vida interna, que dicen hasta cuándo cuentan si se leyeron antes de que acabara el periodo.
 - Se puede abrir al impersonar en "solo mirar". Lo dice en pantalla, sin nombres, y no sale en el papel.
 
 ## Hoja de cálculo

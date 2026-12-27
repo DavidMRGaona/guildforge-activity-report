@@ -15,7 +15,7 @@ final readonly class PublishedTotals
 {
     /**
      * @param  list<InternalTotal>|null  $totals  null when they could not be read, which is no 0
-     * @param  DateTimeImmutable|null  $until  when they were read, if that was in an earlier generation and before the period was over
+     * @param  DateTimeImmutable|null  $until  when they were read, if that was before the period was over: each source may have its own
      */
     private function __construct(
         public string $label,
@@ -28,6 +28,6 @@ final readonly class PublishedTotals
      */
     public static function of(InternalSource $source, DateTimeImmutable $end): self
     {
-        return new self($source->label, $source->totals, ! $source->isRead && $source->readAt < $end ? $source->readAt : null);
+        return new self($source->label, $source->totals, $source->readAt < $end ? $source->readAt : null);
     }
 }

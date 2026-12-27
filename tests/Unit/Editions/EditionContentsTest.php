@@ -495,7 +495,10 @@ final class EditionContentsTest extends TestCase
         $this->assertStringNotContainsString('Foro', print_r($onlyAWarning, true));
     }
 
-    public function test_figures_kept_from_before_the_end_of_the_period_say_until_when_they_go(): void
+    /**
+     * Whether or not it failed afterwards: next to one of another day it would pass for the whole period
+     */
+    public function test_figures_read_before_the_end_of_the_period_say_until_when_they_go(): void
     {
         $until = fn (bool $isRead, string $readAt): ?DateTimeImmutable => $this->contents(
             $this->compose([]),
@@ -503,10 +506,10 @@ final class EditionContentsTest extends TestCase
             edition: Edition::Members,
         )->internalLife?->sources[0]->until;
 
-        $this->assertEquals(new DateTimeImmutable('2026-12-31 23:59:59'), $until(false, '2026-12-31 23:59:59'));
-        $this->assertNull($until(false, '2027-01-01 00:00:00'));
-        // Read now: the sheet says until when it goes
-        $this->assertNull($until(true, '2026-06-01 00:00:00'));
+        foreach ([true, false] as $isRead) {
+            $this->assertEquals(new DateTimeImmutable('2026-12-31 23:59:59'), $until($isRead, '2026-12-31 23:59:59'));
+            $this->assertNull($until($isRead, '2027-01-01 00:00:00'));
+        }
     }
 
     /**

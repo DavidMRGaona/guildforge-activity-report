@@ -373,8 +373,8 @@ final readonly class ReportOverview
             ...$draft->modules_unreadable || $life?->modulesUnreadable === true ? [$this->notice('modules_unreadable', asks: true)->danger()] : [],
             ...$unavailable === [] ? [] : [$this->notice('unavailable_modules', ['modules' => implode(', ', $unavailable)], asks: true)->danger()],
             ...$this->membership($draft),
-            ...$draft->inactive_modules === [] ? [] : [$this->notice('inactive_modules', ['modules' => implode(', ', $draft->inactive_modules)])->info()],
-            ...$draft->uninstalled_modules === [] ? [] : [$this->notice('uninstalled_modules', ['modules' => implode(', ', $draft->uninstalled_modules)])->info()],
+            ...$this->stopped('inactive_modules', $draft->inactive_modules, $life),
+            ...$this->stopped('uninstalled_modules', $draft->uninstalled_modules, $life),
             // Only while something can be done about it
             ...$life instanceof InternalLife || $this->isFinal() ? [] : [$this->notice('no_internal_life', asks: true)->info()],
         ];
@@ -406,6 +406,25 @@ final readonly class ReportOverview
         }
 
         return $callouts;
+    }
+
+    /**
+     * Modules that do not run. Nobody knows whether they ever had figures of the internal life, and a report
+     * that has none says nothing of it.
+     *
+     * @param  list<string>  $modules
+     * @return list<Callout>
+     */
+    private function stopped(string $key, array $modules, ?InternalLife $life): array
+    {
+        return $modules === [] ? [] : [
+            Callout::make(DraftTexts::text('notices.'.$key, ['modules' => implode(', ', $modules)]))
+                ->description(implode(' ', array_filter([
+                    DraftTexts::text('notices.'.$key.'_help'),
+                    $life instanceof InternalLife ? DraftTexts::text('notices.stopped_internal_life') : null,
+                ])))
+                ->info(),
+        ];
     }
 
     /**

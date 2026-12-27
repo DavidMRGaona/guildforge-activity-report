@@ -176,6 +176,18 @@ final class InternalLifeTest extends ModuleTestCase
         }
     }
 
+    public function test_one_that_is_kept_stays_in_its_place(): void
+    {
+        $posts = [new PeriodTotalDTO('posts', 'Mensajes', 412)];
+        $this->periodTotals->read('forum.activity', 'Foro', $posts)->read('surveys.survey', 'Encuestas', $posts);
+        $report = $this->generate($this->report('2026'));
+
+        $this->fakeWeb();
+        $this->periodTotals->unavailable('forum')->read('surveys.survey', 'Encuestas', $posts);
+
+        $this->assertSame(['forum.activity', 'surveys.survey'], array_column($this->lifeOf($this->generate($report))->sources, 'type'));
+    }
+
     public function test_the_modules_that_do_not_run_are_kept_once(): void
     {
         $this->web->inactive('forum')->uninstalled('Reservas');
