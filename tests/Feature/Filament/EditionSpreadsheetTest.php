@@ -105,9 +105,22 @@ final class EditionSpreadsheetTest extends ModuleTestCase
         $this->web->read('core.event', 'Eventos', [$this->activity(self::EVENT, PeriodActivityKind::Event, 'Charla', '2026-03-14 10:00', attendance: ActivityAttendanceDTO::unknown())]);
 
         $this->assertSame(
-            ['2026-03-14', '10:00', null, 'Evento', 'Charla', null, null, null, null, null, null, null, null, null, null, null, 'No se sabe cuánta gente asistió.'],
+            ['2026-03-14', '10:00', null, 'Evento', 'Charla', null, null, null, null, null, null, null, null, null, null, null, 'No se sabe cuánta gente asistió. No se sabe cuántos voluntarios hubo.'],
             $this->rows($this->generated())[1],
         );
+    }
+
+    /**
+     * A game that nobody is said to run: its attendance is known, and the blank next to it has to be explained
+     */
+    public function test_a_blank_of_volunteers_says_why_and_a_zero_does_not(): void
+    {
+        $this->web->read('game-tables.table', 'Partidas', [$this->webGame('g', players: [$this->account()])]);
+        $report = $this->generated();
+        $this->assertSame([null, 'Asistencia registrada. No se sabe cuántos voluntarios hubo.'], array_slice($this->rows($report)[1], 15));
+
+        $this->correct($report, 'g', new ActivityReviewDTO(new Corrections(volunteers: 0)));
+        $this->assertSame([0.0, 'Asistencia registrada. Voluntarios indicados por la junta.'], array_slice($this->rows($report)[1], 15));
     }
 
     public function test_nobody_told_apart_is_no_zero_of_members(): void
@@ -189,7 +202,7 @@ final class EditionSpreadsheetTest extends ModuleTestCase
         $this->assertSame(
             [
                 ['Con voluntarios', 3.0, 'Asistentes indicados por la junta. Voluntarios indicados por la junta.'],
-                ['Sin saberlo', null, 'Asistentes indicados por la junta.'],
+                ['Sin saberlo', null, 'Asistentes indicados por la junta. No se sabe cuántos voluntarios hubo.'],
             ],
             array_map(static fn (array $row): array => [$row[4], $row[15], $row[16]], array_slice($this->rows($report), 1)),
         );
@@ -208,7 +221,7 @@ final class EditionSpreadsheetTest extends ModuleTestCase
             $this->assertCount(count($alone) + 1, $this->rowsOf($this->bytes($this->get($this->address($report->id).'?incluidas='.$other))));
         }
         $within = array_find($all, static fn (array $row): bool => $row[4] === 'Mesa de las jornadas');
-        $this->assertSame(['Partida', 'Jornadas', 1.0, 'Asistencia registrada. Forma parte de un evento y no se suma aparte.'], [$within[3] ?? null, $within[5] ?? null, $within[11] ?? null, $within[16] ?? null]);
+        $this->assertSame(['Partida', 'Jornadas', 1.0, 'Asistencia registrada. No se sabe cuántos voluntarios hubo. Forma parte de un evento y no se suma aparte.'], [$within[3] ?? null, $within[5] ?? null, $within[11] ?? null, $within[16] ?? null]);
     }
 
     /**
@@ -290,7 +303,7 @@ final class EditionSpreadsheetTest extends ModuleTestCase
         $rows = $this->rows($report);
 
         $this->assertSame(['De la junta', null, null, 'Plaza', null, 2.5, null, 20.0, 12.0, 5.0, 3.0, 4.0, 'Asistentes indicados por la junta. Voluntarios indicados por la junta.'], array_slice($rows[1], 4));
-        $this->assertSame('Inscripciones confirmadas, no asistencia comprobada.', $rows[2][16]);
+        $this->assertSame('Inscripciones confirmadas, no asistencia comprobada. No se sabe cuántos voluntarios hubo.', $rows[2][16]);
     }
 
     public function test_volunteers_that_are_a_minimum_are_a_figure_and_say_so(): void
@@ -314,7 +327,7 @@ final class EditionSpreadsheetTest extends ModuleTestCase
         ]);
 
         $this->assertSame(
-            ['Asistencia registrada. El reparto entre socios y no socios es aproximado.', 'Asistencia registrada.'],
+            ['Asistencia registrada. El reparto entre socios y no socios es aproximado. No se sabe cuántos voluntarios hubo.', 'Asistencia registrada. No se sabe cuántos voluntarios hubo.'],
             array_column(array_slice($this->rows($this->generated()), 1), 16),
         );
     }

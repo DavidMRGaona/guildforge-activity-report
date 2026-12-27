@@ -83,9 +83,11 @@ Muchas subvenciones piden una tabla con las actividades. La hoja de cálculo sir
 
 Ten en cuenta:
 
-- **Una casilla en blanco es algo que no se sabe**, no un 0. Si el formulario obliga a poner un número, averígualo y escríbelo en la memoria con **Corregir** antes de descargarla otra vez.
+- **En las cifras y en los precios, una casilla en blanco es algo que no se sabe**, nunca un 0. Pasa mucho en **Voluntarios**, cuando no consta quién dirigió una partida, y en **Asistentes**, cuando nadie se apuntó por la web a un evento.
+- **Al copiarla, déjala también en blanco** o escribe "no consta". No pongas un 0: dirías que no hubo nadie. Si el formulario obliga a poner un número, averígualo, escríbelo en la memoria con **Corregir** y descarga la hoja otra vez. Si la memoria está cerrada, antes hay que reabrirla.
+- **Cómo se contó** dice de cada fila si son inscripciones, asistencia registrada o un dato de la junta, y si no se sabe cuántos asistentes o cuántos voluntarios hubo. Mírala si el formulario pide asistencia real.
 - **Gratuito es un 0** en los precios, que van en euros.
-- **Cómo se contó** dice de cada fila si son inscripciones, asistencia registrada o un dato de la junta. Mírala si el formulario pide asistencia real.
+- En **Evento al que pertenece** y en **Campaña**, en blanco solo quiere decir que no consta ninguno.
 - **La suma de asistentes** da lo mismo que el resumen impreso. La de voluntarios no, porque el resumen cuenta personas distintas.
 - El número de socios no está en la hoja. Está en la memoria impresa.
 

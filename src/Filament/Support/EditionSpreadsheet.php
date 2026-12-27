@@ -108,6 +108,7 @@ final readonly class EditionSpreadsheet
             self::text('how_counted.'.$activity->howCounted->value),
             $this->contents->isSplitApproximate($activity) ? self::text('approximate') : null,
             $activity->areVolunteersByTheBoard ? self::text('volunteers_by_the_board') : null,
+            $activity->volunteers === null ? self::text('volunteers_unknown') : null,
             $activity->isVolunteersMinimum ? self::text('volunteers_minimum') : null,
             $activity->isWithin ? self::text('within') : null,
         ]));

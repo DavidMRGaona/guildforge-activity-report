@@ -694,6 +694,7 @@ return [
         ],
         'approximate' => 'The split between members and non-members is approximate.',
         'volunteers_by_the_board' => 'Volunteers given by the board.',
+        'volunteers_unknown' => 'It is not known how many volunteers there were.',
         'volunteers_minimum' => 'The volunteers are a minimum.',
         'within' => 'It is part of an event and is not added up separately.',
     ],

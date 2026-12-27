@@ -694,6 +694,7 @@ return [
         ],
         'approximate' => 'El reparto entre socios y no socios es aproximado.',
         'volunteers_by_the_board' => 'Voluntarios indicados por la junta.',
+        'volunteers_unknown' => 'No se sabe cuántos voluntarios hubo.',
         'volunteers_minimum' => 'Los voluntarios son un mínimo.',
         'within' => 'Forma parte de un evento y no se suma aparte.',
     ],

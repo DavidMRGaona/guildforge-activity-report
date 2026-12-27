@@ -87,7 +87,7 @@ trait GeneratesReports
 
     /**
      * @param  list<string>  $players
-     * @param  list<string>  $directors
+     * @param  list<string>  $directors  without any, who ran it is not known
      */
     protected function webGame(string $id, string $title = 'Partida', array $players = [], int $guests = 0, int $unidentified = 0, array $directors = [], ?string $eventId = null, string $at = '2026-03-14 11:00', ?string $place = null): PeriodActivityDTO
     {
@@ -98,7 +98,7 @@ trait GeneratesReports
             startsAt: $this->at($at),
             endsAt: null,
             attendance: ActivityAttendanceDTO::actual(new ActivityPeopleDTO($players, $guests, $unidentified)),
-            volunteers: new ActivityPeopleDTO($directors),
+            volunteers: $directors === [] ? null : new ActivityPeopleDTO($directors),
             place: $place,
             eventId: $eventId,
             access: PeriodActivityAccess::MembersOnly,

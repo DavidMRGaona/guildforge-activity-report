@@ -433,7 +433,7 @@ final class PrintActivityReportTest extends ModuleTestCase
     public function test_what_is_left_out_of_a_figure_is_said(): void
     {
         $this->web->read('game-tables.table', 'Partidas', [
-            $this->webGame('g1', players: [$this->account()]),
+            $this->webGame('g1', players: [$this->account()], directors: [$this->account()]),
             $this->webUnattended('g2', PeriodActivityKind::GameSession),
         ]);
 

@@ -42,7 +42,7 @@ final class ReportGuidesTest extends ModuleTestCase
 
     /** What is in bold only to stand out */
     private const array EMPHASIS = [
-        '0', 'Una casilla en blanco es algo que no se sabe', 'Gratuito es un 0', 'La suma de asistentes', 'Falta una actividad', 'No puedes cambiar nada',
+        '0', 'En las cifras y en los precios, una casilla en blanco es algo que no se sabe', 'Al copiarla, déjala también en blanco', 'Gratuito es un 0', 'La suma de asistentes', 'Falta una actividad', 'No puedes cambiar nada',
         'Imprimir y Hoja de cálculo están apagados', 'No ves Imprimir ni Hoja de cálculo', 'Sale "Borrador" en el papel', 'Has cerrado sin querer',
     ];
 
