@@ -6,10 +6,10 @@ namespace Modules\ActivityReport\Domain\Review;
 
 use App\Domain\PeriodActivities\PeriodActivityKind;
 use Modules\ActivityReport\Domain\Draft\ActivityKey;
-use Modules\ActivityReport\Domain\Draft\ActivityState;
 use Modules\ActivityReport\Domain\Draft\Arrangement;
 use Modules\ActivityReport\Domain\Draft\AttendanceFigures;
 use Modules\ActivityReport\Domain\Draft\CampaignFigures;
+use Modules\ActivityReport\Domain\Draft\CountingActivities;
 use Modules\ActivityReport\Domain\Draft\DistinctPeople;
 use Modules\ActivityReport\Domain\Draft\ReportActivity;
 use Modules\ActivityReport\Domain\Draft\VolunteerFigures;
@@ -49,9 +49,8 @@ final readonly class ReviewedDraft
             $web[$activity->facts->key->value()] = $activity;
         }
 
-        $replaced = self::replaced($web);
-        $counting = array_filter($web, static fn (ReportActivity $activity, string $key): bool => $activity->state->counts()
-            || ($activity->state === ActivityState::Gone && ! isset($replaced[$key]) && ($reviews[$key] ?? null)?->isKept === true), ARRAY_FILTER_USE_BOTH);
+        $rows = CountingActivities::among($web, $reviews);
+        [$counting, $replaced] = [$rows->byKey, $rows->replaced];
         $arrangement = Arrangement::of(array_map(static fn (ReportActivity $activity) => $activity->facts, array_values($counting)));
 
         $events = [];
@@ -378,27 +377,6 @@ final readonly class ReviewedDraft
     private function countedThen(string $key, Edition $edition): Contribution
     {
         return $this->counted[$key][$edition->value] ?? new Contribution;
-    }
-
-    /**
-     * What the web no longer gives because the same thing has another row that counts: a game that joined
-     * a campaign is one of its sessions now, or will be: one still to come has no row, and the last
-     * generation said so
-     *
-     * @param  array<string, ReportActivity>  $activities
-     * @return array<string, true>
-     */
-    private static function replaced(array $activities): array
-    {
-        $alive = [];
-        foreach ($activities as $activity) {
-            if ($activity->state !== ActivityState::Gone) {
-                $alive[$activity->facts->key->thing()] = true;
-            }
-        }
-
-        return array_fill_keys(array_keys(array_filter($activities, static fn (ReportActivity $activity): bool => $activity->state === ActivityState::Gone
-            && ($activity->isReplaced || isset($alive[$activity->facts->key->thing()])))), true);
     }
 
     /**

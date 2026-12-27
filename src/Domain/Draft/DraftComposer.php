@@ -48,8 +48,7 @@ final readonly class DraftComposer
             $stayed[$key] = $activity->withFacts($activity->facts->withoutPlace());
         }
 
-        $counting = array_filter($stayed, static fn (ReportActivity $activity, string $key): bool => $activity->state->counts()
-            || ($activity->state === ActivityState::Gone && ($reviews[$key] ?? null)?->isKept === true && ! $activity->isReplaced), ARRAY_FILTER_USE_BOTH);
+        $counting = CountingActivities::among($stayed, $reviews)->byKey;
         $arrangement = Arrangement::of([
             ...array_map(static fn (ReadActivity $activity): ActivityFacts => $activity->facts, array_values($read)),
             ...array_map(static fn (ReportActivity $activity): ActivityFacts => $activity->facts, array_values($counting)),

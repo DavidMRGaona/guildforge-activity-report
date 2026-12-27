@@ -143,11 +143,10 @@ final class ClosingActions
      * Every one, since none can be recovered, with its day to tell two of the same name. Many scroll in their
      * own box, with the keyboard too, and the box to tick stays at hand.
      *
-     * @param  list<ReviewedActivity>  $activities
+     * @param  list<ReviewedActivity>  $activities  in the order they started, as they are read
      */
     private static function named(array $activities): HtmlString
     {
-        usort($activities, static fn (ReviewedActivity $a, ReviewedActivity $b): int => $a->facts->startsAt <=> $b->facts->startsAt);
         $items = array_map(static fn (ReviewedActivity $activity): string => '<li>'.e($activity->facts->title.' ('.DraftTexts::moment($activity->facts->startsAt).')').'</li>', $activities);
 
         return new HtmlString(

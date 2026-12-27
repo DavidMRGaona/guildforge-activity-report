@@ -31,6 +31,7 @@ use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityRe
 use Modules\ActivityReport\Tests\Support\ActsWithReportPermissions;
 use Modules\ActivityReport\Tests\Support\CreatesActivityReports;
 use Modules\ActivityReport\Tests\Support\GeneratesReports;
+use PHPUnit\Framework\Attributes\TestWith;
 use Tests\Support\Modules\ModuleTestCase;
 
 /**
@@ -243,6 +244,20 @@ final class CloseReportTest extends ModuleTestCase
             ->mountAction(ClosingActions::CLOSE)->assertMountedActionModalSee('Todavía no se puede cerrar');
     }
 
+    /**
+     * Whatever the order they came in, and across their kinds
+     */
+    public function test_the_ones_closing_deletes_are_named_from_the_first_to_the_last(): void
+    {
+        $this->web->read('core.event', 'Eventos', [$this->webEvent(self::EVENT, 'La segunda', at: '2026-04-02 10:00')]);
+        $this->web->read('game-tables.table', 'Partidas', [$this->webGame('c', 'La tercera', at: '2026-05-01 10:00'), $this->webGame('a', 'La primera', at: '2026-03-01 10:00')]);
+        $report = $this->generate($this->report('2026'));
+        $this->web->read('core.event', 'Eventos', [])->read('game-tables.table', 'Partidas', []);
+
+        $this->page($this->generate($report))->mountAction(ClosingActions::CLOSE)
+            ->assertMountedActionModalSeeHtml('<li>La primera (01/03/2026 10:00)</li><li>La segunda (02/04/2026 10:00)</li><li>La tercera (01/05/2026 10:00)</li>');
+    }
+
     public function test_every_one_that_closing_deletes_is_named(): void
     {
         $this->web->read('game-tables.table', 'Partidas', array_map(fn (int $number): PeriodActivityDTO => $this->webGame('g'.$number, 'Partida número '.$number.'.', at: sprintf('2026-03-%02d 11:00', $number)), range(1, 12)));
@@ -255,13 +270,15 @@ final class CloseReportTest extends ModuleTestCase
     }
 
     /**
-     * Out of one edition is kept out too
+     * Out of one edition is kept out too, whichever it is
      */
-    public function test_one_only_for_members_that_goes_is_said_to_come_back_for_everybody(): void
+    #[TestWith(['members'])]
+    #[TestWith(['external'])]
+    public function test_one_only_in_an_edition_that_goes_is_said_to_come_back_in_both(string $edition): void
     {
         $this->web->read('game-tables.table', 'Partidas', [$this->webGame('g', 'Se fue', [$this->account()])]);
         $report = $this->generate($this->report('2026'));
-        $this->activities($report)->set('activeTab', 'games')->callAction(TestAction::make(ReviewActions::CORRECT)->table($this->stored($report, 'g')), ['editions' => ['members']])->assertHasNoErrors();
+        $this->activities($report)->set('activeTab', 'games')->callAction(TestAction::make(ReviewActions::CORRECT)->table($this->stored($report, 'g')), ['editions' => [$edition]])->assertHasNoErrors();
         $this->web->read('game-tables.table', 'Partidas', []);
 
         $this->page($this->generate($report))->mountAction(ClosingActions::CLOSE)->assertMountedActionModalSee('fuera de una edición');
@@ -298,11 +315,30 @@ final class CloseReportTest extends ModuleTestCase
         $report = $this->generate($report);
 
         $rows = fn () => $this->activities($report)->set('activeTab', 'apart')->assertSee('La web ya no la da en este periodo')->assertDontSee('se borra entera al cerrarla');
-        $rows()->assertSee('no se pudo comprobar en la web, así que no se borra al cerrarla');
+        $rows()->assertSee('No consta que se comprobara en la web la última vez, así que no se borra al cerrar la memoria.');
         $this->page($report)->mountAction(ClosingActions::CLOSE)->assertMountedActionModalDontSee('para siempre')->callMountedAction()->assertNotified('Memoria cerrada');
         $this->assertSame(1, $report->activities()->count());
         $report->refresh();
-        $rows()->assertDontSee('no se pudo comprobar');
+        $rows()->assertDontSee('No consta que se comprobara');
+    }
+
+    /**
+     * Put off or left out by the period, it is not gone: nothing is said of deleting it or not
+     */
+    public function test_one_that_is_not_gone_says_nothing_of_being_checked(): void
+    {
+        $this->travelTo($this->at('2026-06-15 10:00'));
+        $this->web->read('game-tables.table', 'Partidas', [$this->webGame('later', 'Aplazada', [$this->account()]), $this->webGame('out', 'Fuera de plazo', [$this->account()], at: '2026-05-20 18:00')]);
+        $report = $this->generate($this->report('2026'));
+        $report->forceFill(['starts_on' => '2026-06-01'])->save();
+        $this->web->read('game-tables.table', 'Partidas', [$this->webGame('later', 'Aplazada', [$this->account()], at: '2026-09-01 18:00')]);
+        $report = $this->generate($report);
+
+        $this->activities($report)->set('activeTab', 'apart')
+            ->assertSee('Se había aplazado')
+            ->assertSee('Queda fuera del periodo de la memoria.')
+            ->assertDontSee('No consta que se comprobara')
+            ->assertDontSee('se borra entera al cerrarla');
     }
 
     /**

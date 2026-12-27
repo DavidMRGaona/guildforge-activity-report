@@ -359,7 +359,7 @@ return [
                 'kept' => 'No se ha podido leer de nuevo. Se queda como estaba la última vez.',
                 'gone' => 'La web ya no la da en este periodo: se canceló, se borró, se ocultó o cambió de fecha. No suma en el resumen.',
                 'gone_goes' => 'El lugar que daba la web se borra al generar la memoria. Si no la mantienes, la actividad se borra entera al cerrarla.',
-                'gone_unchecked' => 'La última vez que se generó la memoria no se pudo comprobar en la web, así que no se borra al cerrarla.',
+                'gone_unchecked' => 'No consta que se comprobara en la web la última vez, así que no se borra al cerrar la memoria. Para que se borre hay que regenerarla y que la web conteste sobre esa fecha.',
                 'upcoming' => 'Se había aplazado y no se había celebrado cuando se generó la memoria. No suma en el resumen.',
                 'out_of_period' => 'Queda fuera del periodo de la memoria. No suma en el resumen.',
                 'replaced' => 'Ahora sale en la memoria como otro tipo de actividad, así que esta no suma en el resumen.',

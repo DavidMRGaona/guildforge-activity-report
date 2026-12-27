@@ -359,7 +359,7 @@ return [
                 'kept' => 'It could not be read again. It stays as it was last time.',
                 'gone' => 'The site no longer gives it in this period: it was cancelled, deleted, hidden or moved to another date. It adds nothing to the summary.',
                 'gone_goes' => 'The place the site gave is deleted when the report is generated. Unless you keep it, the whole activity is deleted when the report is closed.',
-                'gone_unchecked' => 'It could not be checked on the site the last time the report was generated, so it is not deleted when the report is closed.',
+                'gone_unchecked' => 'There is no record that it was checked on the site the last time, so it is not deleted when the report is closed. To have it deleted, the report has to be generated again and the site has to answer about that date.',
                 'upcoming' => 'It had been put off and not held when the report was generated. It adds nothing to the summary.',
                 'out_of_period' => 'It is out of the period of the report. It adds nothing to the summary.',
                 'replaced' => 'It is now in the report as another kind of activity, so this one does not add to the summary.',
