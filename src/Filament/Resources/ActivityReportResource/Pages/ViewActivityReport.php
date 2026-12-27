@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\ActivityReport\Filament\Resources\ActivityReportResource\Pages;
 
+use App\Filament\Concerns\HasKnowledgeGuideAction;
 use App\Filament\Impersonation\ReadsOnly;
 use Filament\Actions\Action;
 use Filament\Actions\ActionGroup;
@@ -17,6 +18,7 @@ use Livewire\Attributes\On;
 use Modules\ActivityReport\Application\Services\ReportClosingServiceInterface;
 use Modules\ActivityReport\Domain\Closing\ClosingBlocker;
 use Modules\ActivityReport\Domain\Closing\ClosingProspect;
+use Modules\ActivityReport\Domain\Enums\ReportStatus;
 use Modules\ActivityReport\Filament\Resources\ActivityReportResource;
 use Modules\ActivityReport\Filament\Resources\ActivityReportResource\RelationManagers\ActivitiesRelationManager;
 use Modules\ActivityReport\Filament\Support\ClosingActions;
@@ -24,6 +26,7 @@ use Modules\ActivityReport\Filament\Support\DraftTexts;
 use Modules\ActivityReport\Filament\Support\EditionSheet;
 use Modules\ActivityReport\Filament\Support\EditionSpreadsheet;
 use Modules\ActivityReport\Filament\Support\GenerateAction;
+use Modules\ActivityReport\Filament\Support\ReportGuides;
 use Modules\ActivityReport\Filament\Support\ReportOverview;
 use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityReportModel;
 
@@ -33,6 +36,7 @@ use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityRe
 final class ViewActivityReport extends ViewRecord
 {
     use ExplainsRefusedDeletion;
+    use HasKnowledgeGuideAction;
 
     protected static string $resource = ActivityReportResource::class;
 
@@ -74,7 +78,7 @@ final class ViewActivityReport extends ViewRecord
      */
     protected function getHeaderActions(): array
     {
-        return [
+        return array_filter([
             GenerateAction::make(),
             Action::make('texts')
                 ->label(DraftTexts::text('texts.edit'))
@@ -112,7 +116,9 @@ final class ViewActivityReport extends ViewRecord
                 EditAction::make()->label(DraftTexts::text('actions.edit_period')),
                 ActivityReportResource::deleteAction(),
             ]),
-        ];
+            // What is left to do with it
+            $this->knowledgeGuideAction($this->isClosed() ? ReportGuides::CLOSE_AND_PRESENT : ReportGuides::PREPARE),
+        ]);
     }
 
     private function spreadsheetForm(): View
@@ -121,6 +127,13 @@ final class ViewActivityReport extends ViewRecord
         $view = 'activity-report::filament.spreadsheet-form';
 
         return view($view, ['address' => ActivityReportResource::getUrl('spreadsheet', ['record' => $this->getRecord()])]);
+    }
+
+    private function isClosed(): bool
+    {
+        $report = $this->getRecord();
+
+        return $report instanceof ActivityReportModel && $report->status === ReportStatus::Closed;
     }
 
     private function periodBlocker(): ?ClosingBlocker

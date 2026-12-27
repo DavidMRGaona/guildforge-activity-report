@@ -4,15 +4,18 @@ declare(strict_types=1);
 
 namespace Modules\ActivityReport\Filament\Resources\ActivityReportResource\Pages;
 
+use App\Filament\Concerns\HasKnowledgeGuideAction;
 use Filament\Actions\Action;
 use Filament\Actions\CreateAction;
 use Filament\Resources\Pages\ListRecords;
 use Illuminate\Support\Str;
 use Modules\ActivityReport\Filament\Resources\ActivityReportResource;
+use Modules\ActivityReport\Filament\Support\ReportGuides;
 
 final class ListActivityReports extends ListRecords
 {
     use ExplainsRefusedDeletion;
+    use HasKnowledgeGuideAction;
 
     protected static string $resource = ActivityReportResource::class;
 
@@ -21,7 +24,7 @@ final class ListActivityReports extends ListRecords
      */
     protected function getHeaderActions(): array
     {
-        return [CreateAction::make()];
+        return array_filter([CreateAction::make(), $this->knowledgeGuideAction(ReportGuides::PREPARE)]);
     }
 
     /**
