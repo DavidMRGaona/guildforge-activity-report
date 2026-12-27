@@ -5,7 +5,7 @@
     "repository": "DavidMRGaona/guildforge-activity-report",
     "namespace": "Modules\\ActivityReport",
     "provider": "ActivityReportServiceProvider",
-    "description": "Memoria anual de actividades de la asociación",
+    "description": "Memoria anual de actividades de la asociación, para imprimir o descargar",
     "author": "GuildForge",
     "requires": {
         "core": "^3.131.0",

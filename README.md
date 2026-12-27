@@ -2,18 +2,31 @@
 
 Memoria anual de actividades de la asociación para la plataforma GuildForge. Genera un borrador por ejercicio con lo que registra la web (eventos, partidas, sesiones de campaña y torneos, con sus asistentes socios y no socios), que la junta repasa y completa. De él salen una edición para entidades externas (ayuntamiento, registro de asociaciones, subvenciones) y otra para socios, en una vista imprimible y en una hoja de cálculo con una fila por actividad para copiar en los formularios oficiales.
 
-En desarrollo: el trabajo se sigue en las issues de este repositorio. Por ahora se crean, editan y borran memorias, se genera su borrador, se repasan sus actividades, se escriben sus textos, se cierran, se imprimen y se descargan en una hoja de cálculo. Faltan los ajustes, la guía de ayuda y la versión 1.0.0.
+Para quien la usa hay dos guías en la ayuda del panel: "Preparar la memoria de actividades" y "Cerrar, imprimir y presentar la memoria". Aquí está cómo funciona por dentro y por qué.
 
 ## Memorias
 
 En el panel, *Asociación → Memorias de actividades*, quien tiene el permiso "Gestionar las memorias de actividades" crea una memoria por ejercicio:
 
-- **Periodo**: primer y último día, ambos incluidos. Por defecto, el año natural en curso en la zona horaria del sitio. Se puede cambiar para asociaciones con otro ejercicio. Son fechas de calendario, no instantes.
+- **Periodo**: primer y último día, ambos incluidos. Son fechas de calendario, no instantes. Se propone uno (ver "Qué periodo se propone") y se puede cambiar.
 - **Ejercicio**: un texto corto que se rellena con los años del periodo ("2026", "2026-2027") mientras nadie escriba otro.
 - Dos memorias no pueden compartir ningún día. Se comprueba al guardar con un cerrojo, así que dos altas a la vez tampoco se solapan.
 - **Estados**: borrador, generando y cerrada. Solo se edita, se genera y se repasa un borrador, y no se borra una memoria mientras se genera.
 - Borrar una memoria, también cerrada, pide confirmación con casilla obligatoria. Se borran de una en una.
 - La búsqueda del panel encuentra las memorias por su ejercicio y lleva a su página.
+
+### Qué periodo se propone
+
+El ejercicio empieza en el mes que dicen los ajustes y dura doce meses. "Hoy" es el día en la zona horaria del sitio.
+
+1. **El último que ha terminado**, si ninguna memoria tiene un día suyo y la web tuvo alguna actividad en él.
+2. Si no, **el que está en curso**, si está libre.
+3. Si los dos están ocupados, **el primero entero después de todas las memorias**.
+
+- Nunca se propone uno que el formulario rechace: basta con que otra memoria tenga un día suyo para pasar al siguiente. No se proponen trozos. Quien cambie el mes de inicio y necesite una memoria más corta escribe los días.
+- Si se puede leer que en el terminado no hubo nada, se pasa al que está en curso: en una web nueva, una memoria vacía del año pasado no sirve. Si algún origen no contesta, se propone el terminado igual. Los módulos desactivados no se tienen en cuenta.
+- La web solo se pregunta por ese ejercicio, y solo si está libre.
+- No se ofrecen ejercicios más antiguos que se quedaran sin memoria.
 
 ## Generar el borrador
 
@@ -46,7 +59,7 @@ El trabajo pregunta a cuatro contratos del core, siempre fuera de una transacci�
 - **Asistencias de personas sin cuenta**: se dicen al lado, una por cada vez que alguien vino sin cuenta. Quien ya no se puede identificar no está ahí, sino en "sin datos".
 - **Voluntarios**: quienes organizaron o dirigieron, con la misma regla. Los de un evento son los de lo que contiene y sigue sumando. La web no sabe quién organiza un evento, así que si nadie consta es "No se sabe", nunca 0. Quien dirige una partida de un evento con su cuenta cuenta como asistente del evento y también como voluntario. Quien la dirige sin cuenta es solo voluntario.
 - **Jugadores de una campaña**: la misma regla con sus sesiones. De quienes tienen cuenta se dice si eran socios, según la última sesión que jugó cada uno. De quienes no la tienen se dicen las asistencias, aparte las de invitados y las de personas que no se pueden identificar.
-- **Socios de la asociación**: al inicio, altas, bajas, al cierre y por edades (de 14 a 30 años y resto), con el motivo cuando algo no se sabe.
+- **Socios de la asociación**: al inicio, altas, bajas, al cierre y por edades, en los tramos de los ajustes, con el motivo cuando algo no se sabe.
 - **Vida interna**: los totales que da cada módulo, con los nombres que él les pone, ya traducidos. La memoria no conoce ningún módulo: pinta lo que le dan. Un 0 que se ha leído es un 0. Si ningún módulo ofrece totales, no hay apartado.
 
 ### Regenerar
@@ -65,11 +78,18 @@ El trabajo pregunta a cuatro contratos del core, siempre fuera de una transacci�
 - Una partida que pasa a ser sesión de una campaña cambia de origen, y con él de fila. La antigua se marca en cuanto la web da la nueva, aunque falle su origen, así que no sale dos veces.
 - Los jugadores de una campaña que no se puede leer se conservan si el periodo y las sesiones son los mismos. Si no, "No se sabe".
 
+### Los tramos de edad
+
+- Se leen de los ajustes al empezar cada generación, y se guardan con las cifras de cuánto a cuánto va cada tramo. Por eso cambiarlos no toca lo ya generado ni lo cerrado, y tampoco obliga a regenerar.
+- Si al regenerar no se puede leer el historial de socios, se queda lo que había, con los tramos de entonces, y se avisa.
+- Solo los da un registro de socios con fechas de nacimiento. Si los socios salen del rol, no hay tramos.
+
 ### Si algo va mal
 
 - Dos personas a la vez generan una sola vez: el estado se cambia con la fila bloqueada.
 - Cada generación tiene su propio id. Un trabajo atrasado o repetido no escribe nada si la memoria ya no espera el suyo, si se cerró o si se borró.
 - Tras tres intentos fallidos la memoria vuelve a ser un borrador, con lo que tenía y un aviso.
+- Con unos ajustes que no valen ni siquiera se empieza: no se pregunta nada a la web, no se vuelve a intentar, y la memoria queda como estaba con un aviso que dice dónde arreglarlos (ver "Ajustes").
 - `activity-report:release-abandoned-generations`, cada cinco minutos, hace lo mismo con las que no van a acabar: 30 minutos después de que empezara el último intento, o dos horas después de pedirla si nadie la cogió. Si el programador de tareas no corre, la página lo dice igual pasado ese tiempo y deja volver a generar.
 - Al impersonar no se genera, en ninguno de los dos modos: la cola no se ejecuta, y el botón lo dice.
 
@@ -155,7 +175,7 @@ Cada cambio lleva la versión de la actividad que se tenía delante. Si otra per
 
 "Textos y firma", en la página de la memoria, abre un formulario que se guarda entero:
 
-- **Introducción**, que sale en las dos ediciones.
+- **Introducción**, que sale en las dos ediciones. Una memoria nueva empieza con la de los ajustes, si hay alguna.
 - **Apartados** con título y texto, hasta 20, cada uno para una edición o para las dos, en el orden que quiera la junta. Se ordenan arrastrando o con botones.
 - **Firma**, opcional: solo los cargos que firman, hasta seis, con lugar y fecha si se quiere. **El nombre no se pide ni se guarda**: se escribe a mano en el hueco que lleva cada cargo. Sin ningún cargo no hay firma, y el lugar y la fecha no se guardan.
 - Todo es texto sin formato, con párrafos. Lo que parezca HTML sale tal cual, y se quita lo que no se ve, igual que en las actividades.
@@ -212,6 +232,24 @@ Cada cambio lleva la versión de la actividad que se tenía delante. Si otra per
 - No lleva las notas del papel sobre la memoria entera: ni hasta cuándo llega si se generó antes de tiempo, ni que pueda faltar alguna actividad. Lo dice la página de la memoria.
 - La descarga es una dirección propia (`/hoja-de-calculo`), que comprueba el permiso cada vez y funciona al impersonar en "solo mirar" porque solo lee.
 
+## Ajustes
+
+En *Sistema → Configuración → Memoria de actividades*, con el mismo permiso que las memorias, comprobado también al guardar:
+
+| Ajuste | Por defecto | Cuándo vale |
+|---|---|---|
+| Mes en que empieza el ejercicio | Enero | Al proponer el periodo de una memoria nueva |
+| Tramos de edad de los socios | Hasta 13, de 14 a 30 y 31 o más | Desde la siguiente generación |
+| Introducción por defecto | Ninguna | Se copia al crear una memoria, y desde entonces es suya |
+
+- **Tramos**: se escribe la edad en que empieza cada uno, menos el primero, que es siempre 0. Se ordenan solos, no se pueden repetir y van de 1 a 100. Son cinco como mucho, aunque el core admite más, para que no delaten la edad de nadie. Debajo se lee cómo quedan.
+- **Introducción**: los mismos límites y la misma limpieza que la de una memoria, porque pasa por `BoardTexts`.
+- Se guardan en la fila del módulo en los ajustes del core (`module_settings:activity-report`), que se borra al desinstalarlo con sus datos.
+- Si otra persona los ha cambiado con la página abierta, no se guarda nada y se dice.
+- **Se leen de la tabla cada vez** (`ReportSettingsServiceInterface::current()`), nunca de la caché ni de `config()`. Un trabajo en cola usa lo que haya guardado cuando se ejecuta, no lo que había al arrancar.
+- **Unos ajustes que no valen no se cambian por los de fábrica**, porque la memoria saldría con otros tramos sin que nadie lo notara. Mientras no se arreglen no se crea ni se genera ninguna memoria, y se dice por qué. La página de ajustes se abre igual, avisa, enseña lo que se ha podido leer y se arregla al guardar. Si lo que falla es la base de datos, la generación se vuelve a intentar como con cualquier otro fallo.
+- Un ajuste que falta, porque lo añade una versión nueva, sí toma su valor de fábrica.
+
 ## Límites conocidos
 
 - Las personas distintas suelen ser más que el mínimo que se dice, sobre todo si vienen muchos invitados.
@@ -233,13 +271,15 @@ El módulo no guarda datos personales, y lo declara con `keepsNoPersonalData()`.
 Lo que sí hay es texto libre, que podría nombrar a alguien y no se puede comprobar:
 
 - **De la web**, el título y el lugar de cada actividad y el título de su campaña, que son los que enseña su página. No se guardan de quién son ni sirven para buscar a nadie. Cuando la actividad desaparece de la web, el lugar se borra al regenerar y el resto al cerrar la memoria, salvo que la junta la mantenga. Hay dos casos en que se queda hasta que se pueda comprobar: si su origen no se pudo leer la última vez, y si un cambio de periodo la dejó fuera. Lo que decía la web cuando la junta corrigió algo se borra al cerrar. Lo que sale en una memoria cerrada se conserva, porque es el documento de la asociación.
-- **De la junta**, los nombres, los lugares, las descripciones, la introducción y los apartados. Los formularios piden no nombrar a personas.
+- **De la junta**, los nombres, los lugares, las descripciones, la introducción, los apartados y la introducción por defecto de los ajustes. Los formularios piden no nombrar a personas.
+
+Los socios por edades son solo cuántos hay en cada tramo, cinco como mucho. La fecha de nacimiento no sale nunca del registro de socios.
 
 ## Permisos
 
 | Permiso | Para qué |
 |---|---|
-| `activity-report.manage` | Ver, crear, editar, generar, repasar, cerrar, reabrir, imprimir, descargar y borrar las memorias. Sin él no aparece ni la entrada del menú |
+| `activity-report.manage` | Ver, crear, editar, generar, repasar, cerrar, reabrir, imprimir, descargar y borrar las memorias, cambiar los ajustes y leer las guías. Sin él no aparece ni la entrada del menú |
 
 Ningún rol lo tiene por defecto: la administración lo concede en el editor de roles.
 
@@ -258,6 +298,9 @@ Con el módulo en `src/modules/activity-report` del core, desde `src/`:
 ```bash
 vendor/bin/phpunit -c modules/activity-report/phpunit.xml
 sh scripts/check-module-quality.sh all activity-report
+php artisan knowledge:lint --module=activity-report
 ```
 
-El cálculo está en `src/Domain/Draft` y no toca la base de datos. Qué actividades cuentan lo decide solo `CountingActivities`, al generar y al repasar: si no coincidieran, una memoria recién generada pediría regenerar para siempre (`GeneratedAgainTest`). Las personas distintas se calculan solo en `DistinctPeople`. Las sumas, solo en `ReviewedDraft` (`src/Domain/Review`), que junta lo de la web con lo de la junta: `ActivityReviewServiceInterface::report()` lo da ya montado, por edición, para el panel y para lo que se imprima o descargue. Qué dice cada edición lo decide solo `EditionContents` (`src/Domain/Editions`), sin base de datos: lo que se imprima o descargue se pinta con lo que da, así que lo que no es de la edición no está a mano. También decide qué actividades se listan (`activities()`), y las notas al pie salen de esa misma lista. Lo que solo es para socios va en una parte propia, que en la externa es `null`: el movimiento de socios está en `movement` (`MemberMovement`), y `MembersAtClosing`, que es de las dos, no lo tiene. La vida interna está en `internalLife` (`PublishedInternalLife`). `EditionContentsServiceInterface::of()` lo lee todo con la fila de la memoria bloqueada para escribir, para no mezclar dos versiones. `AlwaysAtLeastTest` compara el mínimo, las actividades y las asistencias con lo que hubo de verdad en cientos de ejercicios al azar. `DraftComposer` recibe lo que contesta la web y lo que ya había, y devuelve cifras. `OverlapRaceTest`, `GenerationRaceTest` y `ReviewRaceTest` usan dos conexiones reales y solo corren en PostgreSQL.
+`ReportGuidesTest` comprueba que las guías nombran los botones y los avisos como están en `lang/es`: si cambia uno, hay que cambiar la guía.
+
+El cálculo está en `src/Domain/Draft` y no toca la base de datos. Qué actividades cuentan lo decide solo `CountingActivities`, al generar y al repasar: si no coincidieran, una memoria recién generada pediría regenerar para siempre (`GeneratedAgainTest`). Las personas distintas se calculan solo en `DistinctPeople`. Las sumas, solo en `ReviewedDraft` (`src/Domain/Review`), que junta lo de la web con lo de la junta: `ActivityReviewServiceInterface::report()` lo da ya montado, por edición, para el panel y para lo que se imprima o descargue. Qué dice cada edición lo decide solo `EditionContents` (`src/Domain/Editions`), sin base de datos: lo que se imprima o descargue se pinta con lo que da, así que lo que no es de la edición no está a mano. También decide qué actividades se listan (`activities()`), y las notas al pie salen de esa misma lista. Lo que solo es para socios va en una parte propia, que en la externa es `null`: el movimiento de socios está en `movement` (`MemberMovement`), y `MembersAtClosing`, que es de las dos, no lo tiene. La vida interna está en `internalLife` (`PublishedInternalLife`). `EditionContentsServiceInterface::of()` lo lee todo con la fila de la memoria bloqueada para escribir, para no mezclar dos versiones. `AlwaysAtLeastTest` compara el mínimo, las actividades y las asistencias con lo que hubo de verdad en cientos de ejercicios al azar. `DraftComposer` recibe lo que contesta la web y lo que ya había, y devuelve cifras. `OverlapRaceTest`, `GenerationRaceTest`, `ReviewRaceTest` y `SettingsRaceTest` usan dos conexiones reales y solo corren en PostgreSQL.
