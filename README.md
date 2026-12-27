@@ -110,15 +110,17 @@ El título y el lugar son textos libres, y en las partidas los escribe cualquier
 | Cuándo | Qué se borra | Qué se queda |
 |---|---|---|
 | Al regenerar, si su origen contesta y ya no la da, o la da como otro tipo de actividad | El lugar que daba la web, y el lugar y el título que daba cuando la junta la corrigió (`seen`) | El título, para que la junta sepa cuál es y decida. El de su campaña y las cifras, por si se mantiene. Lo que escribió la junta |
-| Al cerrar la memoria | La fila entera, con todo lo que se escribió de ella | Nada |
+| Al cerrar la memoria, con la misma regla: solo si la última vez que se generó su origen contestó que ya no la da, o la dio como otro tipo de actividad | La fila entera, con todo lo que se escribió de ella | Nada |
+| Al cerrar la memoria, también en lo que sigue en la web | El título y el lugar que daba la web cuando la junta los corrigió (`seen`), que pueden ser unos que ya cambiaron allí | Lo que dice la junta, con su versión y su fecha, y lo último que dijo la web |
 
-- **No se borra nada** de lo que la junta mantiene, de lo que no se ha podido leer, de lo aplazado, de lo que queda fuera del periodo ni de lo añadido a mano. **Un fallo de lectura nunca borra**: lo que ya estaba marcado espera a que su origen conteste.
+- **No se borra nada** de lo que la junta mantiene, de lo que no se ha podido leer, de lo aplazado, de lo que queda fuera del periodo ni de lo añadido a mano. **Un fallo de lectura nunca borra**, ni al regenerar ni al cerrar. Cada fila guarda si la última generación supo que ya no está (`is_told_gone`), y las dos cosas miran eso.
+- **Puede quedar en una memoria cerrada** algo que ya no está en la web, con su título y, si no se había borrado antes, con su lugar: lo que ya estaba marcado y la última vez no se pudo leer, y lo marcado que un cambio de periodo dejó fuera, porque de esos días no se pregunta. No suma ni sale en ninguna edición, y su fila lo dice. Se va cuando su origen conteste: reabriendo si hace falta, regenerando y volviendo a cerrar.
 - El título de la campaña se queda porque la junta no puede escribirlo: si mantiene una sesión, la campaña saldría sin su nombre.
-- **Al cerrar**, el diálogo dice cuántas se van a borrar y cuáles, y pide marcar una casilla. Si no hay ninguna, no dice nada. Se borran en la misma transacción que cierra, y solo las que decía el diálogo: si alguien cambia algo mientras tanto, no se cierra ni se borra.
+- **Al cerrar**, el diálogo dice cuántas se van a borrar, las nombra todas con su fecha y pide marcar una casilla. Si alguna está oculta o fuera de una edición, avisa de que volvería sin ocultar. Si no hay ninguna, no dice nada. Se borran en la misma transacción que cierra, y solo las que decía el diálogo: si alguien cambia algo mientras tanto, no se cierra ni se borra.
 - Borrarlas no cambia ninguna cifra ni nada de lo que se imprime o se descarga, porque ya no sumaban. **Lo elegido para un evento que se borra pasa a lo que tenía dentro**: si estaba oculto, o solo salía en una edición, sus partidas siguen igual.
-- Al reabrir la memoria no vuelven. Si la web las da otra vez y se regenera, entran como nuevas, sin lo que se hubiera escrito de ellas y sin ocultar.
+- Al reabrir la memoria no vuelven. Si la web las da otra vez y se regenera, entran como nuevas, sin lo que se hubiera escrito de ellas y sin ocultar. De lo que se corrigió antes de cerrar tampoco se avisa si la web cambió su título o su lugar, porque ya no se sabe qué decía.
 - Lo que sale en una memoria cerrada se conserva, con su lugar, aunque después desaparezca de la web: es el documento de la asociación.
-- Una memoria de antes de esta regla no se toca sola: lo que tenga se borra al regenerarla o al cerrarla.
+- Una memoria de antes de esta regla no se toca sola: lo que tenga se borra al regenerarla y después al cerrarla.
 
 - "Mantener en la memoria" hace que vuelva a sumar con lo último que se supo, y "Dejar de mantener" lo deshace. Vuelve sin el lugar que daba la web, que se borró al regenerar, y la junta puede escribirlo en "Corregir". Si ya se mantenía de antes, porque había vuelto y se ha vuelto a ir, el lugar no se toca. Regenerar respeta lo elegido. Si era de un evento que está en la memoria, vuelve dentro de él.
 - **Mantener una partida de un evento que sigue en la memoria no suma nada**: suma la cifra del evento. Si a la web le faltan ahora sus asistentes, hay que corregir el evento.
@@ -168,9 +170,9 @@ Cada cambio lleva la versión de la actividad que se tenía delante. Si otra per
   - Está sin generar.
   - El periodo ha cambiado desde la última generación.
   - El periodo ya ha acabado y la última generación es anterior a su final, así que puede faltar lo que se hizo después. El final es la medianoche del último día en la zona horaria del sitio.
-  - Hay que regenerarla por algo que cambió la junta. Las personas distintas quedarían congeladas en un mínimo más bajo que el real.
+  - Hay que regenerarla por algo que cambió la junta. Las personas distintas quedarían congeladas en un mínimo más bajo que el real. También si dejó de mantener una actividad que contó la última vez: su evento todavía la tiene en sus cifras, y al borrarla volverían a salir.
 - **El resto solo se avisa** en el diálogo: el periodo no ha terminado (y hasta cuándo llega la memoria), quedaban actividades por celebrar, algo oculto vuelve a salir, algo escrito ya no se usa, no se sabe cuánta gente asistió a algo, o no se pudo leer un origen, un módulo o el historial de socios.
-- **Cerrar borra** lo que ya no está en la web y nadie mantiene (ver "Lo que ya no está en la web"). Es lo único que cambia al cerrar.
+- **Cerrar borra** lo que ya no está en la web y nadie mantiene y los textos de la web que se guardaban junto a cada corrección (ver "Lo que ya no está en la web"). Es lo único que cambia al cerrar.
 - **Reabrir** pide marcar una casilla. La memoria vuelve a ser un borrador tal como se cerró, también con el aviso de que su última generación falló, si lo tenía. Cerrada no lo enseña.
 - **Una memoria cerrada no pide nada.** Cuenta lo que pasó al generarla (qué no se pudo leer, qué módulos no estaban en marcha), sin decir que se regenere ni que se avise a nadie. Los avisos y el filtro sobre cosas por hacer desaparecen.
 - **Una memoria cerrada se lee igual** aunque cambien la web, sus módulos o sus socios: todo lo que enseña está en las tablas de este módulo, también los nombres de los orígenes y de los módulos, que se guardan al generar. Las sumas no se guardan, se hacen al mirar, así que **un cambio en `ReviewedDraft` o en `DistinctPeople` cambiaría también las cerradas**: quien lo haga tiene que decidir qué pasa con ellas. Por lo mismo, los máximos de los textos nunca se bajan. Los días y las horas se enseñan en la zona horaria del sitio: cambiar esa zona cambia lo que muestra también una memoria cerrada. El nombre de la asociación que sale en el papel es el que tiene el sitio al imprimir, no el de cuando se cerró.
@@ -230,7 +232,7 @@ El módulo no guarda datos personales, y lo declara con `keepsNoPersonalData()`.
 
 Lo que sí hay es texto libre, que podría nombrar a alguien y no se puede comprobar:
 
-- **De la web**, el título y el lugar de cada actividad y el título de su campaña, que son los que enseña su página. No se guardan de quién son ni sirven para buscar a nadie. Cuando la actividad desaparece de la web, el lugar se borra al regenerar y el resto al cerrar la memoria, salvo que la junta la mantenga. Lo que sale en una memoria cerrada se conserva, porque es el documento de la asociación.
+- **De la web**, el título y el lugar de cada actividad y el título de su campaña, que son los que enseña su página. No se guardan de quién son ni sirven para buscar a nadie. Cuando la actividad desaparece de la web, el lugar se borra al regenerar y el resto al cerrar la memoria, salvo que la junta la mantenga. Hay dos casos en que se queda hasta que se pueda comprobar: si su origen no se pudo leer la última vez, y si un cambio de periodo la dejó fuera. Lo que decía la web cuando la junta corrigió algo se borra al cerrar. Lo que sale en una memoria cerrada se conserva, porque es el documento de la asociación.
 - **De la junta**, los nombres, los lugares, las descripciones, la introducción y los apartados. Los formularios piden no nombrar a personas.
 
 ## Permisos
