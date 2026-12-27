@@ -181,6 +181,31 @@
                 </section>
             @endif
 
+            @if ($internalLife !== null)
+                <section>
+                    <h2>{{ $text('internal_life.title') }}</h2>
+                    @foreach ($internalLife['sources'] as $source)
+                        <h3>{{ $source['title'] }}</h3>
+                        @if ($source['figures'] !== [])
+                            <dl class="figures">
+                                @foreach ($source['figures'] as $figure)
+                                    <div>
+                                        <dt>{{ $figure['label'] }}</dt>
+                                        <dd class="value">{{ $figure['value'] }}</dd>
+                                    </div>
+                                @endforeach
+                            </dl>
+                        @endif
+                        @if ($source['note'] !== null)
+                            <p>{{ $source['note'] }}</p>
+                        @endif
+                    @endforeach
+                    @if ($internalLife['note'] !== null)
+                        <p>{{ $internalLife['note'] }}</p>
+                    @endif
+                </section>
+            @endif
+
             @foreach ($sections as $section)
                 <section>
                     <h2>{{ $section['title'] }}</h2>

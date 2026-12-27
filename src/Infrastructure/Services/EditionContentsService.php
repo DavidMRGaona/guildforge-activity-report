@@ -50,6 +50,7 @@ final readonly class EditionContentsService implements EditionContentsServiceInt
                 $this->texts->of($reportId),
                 $generated->members,
                 $generated->notes,
+                $generated->internalLife,
                 $edition,
                 $this->timezones->displayDayRange($report->period->endsOn->format('Y-m-d'))[1],
                 $this->timezones->displayTimezone(),

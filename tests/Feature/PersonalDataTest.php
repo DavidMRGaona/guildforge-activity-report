@@ -66,6 +66,7 @@ final class PersonalDataTest extends ModuleTestCase
             'activity_report_drafts.members_without_age' => 'How many members have no date of birth in the register',
             'activity_report_drafts.members_source' => 'Whether the members come from the register or the role',
             'activity_report_drafts.members_gap' => 'Why the members are not known, from a closed list',
+            'activity_report_drafts.internal_life' => 'The names of what each module counts and how much there was of it, whole, and the names of the modules that did not answer',
             'activity_report_drafts.sources' => 'The types and names of the sources and what became of each',
             'activity_report_drafts.unavailable_modules' => 'Names of modules',
             'activity_report_drafts.inactive_modules' => 'Names of modules',

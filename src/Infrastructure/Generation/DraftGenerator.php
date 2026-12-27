@@ -14,6 +14,11 @@ use App\Application\PeriodActivities\DTOs\PeriodActivitiesResultDTO;
 use App\Application\PeriodActivities\DTOs\PeriodActivityDTO;
 use App\Application\PeriodActivities\DTOs\PeriodActivitySourceResultDTO;
 use App\Application\PeriodActivities\Services\PeriodActivitiesInterface;
+use App\Application\PeriodTotals\DTOs\PeriodTotalDTO;
+use App\Application\PeriodTotals\DTOs\PeriodTotalsResultDTO;
+use App\Application\PeriodTotals\DTOs\PeriodTotalsSourceResultDTO;
+use App\Application\PeriodTotals\Enums\PeriodTotalsOutcome;
+use App\Application\PeriodTotals\Services\PeriodTotalsInterface;
 use App\Application\Services\TimezoneServiceInterface;
 use App\Domain\Authorization\Enums\MemberHistoryGap;
 use App\Domain\Authorization\Exceptions\AssociationMemberHistoryUnavailableException;
@@ -32,6 +37,9 @@ use Modules\ActivityReport\Domain\Draft\AttendanceNotice;
 use Modules\ActivityReport\Domain\Draft\DraftComposer;
 use Modules\ActivityReport\Domain\Draft\EarlierDraft;
 use Modules\ActivityReport\Domain\Draft\GeneratedDraft;
+use Modules\ActivityReport\Domain\Draft\InternalLife;
+use Modules\ActivityReport\Domain\Draft\InternalSource;
+use Modules\ActivityReport\Domain\Draft\InternalTotal;
 use Modules\ActivityReport\Domain\Draft\MemberFigures;
 use Modules\ActivityReport\Domain\Draft\MembershipBook;
 use Modules\ActivityReport\Domain\Draft\People;
@@ -58,6 +66,7 @@ final readonly class DraftGenerator implements DraftGeneratorInterface
         private EventParticipantsInterface $participants,
         private EventParticipantSourceRegistryInterface $participantSources,
         private AssociationMemberHistoryInterface $members,
+        private PeriodTotalsInterface $totals,
         private TimezoneServiceInterface $timezones,
         private DraftComposer $composer,
         private ModuleManagerServiceInterface $modules,
@@ -73,6 +82,7 @@ final readonly class DraftGenerator implements DraftGeneratorInterface
         $web = $this->reading($answer, $asked, $now);
         $book = new MembershipBook;
         $membership = $this->askWhoWasAMember($web->started, $book);
+        $totals = $this->totals->totals($asked);
 
         return new GeneratedDraft(
             period: $period,
@@ -84,13 +94,47 @@ final readonly class DraftGenerator implements DraftGeneratorInterface
                 sources: $this->sources($answer, $earlier, $now),
                 unavailableModules: $this->named($answer->unavailableModules),
                 modulesUnreadable: $answer->modulesUnreadable,
-                inactiveModules: $this->named($answer->inactiveModules),
-                uninstalledModules: $answer->uninstalledModules,
+                // One that does not run for a contract does not run for the other
+                inactiveModules: $this->named(array_values(array_unique([...$answer->inactiveModules, ...$totals->inactiveModules]))),
+                uninstalledModules: array_values(array_unique([...$answer->uninstalledModules, ...$totals->uninstalledModules])),
                 membershipUnreadable: $membership['unreadable'],
                 membershipApproximate: $membership['approximate'],
                 membershipGaps: $membership['gaps'],
             ),
+            internalLife: $this->internalLife($totals, $earlier, $earlier->period?->equals($period) === true, $now),
         );
+    }
+
+    /**
+     * What each source gives is kept only when it is read. One that fails, or whose module could not be
+     * asked, stays with what it gave for this same period, and one that nobody offers any more goes.
+     */
+    private function internalLife(PeriodTotalsResultDTO $answer, EarlierDraft $earlier, bool $isOfThisPeriod, DateTimeImmutable $now): InternalLife
+    {
+        $sources = [];
+        foreach ($answer->sources as $source) {
+            $sources[$source->type] = $source->isRead()
+                ? $this->internalSource($source, $now)
+                : InternalSource::unread($source->type, $source->label, $earlier->internalLife?->of($source->type), $isOfThisPeriod);
+        }
+
+        foreach ($earlier->internalLife->sources ?? [] as $before) {
+            if (! isset($sources[$before->type]) && $answer->outcomeOf($before->type) === PeriodTotalsOutcome::Failed) {
+                $sources[$before->type] = InternalSource::unread($before->type, $before->label, $before, $isOfThisPeriod);
+            }
+        }
+
+        ksort($sources);
+
+        return new InternalLife(array_values($sources), $this->named($answer->unavailableModules), $answer->modulesUnreadable);
+    }
+
+    private function internalSource(PeriodTotalsSourceResultDTO $source, DateTimeImmutable $now): InternalSource
+    {
+        return new InternalSource($source->type, $source->label, true, $now, array_map(
+            static fn (PeriodTotalDTO $total): InternalTotal => new InternalTotal($total->key, $total->label, $total->count),
+            $source->totals,
+        ));
     }
 
     /**

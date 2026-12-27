@@ -6,6 +6,7 @@ namespace Modules\ActivityReport\Filament\Support;
 
 use Closure;
 use Modules\ActivityReport\Domain\Closing\ClosingProspect;
+use Modules\ActivityReport\Domain\Draft\InternalLife;
 use Modules\ActivityReport\Domain\Draft\SourceOutcome;
 use Modules\ActivityReport\Domain\Enums\GenerationProblem;
 use Modules\ActivityReport\Domain\Review\ReviewedActivity;
@@ -40,7 +41,13 @@ final readonly class ClosingNotices
     private function all(): array
     {
         $problem = $this->report->problem();
-        $failed = array_column(array_filter($this->draft->sources, static fn (array $source): bool => SourceOutcome::from($source['outcome']) !== SourceOutcome::Read), 'label');
+        $life = $this->draft->internalLife();
+        $failed = array_unique([
+            ...array_column(array_filter($this->draft->sources, static fn (array $source): bool => SourceOutcome::from($source['outcome']) !== SourceOutcome::Read), 'label'),
+            ...array_column($life?->unread() ?? [], 'label'),
+        ]);
+        $wereModulesMissing = $this->draft->modules_unreadable || $this->draft->unavailable_modules !== []
+            || $life?->modulesUnreadable === true || ($life->unavailableModules ?? []) !== [];
 
         return array_values(array_filter([
             $problem instanceof GenerationProblem ? $this->say('failed') : null,
@@ -50,8 +57,9 @@ final readonly class ClosingNotices
             $this->naming('unused_input', static fn (ReviewedActivity $activity): bool => $activity->hasUnusedInput()),
             $this->naming('without_attendance', static fn (ReviewedActivity $activity): bool => $activity->isOnItsOwn() && $activity->editions !== [] && ! $activity->attendance->isKnown()),
             $failed === [] ? null : $this->say('sources', ['sources' => implode(', ', $failed)]),
-            $this->draft->modules_unreadable || $this->draft->unavailable_modules !== [] ? $this->say('modules') : null,
+            $wereModulesMissing ? $this->say('modules') : null,
             $this->draft->membership_unreadable || $this->draft->members_unreadable ? $this->say('membership') : null,
+            $life instanceof InternalLife ? null : $this->say('no_internal_life'),
         ]));
     }
 

@@ -9,6 +9,7 @@ use DateTimeImmutable;
 use Filament\Infolists\Components\TextEntry;
 use Filament\Schemas\Components\Callout;
 use Filament\Schemas\Components\Component;
+use Filament\Schemas\Components\Fieldset;
 use Filament\Schemas\Components\Group;
 use Filament\Schemas\Components\Html;
 use Filament\Schemas\Components\Section;
@@ -17,6 +18,8 @@ use Illuminate\Support\HtmlString;
 use Modules\ActivityReport\Application\Services\ActivityReviewServiceInterface;
 use Modules\ActivityReport\Application\Services\ReportTextsServiceInterface;
 use Modules\ActivityReport\Domain\Closing\ClosingBlocker;
+use Modules\ActivityReport\Domain\Draft\InternalLife;
+use Modules\ActivityReport\Domain\Draft\InternalSource;
 use Modules\ActivityReport\Domain\Draft\SourceOutcome;
 use Modules\ActivityReport\Domain\Enums\GenerationProblem;
 use Modules\ActivityReport\Domain\Enums\ReportStatus;
@@ -61,6 +64,7 @@ final readonly class ReportOverview
                         ...$overview->review(),
                         ...$overview->summaries($overview->draft),
                         $overview->members($overview->draft),
+                        ...$overview->internalLife($overview->draft->internalLife()),
                         ...$overview->notices($overview->draft),
                     ] : [],
                     $overview->texts(),
@@ -290,6 +294,38 @@ final readonly class ReportOverview
     }
 
     /**
+     * What each module counts, by the names it gives. What could not be read is among the notices.
+     *
+     * @return list<Section>
+     */
+    private function internalLife(?InternalLife $life): array
+    {
+        $sources = [];
+
+        foreach ($life->sources ?? [] as $place => $source) {
+            if ($source->totals === null) {
+                continue;
+            }
+
+            $figures = [];
+            foreach ($source->totals as $index => $total) {
+                $figures[] = TextEntry::make("internal_life_{$place}_{$index}")
+                    ->label($total->label)
+                    ->state(DraftTexts::number($total->count))
+                    ->size(TextSize::Large);
+            }
+
+            $sources[] = Fieldset::make($source->label)->schema($figures)->columns(['default' => 2, 'xl' => 4]);
+        }
+
+        return $sources === [] ? [] : [
+            Section::make(DraftTexts::text('internal_life.title'))
+                ->description(DraftTexts::text('internal_life.help'))
+                ->schema($sources),
+        ];
+    }
+
+    /**
      * What the board wrote of its own, as it reads
      */
     private function texts(): Section
@@ -327,14 +363,20 @@ final readonly class ReportOverview
      */
     private function notices(ActivityReportDraftModel $draft): array
     {
+        $life = $draft->internalLife();
+        // A module that could not be asked by one contract or by both is said once
+        $unavailable = array_values(array_unique([...$draft->unavailable_modules, ...$life->unavailableModules ?? []]));
         $notices = [
             ...$draft->upcoming > 0 ? [Callout::make(DraftTexts::choice('notices.upcoming', $draft->upcoming))->description($this->help('upcoming', asks: true))->info()] : [],
             ...$this->sources($draft),
-            ...$draft->modules_unreadable ? [$this->notice('modules_unreadable', asks: true)->danger()] : [],
-            ...$draft->unavailable_modules === [] ? [] : [$this->notice('unavailable_modules', ['modules' => implode(', ', $draft->unavailable_modules)], asks: true)->danger()],
+            ...$this->unreadTotals($life),
+            ...$draft->modules_unreadable || $life?->modulesUnreadable === true ? [$this->notice('modules_unreadable', asks: true)->danger()] : [],
+            ...$unavailable === [] ? [] : [$this->notice('unavailable_modules', ['modules' => implode(', ', $unavailable)], asks: true)->danger()],
             ...$this->membership($draft),
-            ...$draft->inactive_modules === [] ? [] : [$this->notice('inactive_modules', ['modules' => implode(', ', $draft->inactive_modules)])->info()],
-            ...$draft->uninstalled_modules === [] ? [] : [$this->notice('uninstalled_modules', ['modules' => implode(', ', $draft->uninstalled_modules)])->info()],
+            ...$this->stopped('inactive_modules', $draft->inactive_modules, $life),
+            ...$this->stopped('uninstalled_modules', $draft->uninstalled_modules, $life),
+            // Only while something can be done about it
+            ...$life instanceof InternalLife || $this->isFinal() ? [] : [$this->notice('no_internal_life', asks: true)->info()],
         ];
 
         return $notices === [] ? [] : [Section::make(DraftTexts::text('notices.title'))->schema($notices)];
@@ -354,9 +396,7 @@ final readonly class ReportOverview
                 continue;
             }
 
-            $kept = $source['read_at'] === null
-                ? DraftTexts::text('notices.source_never_read')
-                : DraftTexts::text('notices.source_kept', ['date' => DraftTexts::moment(new DateTimeImmutable($source['read_at']))]);
+            $kept = $this->kept($source['read_at'] === null ? null : new DateTimeImmutable($source['read_at']));
 
             $callouts[] = $outcome === SourceOutcome::Failed
                 ? Callout::make(DraftTexts::text('notices.source_failed', ['source' => $source['label']]))->description($kept)->danger()
@@ -366,6 +406,46 @@ final readonly class ReportOverview
         }
 
         return $callouts;
+    }
+
+    /**
+     * Modules that do not run. Nobody knows whether they ever had figures of the internal life, and a report
+     * that has none says nothing of it.
+     *
+     * @param  list<string>  $modules
+     * @return list<Callout>
+     */
+    private function stopped(string $key, array $modules, ?InternalLife $life): array
+    {
+        return $modules === [] ? [] : [
+            Callout::make(DraftTexts::text('notices.'.$key, ['modules' => implode(', ', $modules)]))
+                ->description(implode(' ', array_filter([
+                    DraftTexts::text('notices.'.$key.'_help'),
+                    $life instanceof InternalLife ? DraftTexts::text('notices.stopped_internal_life') : null,
+                ])))
+                ->info(),
+        ];
+    }
+
+    /**
+     * @return list<Callout>
+     */
+    private function unreadTotals(?InternalLife $life): array
+    {
+        return array_map(
+            fn (InternalSource $source): Callout => Callout::make(DraftTexts::text('notices.totals_failed', ['source' => $source->label]))->description($this->kept($source->readAt))->danger(),
+            $life?->unread() ?? [],
+        );
+    }
+
+    /**
+     * What there still is of a source that could not be read
+     */
+    private function kept(?DateTimeImmutable $readAt): string
+    {
+        return $readAt instanceof DateTimeImmutable
+            ? DraftTexts::text('notices.source_kept', ['date' => DraftTexts::moment($readAt)])
+            : DraftTexts::text('notices.source_never_read');
     }
 
     /**

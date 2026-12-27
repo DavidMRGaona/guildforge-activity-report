@@ -11,12 +11,15 @@ use App\Domain\PeriodActivities\PeriodActivityKind;
 use DateTimeImmutable;
 use DateTimeInterface;
 use Illuminate\Support\Carbon;
+use Modules\ActivityReport\Domain\Draft\InternalTotal;
 use Modules\ActivityReport\Domain\Editions\EditionContents;
 use Modules\ActivityReport\Domain\Editions\EditionNote;
 use Modules\ActivityReport\Domain\Editions\HowCounted;
 use Modules\ActivityReport\Domain\Editions\MemberMovement;
 use Modules\ActivityReport\Domain\Editions\PublishedActivity;
 use Modules\ActivityReport\Domain\Editions\PublishedCampaign;
+use Modules\ActivityReport\Domain\Editions\PublishedInternalLife;
+use Modules\ActivityReport\Domain\Editions\PublishedTotals;
 use Modules\ActivityReport\Domain\Review\Edition;
 use Modules\ActivityReport\Domain\Texts\TextSection;
 
@@ -54,6 +57,7 @@ final readonly class EditionSheet
      *     games: list<Figure>,
      *     gamesByPart: list<Figure>,
      *     gamesAreRegistered: bool,
+     *     internalLife: array{sources: list<array{title: string, figures: list<Figure>, note: string|null}>, note: string|null}|null,
      *     sections: list<array{title: string, paragraphs: list<string>}>,
      *     annex: Rows|null,
      *     notes: list<array{mark: bool, text: string}>,
@@ -90,6 +94,7 @@ final readonly class EditionSheet
             'games' => $sheet->games(),
             'gamesByPart' => $sheet->gamesByPart(),
             'gamesAreRegistered' => $contents->games->hasRegistrations,
+            'internalLife' => $sheet->internalLife(),
             'sections' => array_map(static fn (TextSection $section): array => ['title' => $section->title, 'paragraphs' => self::paragraphs($section->body)], $contents->sections),
             'annex' => $hasAnnex ? $sheet->annex() : null,
             'notes' => array_map(static fn (EditionNote $note): array => ['mark' => $note === EditionNote::Registrations, 'text' => self::text('notes.'.$note->value)], $contents->notes($hasAnnex)),
@@ -212,6 +217,29 @@ final readonly class EditionSheet
             ...$months === [] ? [] : [$this->figure('games.by_month', implode(', ', $months))],
             ...$played === [] ? [] : [$this->figure('games.most_played', implode(', ', $played))],
         ];
+    }
+
+    /**
+     * By the names each module gives
+     *
+     * @return array{sources: list<array{title: string, figures: list<Figure>, note: string|null}>, note: string|null}|null
+     */
+    private function internalLife(): ?array
+    {
+        $life = $this->contents->internalLife;
+
+        return $life instanceof PublishedInternalLife ? [
+            'sources' => array_map(static fn (PublishedTotals $source): array => [
+                'title' => $source->label,
+                'figures' => array_map(static fn (InternalTotal $total): array => ['label' => $total->label, 'value' => DraftTexts::number($total->count), 'help' => null], $source->totals ?? []),
+                'note' => match (true) {
+                    $source->totals === null => self::text('internal_life.unread'),
+                    $source->until instanceof DateTimeImmutable => self::text('internal_life.until', ['date' => DraftTexts::moment($source->until)]),
+                    default => null,
+                },
+            ], $life->sources),
+            'note' => $life->mayBeIncomplete ? self::text('internal_life.may_be_incomplete') : null,
+        ] : null;
     }
 
     /**

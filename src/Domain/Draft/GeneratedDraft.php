@@ -18,5 +18,6 @@ final readonly class GeneratedDraft
         public Draft $draft,
         public MemberFigures $members,
         public ReadingNotes $notes,
+        public InternalLife $internalLife,
     ) {}
 }
