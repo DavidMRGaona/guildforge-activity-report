@@ -17,6 +17,14 @@ final class FiscalYearTest extends TestCase
         $this->assertSame(FiscalYear::MAX_LENGTH, mb_strlen(FiscalYear::of(str_repeat('ñ', FiscalYear::MAX_LENGTH))->value));
     }
 
+    /**
+     * There may be one stored, and a report that cannot be read would be worse
+     */
+    public function test_a_separator_of_lines_or_paragraphs_is_a_space(): void
+    {
+        $this->assertSame('2026 2027 2028', FiscalYear::of("2026\u{2028}2027\u{2029}2028\u{2028}")->value);
+    }
+
     #[DataProvider('refused')]
     public function test_it_refuses_what_cannot_name_a_year(string $value): void
     {

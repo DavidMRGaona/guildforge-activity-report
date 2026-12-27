@@ -228,6 +228,7 @@ Cada cambio lleva la versión de la actividad que se tenía delante. Si otra per
 - **Lo que forma parte de un evento no va**, porque en la memoria no se suma aparte, tampoco cuando del evento no se sabe la asistencia. Así la suma de asistentes, socios, no socios y sin datos da lo mismo que el resumen de esa edición. Los voluntarios no, porque el resumen cuenta personas distintas. Una casilla lo incluye y avisa de que la suma puede no dar entonces lo mismo que el resumen.
 - **"Cómo se contó"** dice de cada fila si son inscripciones, si lo indicó la junta, si no se sabe la asistencia o cuántos voluntarios hubo, si el reparto de socios es aproximado, si los voluntarios son un mínimo (en su columna va el número) y si forma parte de un evento y no se suma aparte.
 - Lo que alguien escribió es siempre texto, también si empieza por `=`, `+`, `-` o `@`.
+- En las propiedades del archivo va el título, que es el nombre del archivo con el ejercicio tal como se escribió ("2025/2026" y no "2025-2026"). El autor va en blanco, sin nombres de personas.
 - No lleva las altas ni las bajas de socios ni la vida interna, en ninguna edición: es una fila por actividad.
 - No lleva las notas del papel sobre la memoria entera: ni hasta cuándo llega si se generó antes de tiempo, ni que pueda faltar alguna actividad. Lo dice la página de la memoria.
 - La descarga es una dirección propia (`/hoja-de-calculo`), que comprueba el permiso cada vez y funciona al impersonar en "solo mirar" porque solo lee.
@@ -285,7 +286,7 @@ Ningún rol lo tiene por defecto: la administración lo concede en el editor de 
 
 ## Requisitos
 
-- GuildForge core `^3.131`
+- GuildForge core `^3.132`
 - PHP >= 8.5, Laravel >= 13, Filament 5
 - La cola y el programador de tareas en marcha
 
