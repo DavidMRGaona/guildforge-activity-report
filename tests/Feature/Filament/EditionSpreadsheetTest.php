@@ -15,6 +15,7 @@ use App\Domain\PeriodActivities\PeriodActivityAccess;
 use App\Domain\PeriodActivities\PeriodActivityKind;
 use App\Infrastructure\Impersonation\ImpersonationContext;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
+use DOMDocument;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
@@ -29,6 +30,7 @@ use Modules\ActivityReport\Domain\Enums\ReportStatus;
 use Modules\ActivityReport\Domain\Review\AttendanceCorrection;
 use Modules\ActivityReport\Domain\Review\Corrections;
 use Modules\ActivityReport\Domain\Review\Edition;
+use Modules\ActivityReport\Domain\ValueObjects\FiscalYear;
 use Modules\ActivityReport\Filament\Resources\ActivityReportResource;
 use Modules\ActivityReport\Filament\Resources\ActivityReportResource\Pages\ViewActivityReport;
 use Modules\ActivityReport\Filament\Support\EditionSpreadsheet;
@@ -408,6 +410,35 @@ final class EditionSpreadsheetTest extends ModuleTestCase
     }
 
     /**
+     * In the properties of the file: the name it has, as it was written, and nobody's
+     */
+    public function test_its_title_is_the_name_of_the_file_and_it_has_no_author(): void
+    {
+        $report = $this->generated();
+        $rows = $this->rows($report);
+        $this->assertProperties('Memoria de actividades 2026 - Borrador', $this->download($report));
+        $this->assertProperties('Memoria de actividades 2026 - Para socios - Borrador', $this->download($report, Edition::Members));
+
+        $report->forceFill(['status' => ReportStatus::Closed, 'fiscal_year' => 'Año 2025/2026 "Dragón" & <más>'])->save();
+        $this->assertProperties('Memoria de actividades Año 2025/2026 "Dragón" & <más>', $this->download($report));
+        $this->assertProperties('Memoria de actividades Año 2025/2026 "Dragón" & <más> - Para socios', $this->download($report, Edition::Members));
+        $this->assertSame($rows, $this->rows($report));
+    }
+
+    /**
+     * A title that is too long or not a single line leaves no file at all
+     */
+    public function test_no_year_that_can_be_stored_stops_the_file(): void
+    {
+        $report = $this->generated();
+
+        foreach ([str_repeat('ñ', FiscalYear::MAX_LENGTH) => str_repeat('ñ', FiscalYear::MAX_LENGTH), "2026\u{2028}2027" => '2026 2027', "2026\u{2029}2027" => '2026 2027'] as $year => $inTheTitle) {
+            $report->forceFill(['fiscal_year' => $year])->save();
+            $this->assertProperties("Memoria de actividades {$inTheTitle} - Para socios - Borrador", $this->download($report, Edition::Members));
+        }
+    }
+
+    /**
      * The headings must differ from each other and the name of a sheet is short, or there is no file at all
      */
     public function test_there_is_a_file_in_every_language(): void
@@ -667,6 +698,20 @@ final class EditionSpreadsheetTest extends ModuleTestCase
     {
         $this->assertStringContainsString("filename*=utf-8''".rawurlencode($name), $this->named((string) $response->assertOk()->headers->get('Content-Disposition'), $name));
         $this->assertStringContainsString('<sheet name="'.$sheet.'"', $this->partOf($this->bytes($response), 'xl/workbook.xml'));
+    }
+
+    /**
+     * @param  TestResponse<Response>  $response
+     */
+    private function assertProperties(string $title, TestResponse $response): void
+    {
+        $properties = new DOMDocument;
+        $this->assertTrue($properties->loadXML($this->partOf($this->bytes($response), 'docProps/core.xml')));
+
+        $this->assertSame([$title, ''], array_map(
+            static fn (string $name): ?string => $properties->getElementsByTagNameNS('http://purl.org/dc/elements/1.1/', $name)->item(0)?->textContent,
+            ['title', 'creator'],
+        ));
     }
 
     /**

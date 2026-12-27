@@ -20,7 +20,8 @@ final readonly class FiscalYear
      */
     public static function of(string $value): self
     {
-        $value = mb_trim($value);
+        // Unicode separators of lines and paragraphs, which are no \p{C}: a space, so one already stored can still be read
+        $value = mb_trim((string) preg_replace('/[\p{Zl}\p{Zp}]/u', ' ', $value));
 
         if ($value === '' || mb_strlen($value) > self::MAX_LENGTH || preg_match('/\p{C}/u', $value) !== 0) {
             throw InvalidFiscalYearException::create();

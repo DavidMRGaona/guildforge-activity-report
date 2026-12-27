@@ -40,6 +40,7 @@ final readonly class EditionSpreadsheet
             array_map(static fn (string $column): string => self::text('columns.'.$column), self::COLUMNS),
             array_map($spreadsheet->row(...), $contents->activities($withTheOnesWithin)),
             $contents->isFinal ? $sheet : self::text('draft_sheet', ['sheet' => $sheet]),
+            title: EditionSheet::name($contents),
         );
     }
 
