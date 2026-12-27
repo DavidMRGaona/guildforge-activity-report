@@ -110,6 +110,42 @@ final readonly class ReviewedDraft
     }
 
     /**
+     * What an event that is deleted on closing leaves said of what it had: what the board kept out with it
+     * would come out if nobody remembered. Also of what does not count now, which may count once the report
+     * is reopened.
+     *
+     * @return array<string, BoardReview> by key, only of the ones it changes something of
+     */
+    public function inherited(): array
+    {
+        $events = [];
+        foreach ($this->activities as $activity) {
+            if ($activity->facts->kind === PeriodActivityKind::Event && $activity->goesOnClosing()) {
+                $events[$activity->facts->key->id] = $activity->review;
+            }
+        }
+
+        $inherited = [];
+        foreach ($this->activities as $key => $activity) {
+            $event = $events[$activity->facts->eventId ?? ''] ?? null;
+
+            if (! $event instanceof BoardReview || $activity->goesOnClosing()) {
+                continue;
+            }
+
+            $own = $activity->review;
+            $held = $own->heldBackAs($event);
+
+            if ([$held->isHidden, $held->inExternal, $held->inMembers] !== [$own->isHidden, $own->inExternal, $own->inMembers]) {
+                // Where it is now, when nothing had been said of it
+                $inherited[$key] = $own->revision === 0 && ! $own->hasInput() ? $held->placed($activity->placement()) : $held;
+            }
+        }
+
+        return $inherited;
+    }
+
+    /**
      * The activities that go in an edition and are not within another: the ones that add to it
      *
      * @return list<ReviewedActivity>

@@ -6,6 +6,7 @@ namespace Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Repositorie
 
 use App\Domain\Authorization\Enums\MemberHistoryGap;
 use DateTimeImmutable;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 use Modules\ActivityReport\Domain\Draft\ActivityKey;
@@ -25,6 +26,7 @@ use Modules\ActivityReport\Domain\Review\BoardReview;
 use Modules\ActivityReport\Domain\Review\Contribution;
 use Modules\ActivityReport\Domain\Review\DistinctFigures;
 use Modules\ActivityReport\Domain\Review\Edition;
+use Modules\ActivityReport\Domain\Review\ReviewedActivity;
 use Modules\ActivityReport\Domain\Review\ReviewedDraft;
 use Modules\ActivityReport\Domain\Review\ReviewedReport;
 use Modules\ActivityReport\Domain\ValueObjects\ReportPeriod;
@@ -95,10 +97,7 @@ final readonly class EloquentDraftRepository implements DraftRepositoryInterface
 
     public function saveReview(string $activityId, BoardReview $review): void
     {
-        ActivityReportReviewModel::query()->findOrNew($activityId)->forceFill([
-            'activity_id' => $activityId,
-            ...ActivityRows::reviewColumns($review),
-        ])->save();
+        $this->writeReview($activityId, $review);
 
         // The board has it in front: nothing more to be told of where it came from
         ActivityReportActivityModel::query()->whereKey($activityId)->toBase()->update(['has_escaped' => false]);
@@ -152,6 +151,42 @@ final readonly class EloquentDraftRepository implements DraftRepositoryInterface
         }
 
         $row?->delete();
+    }
+
+    public function deleteGone(string $reportId, ReviewedReport $report): void
+    {
+        $gone = $report->idsWhere(static fn (ReviewedActivity $activity): bool => $activity->goesOnClosing());
+
+        if ($gone === []) {
+            return;
+        }
+
+        foreach ($report->inherited() as $id => $review) {
+            $this->writeReview($id, $review);
+        }
+
+        foreach (array_chunk($gone, self::ROWS_AT_ONCE) as $some) {
+            ActivityReportActivityModel::query()->where('report_id', $reportId)->whereKey($some)->delete();
+        }
+
+        // The players of one that nobody shows any more, whose name would stay behind
+        ActivityReportCampaignModel::query()
+            ->where('report_id', $reportId)
+            ->whereNotExists(static fn (Builder $sessions): Builder => $sessions
+                ->selectRaw('1')
+                ->from('activity_report_activities')
+                ->whereColumn('activity_report_activities.report_id', 'activity_report_campaigns.report_id')
+                ->whereColumn('activity_report_activities.source', 'activity_report_campaigns.source')
+                ->whereColumn('activity_report_activities.campaign_id', 'activity_report_campaigns.campaign_id'))
+            ->delete();
+    }
+
+    private function writeReview(string $activityId, BoardReview $review): void
+    {
+        ActivityReportReviewModel::query()->findOrNew($activityId)->forceFill([
+            'activity_id' => $activityId,
+            ...ActivityRows::reviewColumns($review),
+        ])->save();
     }
 
     /**
@@ -224,6 +259,11 @@ final readonly class EloquentDraftRepository implements DraftRepositoryInterface
                     'was_counted' => $activity->wasCounted,
                 ]);
             }
+        }
+
+        // The only thing of a review a generation writes, and it is not what the board says
+        foreach ($draft->forgotten as $key => $review) {
+            ActivityReportReviewModel::query()->whereKey($ids[$key])->toBase()->update(['seen' => json_encode($review->seen, JSON_THROW_ON_ERROR)]);
         }
     }
 

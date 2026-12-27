@@ -66,6 +66,8 @@ final class CloseReportTest extends ModuleTestCase
             ->mountAction(ClosingActions::CLOSE)
             ->assertMountedActionModalSee('Se queda como está ahora')
             ->assertMountedActionModalDontSee('Antes de cerrarla, revisa esto')
+            ->assertMountedActionModalDontSee('para siempre')
+            ->assertMountedActionModalDontSeeHtml('type="checkbox"')
             ->callMountedAction()
             ->assertNotified('Memoria cerrada')
             ->assertRedirect(ActivityReportResource::getUrl('view', ['record' => $report]));
@@ -144,18 +146,119 @@ final class CloseReportTest extends ModuleTestCase
                 'El periodo termina el 31/12/2026, y la memoria llega hasta el 15/06/2026 10:00, cuando se generó.',
                 'Al generarla quedaba 1 actividad por celebrar.',
                 'Vuelve a salir una actividad que habías ocultado o quitado de una edición: "Ahora es sesión".',
-                'No se usa lo que escribiste de una actividad: "Oculta".',
                 'No se sabe cuánta gente asistió a una actividad: "Asamblea".',
                 'La última vez no se pudo leer de la web: Torneos.',
                 'Algún módulo de la web no respondía',
                 'No se pudo leer bien el historial de socios',
+                'Se borrará para siempre 1 actividad que la web ya no da',
+                'No suma en la memoria: "Oculta".',
+                'Lo que ahora sale como otro tipo de actividad sigue en la memoria con su fila nueva, sin lo que se escribió en la de antes.',
             ])
+            // It would not stay so
+            ->assertMountedActionModalDontSee('No se usa lo que escribiste')
+            // It is told by the other row: nothing to keep
+            ->assertMountedActionModalDontSee('Para conservar alguna')
+            ->fillForm(['confirmation' => true])
             ->callMountedAction()
             ->assertNotified('Memoria cerrada');
 
         // Once closed there is nothing to do about them
         $this->page($report->refresh())->assertDontSee('Vuelve a salir')->assertDontSee('ya no se usa')->assertDontSee('No se ha podido generar');
         $this->activities($report)->set('activeTab', 'all')->assertSee('Ahora es sesión')->assertDontSee('La habías ocultado')->assertDontSee('ya no se usa.');
+    }
+
+    /**
+     * It stays, within the event it is part of now
+     */
+    public function test_what_was_written_of_one_that_is_part_of_another_now_is_said(): void
+    {
+        $game = fn (?string $event): PeriodActivityDTO => $this->webGame('g', 'De las jornadas', [$this->account()], eventId: $event);
+        $this->web->read('game-tables.table', 'Partidas', [$game(null)]);
+        $report = $this->generate($this->report('2026'));
+        $row = $this->stored($report, 'g');
+        $this->activities($report)->set('activeTab', 'games')->callAction(TestAction::make(ReviewActions::CORRECT)->table($row), ['title' => 'Otra', 'editions' => ['external', 'members']])->assertHasNoErrors();
+        $this->web->read('core.event', 'Eventos', [$this->webEvent(self::EVENT, accounts: [$this->account()])]);
+        $this->web->read('game-tables.table', 'Partidas', [$game(self::EVENT)]);
+
+        $this->page($this->generate($report))->mountAction(ClosingActions::CLOSE)
+            ->assertMountedActionModalSee('No se usa lo que escribiste de una actividad: "Otra".')
+            ->assertMountedActionModalDontSee('para siempre');
+    }
+
+    /**
+     * What the web no longer gives and nobody keeps goes with it, for good
+     */
+    public function test_what_closing_deletes_is_said_and_needs_the_box(): void
+    {
+        $games = [$this->webGame('stays', 'La de siempre', [$this->account()]), $this->webGame('kept', 'La que se mantiene', [$this->account()])];
+        $this->web->read('game-tables.table', 'Partidas', [...$games, $this->webGame('one', 'Se fue', [$this->account()]), $this->webGame('two', '<b>También</b>', [$this->account()])]);
+        $report = $this->generate($this->report('2026'));
+        $this->web->read('game-tables.table', 'Partidas', [$games[0]]);
+        $report = $this->generate($report);
+        $keep = fn (string $id) => $this->activities($report)->set('activeTab', 'apart')->callAction(TestAction::make(ReviewActions::KEEP)->table($this->stored($report, $id)))->assertHasNoErrors();
+        $keep('kept');
+        $report = $this->generate($report);
+
+        $page = $this->page($report)->mountAction(ClosingActions::CLOSE)
+            ->assertMountedActionModalSee([
+                'Se borrarán para siempre 2 actividades que la web ya no da',
+                'No suman en la memoria: "Se fue", "<b>También</b>".',
+                'Para conservar alguna, cancela y pulsa "Mantener en la memoria" en su fila.',
+                'Entiendo que lo que se borra no se puede recuperar',
+            ])
+            ->assertMountedActionModalDontSee('La que se mantiene')
+            ->assertMountedActionModalDontSee('otro tipo de actividad');
+        foreach ([$page, $page->fillForm(['confirmation' => false])] as $without) {
+            $without->callMountedAction()->assertHasFormErrors(['confirmation']);
+            $this->assertSame([ReportStatus::Draft, 4], [$report->refresh()->status, $report->activities()->count()]);
+        }
+
+        $page->fillForm(['confirmation' => true])->callMountedAction()->assertNotified('Memoria cerrada');
+        $this->assertSame([ReportStatus::Closed, 2], [$report->refresh()->status, $report->activities()->count()]);
+        $this->page($report)->assertDontSee('que no suma');
+        $this->activities($report)->set('activeTab', 'all')->assertCountTableRecords(2)->assertDontSee('Se fue');
+    }
+
+    /**
+     * One closed by a version that deleted nothing stays as it was, and says nothing of what will not happen
+     */
+    public function test_one_that_was_closed_with_everything_stays_so(): void
+    {
+        $this->web->read('game-tables.table', 'Partidas', [$this->webGame('g', 'Se fue', [$this->account()])]);
+        $report = $this->generate($this->report('2026'));
+        $this->web->read('game-tables.table', 'Partidas', []);
+        $report = $this->generate($report);
+        $rows = fn () => $this->activities($report)->set('activeTab', 'apart')->assertSee('Se fue')->assertSee('La web ya no la da en este periodo');
+        $rows()->assertSee('se borra entera al cerrarla');
+
+        $report->forceFill(['status' => ReportStatus::Closed])->save();
+        $rows()->assertDontSee('se borra entera al cerrarla');
+
+        // Reopened, it is told and goes the next time
+        $this->app->make(ReportClosingServiceInterface::class)->reopen($report->id);
+        $report->refresh();
+        $rows()->assertSee('se borra entera al cerrarla');
+        $this->close($report);
+        $this->assertSame(0, $report->activities()->count());
+    }
+
+    /**
+     * Somebody let one go with the dialog open: nothing is deleted that it did not say
+     */
+    public function test_what_was_let_go_with_the_dialog_open_is_not_deleted(): void
+    {
+        $this->web->read('game-tables.table', 'Partidas', [$this->webGame('g', 'La que se mantiene', [$this->account()])]);
+        $report = $this->generate($this->report('2026'));
+        $this->web->read('game-tables.table', 'Partidas', []);
+        $report = $this->generate($report);
+        $row = fn (string $action) => $this->activities($report)->set('activeTab', $action === ReviewActions::KEEP ? 'apart' : 'games')->callAction(TestAction::make($action)->table($this->stored($report, 'g')))->assertHasNoErrors();
+        $row(ReviewActions::KEEP);
+        $report = $this->generate($report);
+
+        $page = $this->page($report)->mountAction(ClosingActions::CLOSE)->assertMountedActionModalDontSee('para siempre');
+        $row(ReviewActions::LET_GO);
+        $page->fillForm(['confirmation' => true])->callMountedAction()->assertNotified('No se ha cerrado: la memoria ha cambiado');
+        $this->assertSame([ReportStatus::Draft, 1], [$report->refresh()->status, $report->activities()->count()]);
     }
 
     /**

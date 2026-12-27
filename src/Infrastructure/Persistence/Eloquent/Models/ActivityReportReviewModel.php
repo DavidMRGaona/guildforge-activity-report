@@ -10,8 +10,8 @@ use Illuminate\Database\Eloquent\Model;
 use Modules\ActivityReport\Domain\Review\Placement;
 
 /**
- * What the board says of an activity. Written only through ActivityReviewServiceInterface: a generation
- * reads it and leaves it as it is.
+ * What the board says of an activity. Written only through ActivityReviewServiceInterface: a generation reads
+ * it and only takes out of `seen` the texts of what the web no longer gives.
  *
  * @property string $activity_id
  * @property string|null $title

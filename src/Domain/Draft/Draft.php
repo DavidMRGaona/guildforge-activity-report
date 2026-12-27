@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\ActivityReport\Domain\Draft;
 
+use Modules\ActivityReport\Domain\Review\BoardReview;
 use Modules\ActivityReport\Domain\Review\Contribution;
 use Modules\ActivityReport\Domain\Review\DistinctFigures;
 
@@ -20,6 +21,7 @@ final readonly class Draft
      * @param  array<string, DistinctFigures>  $distinct  by edition
      * @param  array<string, array<string, Contribution>>  $counted  what each activity added to them, by key and edition
      * @param  int  $upcoming  how many activities of the period are still to come
+     * @param  array<string, BoardReview>  $forgotten  by key, what the board says of the ones whose place is forgotten, once what the web said is out of it
      */
     public function __construct(
         public array $activities,
@@ -27,5 +29,6 @@ final readonly class Draft
         public array $distinct,
         public array $counted,
         public int $upcoming,
+        public array $forgotten = [],
     ) {}
 }

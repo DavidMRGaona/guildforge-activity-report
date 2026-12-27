@@ -19,6 +19,7 @@ use Filament\Schemas\Components\Section;
 use Illuminate\Support\HtmlString;
 use Modules\ActivityReport\Application\DTOs\ActivityByHandDTO;
 use Modules\ActivityReport\Application\DTOs\ActivityReviewDTO;
+use Modules\ActivityReport\Domain\Draft\ActivityState;
 use Modules\ActivityReport\Domain\Exceptions\InvalidCorrectionException;
 use Modules\ActivityReport\Domain\Review\AttendanceCorrection;
 use Modules\ActivityReport\Domain\Review\CorrectedField;
@@ -51,7 +52,9 @@ final class ReviewFields
             ...$activity->isToldAsItsTournament() ? [Callout::make(self::text('told_as_tournament'))->description(self::text('told_as_tournament_help'))->warning()] : [],
             Section::make([
                 self::title()->helperText(self::web($activity, CorrectedField::Title)),
-                self::place()->helperText(self::web($activity, CorrectedField::Place)),
+                self::place()->helperText($activity->web->state === ActivityState::Gone && $activity->web->facts->place === null
+                    ? self::text('place_gone')
+                    : self::web($activity, CorrectedField::Place)),
                 self::description(),
             ]),
             self::people()->schema([

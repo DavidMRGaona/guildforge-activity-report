@@ -19,6 +19,9 @@ use Modules\ActivityReport\Domain\Review\ReviewedDraft;
  *
  * Only a source that answered changes or withdraws its activities. What the others gave before stays
  * as it was and still counts, so a source that fails never makes the report smaller.
+ *
+ * Of what the web says that is gone, the place is forgotten unless the board keeps it: it is free text that
+ * whoever wrote it took off the website. The title stays until the report is closed, to know which one it is.
  */
 final readonly class DraftComposer
 {
@@ -40,6 +43,11 @@ final readonly class DraftComposer
         }
 
         $stayed = $this->stayed($web, $earlier, $read, $reviews);
+        $forgotten = array_filter($stayed, fn (ReportActivity $activity, string $key): bool => $this->isForgotten($web, $activity, $reviews[$key] ?? null), ARRAY_FILTER_USE_BOTH);
+        foreach ($forgotten as $key => $activity) {
+            $stayed[$key] = $activity->withFacts($activity->facts->withoutPlace());
+        }
+
         $counting = array_filter($stayed, static fn (ReportActivity $activity, string $key): bool => $activity->state->counts()
             || ($activity->state === ActivityState::Gone && ($reviews[$key] ?? null)?->isKept === true && ! $activity->isReplaced), ARRAY_FILTER_USE_BOTH);
         $arrangement = Arrangement::of([
@@ -103,6 +111,11 @@ final readonly class DraftComposer
             $distinct,
             $this->contributions($reviewed),
             $this->upcoming($web, $reviewed),
+            array_filter(
+                array_map(static fn (BoardReview $review): BoardReview => $review->forgettingWhatTheWebWrote(), array_intersect_key($reviews, $forgotten)),
+                static fn (BoardReview $review, string $key): bool => $review->seen !== $reviews[$key]->seen,
+                ARRAY_FILTER_USE_BOTH,
+            ),
         );
     }
 
@@ -146,6 +159,17 @@ final readonly class DraftComposer
         }
 
         return $stayed;
+    }
+
+    /**
+     * Only when the web says now that it is gone, or gives it as something else. One that was gone already
+     * waits for its source to answer: a reading that fails erases nothing.
+     */
+    private function isForgotten(WebReading $web, ReportActivity $activity, ?BoardReview $review): bool
+    {
+        return $activity->state === ActivityState::Gone
+            && $review?->isKept !== true
+            && (($web->covers($activity->facts->startsAt) && $web->answered($activity->facts->key->source)) || $web->givesAsAnotherKind($activity->facts->key));
     }
 
     /**

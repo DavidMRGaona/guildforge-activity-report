@@ -76,6 +76,24 @@ final readonly class ReviewedReport
         return array_keys(array_filter($this->keys, fn (string $key): bool => $passes($this->draft->activities[$key])));
     }
 
+    /**
+     * What the ones that stay inherit from the ones closing the report deletes (ReviewedDraft::inherited)
+     *
+     * @return array<string, BoardReview> by the id of the row
+     */
+    public function inherited(): array
+    {
+        $inherited = $this->draft->inherited();
+        $reviews = [];
+        foreach ($this->keys as $id => $key) {
+            if (isset($inherited[$key])) {
+                $reviews[$id] = $inherited[$key];
+            }
+        }
+
+        return $reviews;
+    }
+
     public function totals(Edition $edition): EditionTotals
     {
         return $this->draft->totals($edition, $this->distinct[$edition->value] ?? new DistinctFigures);

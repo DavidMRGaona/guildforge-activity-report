@@ -10,7 +10,7 @@ use Modules\ActivityReport\Domain\Review\ReviewedReport;
 
 /**
  * What the board says of the activities of a report. Written in the transaction that holds the report's
- * row, never by a generation.
+ * row. A generation writes none of it.
  */
 interface ReviewRepositoryInterface
 {
@@ -35,4 +35,10 @@ interface ReviewRepositoryInterface
      * Only one added by the board. What it had added to the different people goes with it.
      */
     public function deleteByHand(string $reportId, string $activityId): void;
+
+    /**
+     * For good, with what the board said of them: the ones that are gone and nobody keeps, of the report as it
+     * was read under the same lock. Nothing it tells changes.
+     */
+    public function deleteGone(string $reportId, ReviewedReport $report): void;
 }

@@ -21,6 +21,7 @@ use Modules\ActivityReport\Domain\Exceptions\ReportChangedException;
 use Modules\ActivityReport\Domain\Exceptions\ReportLockedException;
 use Modules\ActivityReport\Domain\Exceptions\ReportNotClosedException;
 use Modules\ActivityReport\Domain\Exceptions\ReportNotReadyException;
+use Modules\ActivityReport\Domain\Review\ReviewedActivity;
 use Modules\ActivityReport\Filament\Resources\ActivityReportResource;
 use Modules\ActivityReport\Filament\Resources\ActivityReportResource\Pages\ViewActivityReport;
 use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityReportModel;
@@ -45,7 +46,7 @@ final class ClosingActions
                 ? DraftTexts::text('closing.blocked.'.$blocker->value, ['date' => DraftTexts::moment($livewire->closingProspect()->generatedAt)])
                 : self::text('close_description'))
             ->fillForm(static fn (ViewActivityReport $livewire): array => [self::VERSION => $livewire->closingProspect()->version])
-            ->schema(static fn (ActivityReportModel $record, ViewActivityReport $livewire): array => [Hidden::make(self::VERSION), ...self::notices($record, $livewire)])
+            ->schema(static fn (ActivityReportModel $record, ViewActivityReport $livewire): array => [Hidden::make(self::VERSION), ...self::notices($record, $livewire), ...self::deletion($livewire)])
             // With nothing to press: called anyway, the service refuses too
             ->modalSubmitAction(static fn (Action $action, ViewActivityReport $livewire): Action|false => $livewire->closingProspect()->blocker instanceof ClosingBlocker ? false : $action)
             ->modalSubmitActionLabel(self::text('close'))
@@ -64,13 +65,7 @@ final class ClosingActions
         return self::action(self::REOPEN, 'heroicon-o-lock-open', ReportStatus::Closed)
             ->modalHeading(self::text('reopen_heading'))
             ->modalDescription(self::text('reopen_description'))
-            ->schema([
-                Checkbox::make('confirmation')
-                    ->label(self::text('reopen_confirmation'))
-                    ->accepted()
-                    ->required()
-                    ->validationMessages(array_fill_keys(['accepted', 'required'], self::text('reopen_confirmation_missing'))),
-            ])
+            ->schema([self::confirmation('reopen_confirmation')])
             ->modalSubmitActionLabel(self::text('reopen'))
             ->action(static function (Action $action, ActivityReportModel $record): void {
                 self::run($action, $record, static fn (ReportClosingServiceInterface $closing) => $closing->reopen($record->id), 'reopened');
@@ -108,6 +103,46 @@ final class ClosingActions
             Callout::make(self::text('notices_heading'))->description(self::text('notices_description'))->warning(),
             UnorderedList::make(array_map(ActivityTexts::wrapped(...), $notices))->columns(1),
         ];
+    }
+
+    /**
+     * What closing it deletes, with a box to tick: it cannot be undone. Nothing when there is nothing to delete.
+     *
+     * @return list<Component>
+     */
+    private static function deletion(ViewActivityReport $livewire): array
+    {
+        $prospect = $livewire->closingProspect();
+        $going = $prospect->blocker instanceof ClosingBlocker ? [] : $prospect->going();
+
+        if ($going === []) {
+            return [];
+        }
+
+        $names = DraftTexts::names(array_map(static fn (ReviewedActivity $activity): string => $activity->facts->title, $going));
+        $isAnyReplaced = array_any($going, static fn (ReviewedActivity $activity): bool => $activity->isReplaced);
+
+        return [
+            Callout::make(DraftTexts::choice('closing.deletion', count($going)))
+                ->description(ActivityTexts::wrapped(implode(' ', array_filter([
+                    DraftTexts::choice('closing.deletion_help', count($going), ['activities' => $names]),
+                    $isAnyReplaced ? self::text('deletion_replaced') : null,
+                    array_any($going, static fn (ReviewedActivity $activity): bool => $activity->canBeKept()) ? self::text('deletion_keep') : null,
+                ]))))
+                // Not `danger()`, which a screen reader is told as an error
+                ->icon('heroicon-o-trash')
+                ->warning(),
+            self::confirmation('deletion_confirmation'),
+        ];
+    }
+
+    private static function confirmation(string $label): Checkbox
+    {
+        return Checkbox::make('confirmation')
+            ->label(self::text($label))
+            ->accepted()
+            ->required()
+            ->validationMessages(array_fill_keys(['accepted', 'required'], self::text($label.'_missing')));
     }
 
     /**

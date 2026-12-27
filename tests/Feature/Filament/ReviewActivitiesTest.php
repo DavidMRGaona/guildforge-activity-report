@@ -14,6 +14,7 @@ use App\Domain\PeriodActivities\PeriodActivityKind;
 use App\Infrastructure\Impersonation\ImpersonationContext;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use Filament\Actions\Testing\TestAction;
+use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Livewire\Features\SupportTesting\Testable;
@@ -23,6 +24,7 @@ use Modules\ActivityReport\Domain\Enums\ReportStatus;
 use Modules\ActivityReport\Filament\Resources\ActivityReportResource;
 use Modules\ActivityReport\Filament\Resources\ActivityReportResource\Pages\ViewActivityReport;
 use Modules\ActivityReport\Filament\Resources\ActivityReportResource\RelationManagers\ActivitiesRelationManager;
+use Modules\ActivityReport\Filament\Support\DraftTexts;
 use Modules\ActivityReport\Filament\Support\ReviewActions;
 use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityReportActivityModel;
 use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityReportModel;
@@ -436,6 +438,37 @@ final class ReviewActivitiesTest extends ModuleTestCase
         $this->page($report)->assertSeeInOrder(['Actividades', '1', 'Hay 1 oculta.', 'Asistencias', '1']);
 
         $page->callAction(TestAction::make(ReviewActions::LET_GO)->table($one))->set('activeTab', 'apart')->assertCanSeeTableRecords([$one]);
+    }
+
+    /**
+     * What is erased is said before it is, and where it can be written again
+     */
+    public function test_the_place_of_what_the_web_no_longer_gives_can_be_written_by_hand(): void
+    {
+        $this->web->read('game-tables.table', 'Partidas', [$this->webGame('g', 'Uno', [$this->account()], place: 'Casa de Ana'), $this->webGame('here', 'Dos', [$this->account()])]);
+        $report = $this->generate($this->report('2026'));
+        $this->activities($report)->set('activeTab', 'games')->assertSee('Casa de Ana')->assertDontSee('se borra entera al cerrarla');
+        $this->web->read('game-tables.table', 'Partidas', [$this->webGame('here', 'Dos', [$this->account()])]);
+        $report = $this->generate($report);
+        $gone = $this->stored($report, 'g');
+
+        $page = $this->activities($report)->set('activeTab', 'apart')
+            ->assertSee('El lugar que daba la web se borra al generar la memoria. Si no la mantienes, la actividad se borra entera al cerrarla.')
+            ->assertDontSee('Casa de Ana')
+            ->callAction(TestAction::make(ReviewActions::KEEP)->table($gone))
+            ->assertNotified(Notification::make()->success()->title('La actividad se mantiene en la memoria')->body(DraftTexts::text('activities.actions.keep_help')))
+            ->set('activeTab', 'games')
+            ->assertDontSee('se borra entera al cerrarla');
+        $this->assertStringContainsString('No lleva el lugar que daba la web, que se borra al generar la memoria. Si hace falta, escríbelo en "Corregir".', DraftTexts::text('activities.actions.keep_help'));
+
+        $page->mountAction(TestAction::make(ReviewActions::CORRECT)->table($gone))
+            ->assertMountedActionModalSee('La web ya no da esta actividad, así que no se guarda dónde fue.')
+            ->fillForm(['place' => 'El local'])->callMountedAction()->assertHasNoErrors()
+            ->assertSee('El local');
+        // Of one the web gives without a place it says nothing of the kind
+        $page->mountAction(TestAction::make(ReviewActions::CORRECT)->table($this->stored($report, 'here')))
+            ->assertMountedActionModalSee('En la web: No se sabe.')
+            ->assertMountedActionModalDontSee('no se guarda dónde fue');
     }
 
     public function test_the_filters_look_among_all_of_them(): void

@@ -15,7 +15,7 @@ use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityRe
 
 /**
  * What the board should know before closing a report: none of it stops it, and all of it would stay as it
- * is. Each in one line, with the names of what it is about.
+ * is. What closing deletes is told apart (ClosingActions). Each in one line, with the names of what it is about.
  */
 final readonly class ClosingNotices
 {
@@ -54,7 +54,7 @@ final readonly class ClosingNotices
             $this->prospect->isOver ? null : $this->say('not_over', ['day' => DraftTexts::day($this->report->ends_on), 'generated' => DraftTexts::moment($this->prospect->generatedAt)]),
             $this->draft->upcoming > 0 ? DraftTexts::choice('closing.notices.upcoming', $this->draft->upcoming) : null,
             $this->naming('escaped', static fn (ReviewedActivity $activity): bool => $activity->web->hasEscaped),
-            $this->naming('unused_input', static fn (ReviewedActivity $activity): bool => $activity->hasUnusedInput()),
+            $this->naming('unused_input', static fn (ReviewedActivity $activity): bool => $activity->hasUnusedInput() && ! $activity->goesOnClosing()),
             $this->naming('without_attendance', static fn (ReviewedActivity $activity): bool => $activity->isOnItsOwn() && $activity->editions !== [] && ! $activity->attendance->isKnown()),
             $failed === [] ? null : $this->say('sources', ['sources' => implode(', ', $failed)]),
             $wereModulesMissing ? $this->say('modules') : null,

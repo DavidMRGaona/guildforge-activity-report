@@ -42,6 +42,14 @@ final readonly class ActivityFacts
     }
 
     /**
+     * Free text of whoever wrote the activity on the website, maybe somebody's home
+     */
+    public function withoutPlace(): self
+    {
+        return clone ($this, ['place' => null]);
+    }
+
+    /**
      * A tournament takes the place and the price it does not know from the event it is one with
      */
     public function completedWith(self $event): self
