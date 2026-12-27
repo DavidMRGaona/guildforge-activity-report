@@ -97,6 +97,7 @@ final class ActivityReportResource extends BaseResource
     public static function form(Schema $schema): Schema
     {
         return $schema->components([
+            ReportFields::unusableSettings(),
             Section::make()
                 ->description(static fn (string $operation): ?string => $operation === 'create' ? ReportTexts::text('helpers.proposed') : null)
                 ->schema([

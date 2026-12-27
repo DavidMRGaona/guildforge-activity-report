@@ -56,7 +56,7 @@ Pulsa **Reabrir** y marca la casilla. La memoria vuelve a ser un borrador, tal c
 | Vida interna: cuánto hubo de lo que cuenta cada módulo, como las encuestas o el uso del local | No | Sí |
 
 - **Para entidades externas** es la que se entrega al ayuntamiento, al registro de asociaciones o con una subvención.
-- **Para socios** es la de la asamblea. No la entregues fuera: lleva "Edición para socios" en el papel y en el nombre del archivo.
+- **Para socios** es la de la asamblea. No la entregues fuera: lleva "Edición para socios" en el papel y "Para socios" en el nombre del archivo.
 
 Los apartados y las actividades salen además en la edición que elegisteis para cada uno.
 
@@ -88,7 +88,7 @@ Ten en cuenta:
 - **Cómo se contó** dice de cada fila si son inscripciones, asistencia registrada o un dato de la junta, y si no se sabe cuántos asistentes o cuántos voluntarios hubo. Mírala si el formulario pide asistencia real.
 - **Gratuito es un 0** en los precios, que van en euros.
 - En **Evento al que pertenece** y en **Campaña**, en blanco solo quiere decir que no consta ninguno.
-- **La suma de asistentes** da lo mismo que el resumen impreso. La de voluntarios no, porque el resumen cuenta personas distintas.
+- **La suma de asistentes** da lo mismo que el resumen impreso si no has marcado **Incluir también lo que forma parte de un evento**. Con esa casilla puede salir más, porque la gente de un evento se repite en lo que tiene dentro. La de voluntarios no tiene por qué coincidir, porque el resumen cuenta personas distintas.
 - El número de socios no está en la hoja. Está en la memoria impresa.
 
 Las cifras de la hoja y las del PDF son las mismas si las sacas de la memoria cerrada. Si os piden los dos, ciérrala antes.

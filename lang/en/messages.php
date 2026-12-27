@@ -38,7 +38,7 @@ return [
         'ages' => 'Age bands of the members',
         'ages_help' => 'The report says how many members there were at the close in each band. A change here counts from the next time a report is generated. What is already generated or closed stays as it is. There are only bands if the site keeps a members register with their date of birth.',
         'ages_start' => 'Ages each band starts at',
-        'ages_start_help' => 'The first band always starts at 0 and does not have to be written. There can be five in all. Few and wide ones are better, so they do not give away the age of anybody.',
+        'ages_start_help' => 'The first band always starts at 0 and does not have to be written. There can be five in all. Few and wide ones are better, so they do not give away the age of anybody. These figures are in the edition for outside organizations too.',
         'age' => 'Age the band starts at',
         'age_unit' => 'years',
         'ages_add' => 'Add a band',
@@ -70,7 +70,7 @@ return [
         ],
         'helpers' => [
             'fiscal_year' => 'Filled in with the years of the period until you write another, such as "Season 2026-2027".',
-            'proposed' => 'The last fiscal year that is over is proposed, or the one under way if that one already has its report or the site had no activities. You can change the days.',
+            'proposed' => 'The last fiscal year that is over is proposed. If it already has its report, or the site had no activities in it, the one under way is proposed. And if the one under way has its report too, the first one after every report, even if it has not started yet. You can change the days.',
             'ends_on' => 'This day is part of the report too. Two reports cannot share any day.',
         ],
         'statuses' => [

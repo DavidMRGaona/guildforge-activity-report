@@ -22,8 +22,9 @@ interface ActivityReportServiceInterface
 {
     /**
      * The period offered for a new report: the last fiscal year that is over, or the one under way when
-     * another report has any of its days or the website had nothing in it. When both are taken, the first
-     * one after every report. «Today» is the one of the display zone.
+     * another report has any of its days or the website had nothing in it. When the one under way is taken,
+     * the first one after every report, which may not have started yet, even if the one that is over is
+     * free and only had nothing in it. «Today» is the one of the display zone.
      */
     public function proposedPeriod(): ReportPeriod;
 

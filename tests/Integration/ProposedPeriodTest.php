@@ -139,6 +139,17 @@ final class ProposedPeriodTest extends ModuleTestCase
         $this->assertProposed('2027-01-01', '2027-12-31');
     }
 
+    /**
+     * The one that is over is free, but of no use, so the one offered has not started yet
+     */
+    public function test_when_it_had_nothing_and_the_one_under_way_has_its_report_it_is_the_next_one(): void
+    {
+        $this->web->read('game-tables.table', 'Partidas', []);
+        $this->report('2027');
+
+        $this->assertProposed('2028-01-01', '2028-12-31');
+    }
+
     public function test_a_year_that_could_not_be_read_is_offered_all_the_same(): void
     {
         $this->web->read('game-tables.table', 'Partidas', [])->failed('core.event', 'Eventos');

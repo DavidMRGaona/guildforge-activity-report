@@ -21,7 +21,7 @@ El ejercicio empieza en el mes que dicen los ajustes y dura doce meses. "Hoy" es
 
 1. **El último que ha terminado**, si ninguna memoria tiene un día suyo y la web tuvo alguna actividad en él.
 2. Si no, **el que está en curso**, si está libre.
-3. Si los dos están ocupados, **el primero entero después de todas las memorias**.
+3. Si el que está en curso no está libre, **el primero entero después de todas las memorias**, aunque todavía no haya empezado. Puede pasar con el terminado libre, si la web no tuvo nada en él.
 
 - Nunca se propone uno que el formulario rechace: basta con que otra memoria tenga un día suyo para pasar al siguiente. No se proponen trozos. Quien cambie el mes de inicio y necesite una memoria más corta escribe los días.
 - Si se puede leer que en el terminado no hubo nada, se pasa al que está en curso: en una web nueva, una memoria vacía del año pasado no sirve. Si algún origen no contesta, se propone el terminado igual. Los módulos desactivados no se tienen en cuenta.
@@ -242,12 +242,12 @@ En *Sistema → Configuración → Memoria de actividades*, con el mismo permiso
 | Tramos de edad de los socios | Hasta 13, de 14 a 30 y 31 o más | Desde la siguiente generación |
 | Introducción por defecto | Ninguna | Se copia al crear una memoria, y desde entonces es suya |
 
-- **Tramos**: se escribe la edad en que empieza cada uno, menos el primero, que es siempre 0. Se ordenan solos, no se pueden repetir y van de 1 a 100. Son cinco como mucho, aunque el core admite más, para que no delaten la edad de nadie. Debajo se lee cómo quedan.
+- **Tramos**: se escribe la edad en que empieza cada uno, menos el primero, que es siempre 0. Se ordenan solos, no se pueden repetir y van de 1 a 100. Son cinco como mucho, aunque el core admite más, para que no delaten la edad de nadie: esas cifras salen también en la edición para entidades externas. No se obliga a un ancho mínimo. Debajo se lee cómo quedan.
 - **Introducción**: los mismos límites y la misma limpieza que la de una memoria, porque pasa por `BoardTexts`.
 - Se guardan en la fila del módulo en los ajustes del core (`module_settings:activity-report`), que se borra al desinstalarlo con sus datos.
 - Si otra persona los ha cambiado con la página abierta, no se guarda nada y se dice.
 - **Se leen de la tabla cada vez** (`ReportSettingsServiceInterface::current()`), nunca de la caché ni de `config()`. Un trabajo en cola usa lo que haya guardado cuando se ejecuta, no lo que había al arrancar.
-- **Unos ajustes que no valen no se cambian por los de fábrica**, porque la memoria saldría con otros tramos sin que nadie lo notara. Mientras no se arreglen no se crea ni se genera ninguna memoria, y se dice por qué. La página de ajustes se abre igual, avisa, enseña lo que se ha podido leer y se arregla al guardar. Si lo que falla es la base de datos, la generación se vuelve a intentar como con cualquier otro fallo.
+- **Unos ajustes que no valen no se cambian por los de fábrica**, porque la memoria saldría con otros tramos sin que nadie lo notara. Mientras no se arreglen no se crea ni se genera ninguna memoria, y se dice por qué: al abrir el formulario de crear, al guardarlo y al generar. La página de ajustes se abre igual, avisa, enseña lo que se ha podido leer y se arregla al guardar. Si lo que falla es la base de datos, la generación se vuelve a intentar como con cualquier otro fallo.
 - Un ajuste que falta, porque lo añade una versión nueva, sí toma su valor de fábrica.
 
 ## Límites conocidos

@@ -147,6 +147,23 @@ final class ActivityReportResourceTest extends ModuleTestCase
         Livewire::test(EditActivityReport::class, ['record' => $this->report('2026')->getKey()])->assertDontSee('Se propone el último ejercicio');
     }
 
+    /**
+     * The days offered may be those of another month, and nothing written would be saved
+     */
+    public function test_settings_that_are_no_good_are_said_on_opening_the_form(): void
+    {
+        $record = $this->report('2025')->getKey();
+        Livewire::test(CreateActivityReport::class)->assertDontSee('Los ajustes guardados no valen');
+
+        $this->storeRawSettings('{"fiscal_year_start_month":13}');
+
+        Livewire::test(CreateActivityReport::class)
+            ->assertSee('Los ajustes guardados no valen')
+            ->assertSee('revisa los ajustes y guárdalos');
+        // They change nothing of a report that already exists
+        Livewire::test(EditActivityReport::class, ['record' => $record])->assertDontSee('Los ajustes guardados no valen');
+    }
+
     public function test_with_settings_that_are_no_good_it_says_why_no_report_is_created(): void
     {
         $this->storeRawSettings('{"age_bands":[5]}');

@@ -18,6 +18,7 @@ use Modules\ActivityReport\ActivityReportServiceProvider;
 use Modules\ActivityReport\Application\Authorization\ActivityReportPermissions;
 use Modules\ActivityReport\Domain\Texts\BoardTexts;
 use Modules\ActivityReport\Filament\Pages\ActivityReportSettingsPage;
+use Modules\ActivityReport\Filament\Support\DraftTexts;
 use Modules\ActivityReport\Tests\Support\ActsWithReportPermissions;
 use Modules\ActivityReport\Tests\Support\WritesReportSettings;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -109,6 +110,18 @@ final class ActivityReportSettingsPageTest extends ModuleTestCase
         // Again from the same page
         $page->fillForm(['start_month' => 10])->call('save')->assertNotified('Ajustes guardados');
         $this->assertSame(10, $this->storedSetting('fiscal_year_start_month'));
+    }
+
+    public function test_a_band_of_a_single_age_is_said_as_one(): void
+    {
+        $this->page()
+            ->set('data.ages', $this->ages('17', '18'))
+            ->assertSee('Hasta 16 años')
+            ->assertSee('17 años')
+            ->assertSee('18 años o más')
+            ->assertDontSee('De 17 a 17 años');
+
+        $this->assertSame(['17 años', '1 año'], [DraftTexts::ageBand(17, 17), DraftTexts::ageBand(1, 1)]);
     }
 
     public function test_taking_a_band_away_says_at_once_how_the_rest_turn_out(): void
@@ -238,7 +251,8 @@ final class ActivityReportSettingsPageTest extends ModuleTestCase
         $this->page()
             ->assertSee('Evita nombrar a personas.')
             ->assertSee('Lo ya generado y lo cerrado se queda como está.')
-            ->assertSee('Solo hay tramos si la web lleva un registro de socios');
+            ->assertSee('Solo hay tramos si la web lleva un registro de socios')
+            ->assertSee('Estas cifras salen también en la edición para entidades externas.');
     }
 
     /**

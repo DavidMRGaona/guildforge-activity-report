@@ -8,9 +8,11 @@ use Closure;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Hidden;
 use Filament\Forms\Components\TextInput;
+use Filament\Schemas\Components\Callout;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Modules\ActivityReport\Application\Services\ActivityReportServiceInterface;
+use Modules\ActivityReport\Application\Services\ReportSettingsServiceInterface;
 use Modules\ActivityReport\Domain\Entities\ActivityReport;
 use Modules\ActivityReport\Domain\Exceptions\InvalidFiscalYearException;
 use Modules\ActivityReport\Domain\Exceptions\InvalidReportPeriodException;
@@ -28,6 +30,19 @@ use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityRe
 final class ReportFields
 {
     private const string SUGGESTED = 'suggested_fiscal_year';
+
+    /**
+     * Said before anything is written: with them no report is created, and the days offered may be those of
+     * another month
+     */
+    public static function unusableSettings(): Callout
+    {
+        return Callout::make(SettingsFields::text('broken'))
+            ->description(ReportTexts::text('create_refused_help'))
+            ->danger()
+            ->columnSpanFull()
+            ->visible(static fn (string $operation): bool => $operation === 'create' && ! app(ReportSettingsServiceInterface::class)->forEditing()->isUsable);
+    }
 
     public static function fiscalYear(): TextInput
     {

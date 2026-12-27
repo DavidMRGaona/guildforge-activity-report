@@ -27,7 +27,7 @@ Mientras tanto puedes crearla y generarla las veces que quieras para ir viendo c
 ## Crear la memoria
 
 1. Abre **Memorias de actividades**, en **Asociación**, y pulsa **Crear memoria de actividades**.
-2. Revisa el **Inicio del periodo** y el **Fin del periodo**. Se propone el último ejercicio que ha terminado, o el que está en curso si ese ya tiene memoria o la web no tenía actividades.
+2. Revisa el **Inicio del periodo** y el **Fin del periodo**. Se propone el último ejercicio que ha terminado. Si ya tiene memoria, o la web no tenía actividades en él, se propone el que está en curso. Y si el que está en curso también tiene la suya, el primero después de todas las memorias, aunque todavía no haya empezado.
 3. Revisa el **Ejercicio**, que es el nombre que sale en el papel: "2026" o "Curso 2026-2027".
 4. Pulsa **Crear**.
 
@@ -91,7 +91,7 @@ Evita nombrar a personas: la memoria se entrega fuera de la asociación y se gua
 | **Al generarla quedaban actividades por celebrar** | Regenérala cuando se hayan celebrado |
 | **No se ha podido leer** algo | Lo que ya había se queda como estaba. Regenera más tarde |
 | **Al generarla no respondían estos módulos** | Puede faltar lo que registran. Avisa a la administración de la web |
-| **Módulos que no estaban en marcha** o **Módulos desinstalados** | Si tuvieron actividades en el periodo, faltan. Añádelas a mano |
+| **Módulos que no estaban en marcha** o **Módulos desinstalados** | Lo que ya estaba en la memoria se queda. Si hubo algo más en el periodo, falta: añádelo a mano |
 | **No se ha podido leer quién era socio** | Esas personas salen en **Sin datos**. Regenera más tarde |
 | **Vuelven a salir actividades que habías ocultado** | Han dejado su evento o ahora son de otro tipo. Decide otra vez si salen |
 | **Lo que escribiste de** alguna actividad **ya no se usa** | Esas actividades ahora forman parte de otra o ya no están. Repite el cambio donde toque |
@@ -103,7 +103,7 @@ En **Mostrar solo**, el filtro de la tabla, eliges **Con aviso** para ver las ac
 En **Configuración**, abre **Memoria de actividades**:
 
 - **Mes en que empieza el ejercicio**: sirve para proponer el periodo de las memorias nuevas.
-- **Tramos de edad de los socios**: en cuántos grupos se cuentan los socios al cierre. Un cambio vale desde la próxima vez que se genere una memoria. Solo hay tramos si la web lleva un registro de socios con su fecha de nacimiento.
+- **Tramos de edad de los socios**: en cuántos grupos se cuentan los socios al cierre. Un cambio vale desde la próxima vez que se genere una memoria. Mejor pocos y amplios, para que no delaten la edad de nadie: esas cifras salen también en la edición para entidades externas. Solo hay tramos si la web lleva un registro de socios con su fecha de nacimiento.
 - **Introducción por defecto**: se copia en cada memoria nueva. Cambiarla no toca las que ya existen.
 
 ## Si algo no sale bien

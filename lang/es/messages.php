@@ -38,7 +38,7 @@ return [
         'ages' => 'Tramos de edad de los socios',
         'ages_help' => 'La memoria dice cuántos socios había al cierre en cada tramo. Un cambio aquí vale desde la próxima vez que se genere una memoria. Lo ya generado y lo cerrado se queda como está. Solo hay tramos si la web lleva un registro de socios con su fecha de nacimiento.',
         'ages_start' => 'Edades en que empieza cada tramo',
-        'ages_start_help' => 'El primer tramo empieza siempre en 0 y no hace falta ponerlo. Puede haber cinco en total. Mejor pocos y amplios, para que no delaten la edad de nadie.',
+        'ages_start_help' => 'El primer tramo empieza siempre en 0 y no hace falta ponerlo. Puede haber cinco en total. Mejor pocos y amplios, para que no delaten la edad de nadie. Estas cifras salen también en la edición para entidades externas.',
         'age' => 'Edad en que empieza el tramo',
         'age_unit' => 'años',
         'ages_add' => 'Añadir tramo',
@@ -70,7 +70,7 @@ return [
         ],
         'helpers' => [
             'fiscal_year' => 'Se rellena con los años del periodo mientras no escribas otro, por ejemplo "Curso 2026-2027".',
-            'proposed' => 'Se propone el último ejercicio que ha terminado, o el que está en curso si ese ya tiene memoria o la web no tenía actividades. Puedes cambiar los días.',
+            'proposed' => 'Se propone el último ejercicio que ha terminado. Si ya tiene memoria, o la web no tenía actividades en él, se propone el que está en curso. Y si el que está en curso también tiene la suya, el primero después de todas las memorias, aunque todavía no haya empezado. Puedes cambiar los días.',
             'ends_on' => 'Este día también entra en la memoria. Dos memorias no pueden compartir ningún día.',
         ],
         'statuses' => [

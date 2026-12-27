@@ -121,6 +121,7 @@ final class ReportSettingsTest extends TestCase
             'an age that is no number' => [['age_bands' => [0, '14']]],
             'bands out of order' => [['age_bands' => [0, 31, 14]]],
             'a month in words' => [['fiscal_year_start_month' => 'enero']],
+            'a month written as a text' => [['fiscal_year_start_month' => '3']],
             'a month that is nothing' => [['fiscal_year_start_month' => null]],
             'an introduction that is no text' => [['introduction' => ['a']]],
         ];
