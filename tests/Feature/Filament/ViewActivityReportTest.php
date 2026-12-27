@@ -251,7 +251,7 @@ final class ViewActivityReportTest extends ModuleTestCase
         $this->page($this->generate($this->report('2026')))
             ->assertSee('Al generarla no respondían estos módulos: tournaments')
             ->assertSee('Puede faltar lo que registran. Avisa a la administración de la web.')
-            ->assertSee('Lo que ya hubiera suyo en la memoria se queda como estaba. Si registraron algo más en este periodo, falta.')
+            ->assertSee('Las actividades suyas que ya hubiera en la memoria se quedan como estaban, y sus cifras de vida interna dejan de salir. Si registraron algo más en este periodo, falta.')
             ->assertDontSee('no se han contado')
             ->assertDontSee('no se cuenta.');
     }
