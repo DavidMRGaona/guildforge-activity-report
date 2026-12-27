@@ -19,6 +19,9 @@ use Modules\ActivityReport\Domain\Review\ReviewedDraft;
  *
  * Only a source that answered changes or withdraws its activities. What the others gave before stays
  * as it was and still counts, so a source that fails never makes the report smaller.
+ *
+ * Of what the web says that is gone, the place is forgotten unless the board keeps it: it is free text that
+ * whoever wrote it took off the website. The title stays until the report is closed, to know which one it is.
  */
 final readonly class DraftComposer
 {
@@ -40,8 +43,12 @@ final readonly class DraftComposer
         }
 
         $stayed = $this->stayed($web, $earlier, $read, $reviews);
-        $counting = array_filter($stayed, static fn (ReportActivity $activity, string $key): bool => $activity->state->counts()
-            || ($activity->state === ActivityState::Gone && ($reviews[$key] ?? null)?->isKept === true && ! $activity->isReplaced), ARRAY_FILTER_USE_BOTH);
+        $forgotten = array_filter($stayed, static fn (ReportActivity $activity, string $key): bool => $activity->isToldGone && ($reviews[$key] ?? null)?->isKept !== true, ARRAY_FILTER_USE_BOTH);
+        foreach ($forgotten as $key => $activity) {
+            $stayed[$key] = $activity->withFacts($activity->facts->withoutPlace());
+        }
+
+        $counting = CountingActivities::among($stayed, $reviews)->byKey;
         $arrangement = Arrangement::of([
             ...array_map(static fn (ReadActivity $activity): ActivityFacts => $activity->facts, array_values($read)),
             ...array_map(static fn (ReportActivity $activity): ActivityFacts => $activity->facts, array_values($counting)),
@@ -81,6 +88,7 @@ final readonly class DraftComposer
                 },
                 isset($counting[$key]) ? $arrangement->parentOf($activity->facts->key) : null,
                 $activity->isReplaced,
+                isToldGone: $activity->isToldGone,
             );
         }
 
@@ -103,6 +111,10 @@ final readonly class DraftComposer
             $distinct,
             $this->contributions($reviewed),
             $this->upcoming($web, $reviewed),
+            array_map(
+                static fn (BoardReview $review): BoardReview => $review->forgettingWhatTheWebWrote(),
+                array_filter(array_intersect_key($reviews, $forgotten), static fn (BoardReview $review): bool => $review->remembersWhatTheWebWrote()),
+            ),
         );
     }
 
@@ -141,8 +153,12 @@ final readonly class DraftComposer
                 default => ActivityState::Kept,
             };
 
-            $stayed[$key] = $activity->become($state)->replaced($state === ActivityState::Gone
-                && ($web->givesAsAnotherKind($activity->facts->key) || ($activity->isReplaced && ! $web->answeredOfAnotherKind($activity->facts->key))));
+            $isGivenOtherwise = $state === ActivityState::Gone && $web->givesAsAnotherKind($activity->facts->key);
+
+            $stayed[$key] = $activity->become($state)
+                ->replaced($isGivenOtherwise || ($state === ActivityState::Gone && $activity->isReplaced && ! $web->answeredOfAnotherKind($activity->facts->key)))
+                // One that was gone already waits for its source to answer: a reading that fails erases nothing
+                ->toldGone($isGivenOtherwise || ($state === ActivityState::Gone && $inPeriod && $web->answered($activity->facts->key->source)));
         }
 
         return $stayed;

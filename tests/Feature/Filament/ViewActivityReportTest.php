@@ -225,7 +225,7 @@ final class ViewActivityReportTest extends ModuleTestCase
             $this->webGame('g1', players: [$this->account(), $this->account()], guests: 1, unidentified: 1),
             $this->webGame('autumn', at: '2026-10-01 18:00'),
         ]);
-        $this->web->failed('tournaments.tournament', 'Torneos')->inactive('forum')->uninstalled('Reservas');
+        $this->web->failed('tournaments.tournament', 'Torneos')->inactive('un-modulo-apagado')->uninstalled('Reservas');
 
         $this->page($this->generate($this->report('2026')))
             ->assertSee('Falta 1 actividad cuya asistencia no se conoce.')
@@ -236,7 +236,7 @@ final class ViewActivityReportTest extends ModuleTestCase
             ->assertSee('Regenérala cuando se hayan celebrado.')
             ->assertSee('No se ha podido leer: Torneos')
             ->assertDontSee('que no suma')
-            ->assertSee('Módulos que no estaban en marcha al generarla: forum')
+            ->assertSee('Módulos que no estaban en marcha al generarla: un-modulo-apagado')
             ->assertSee('Módulos desinstalados: Reservas')
             ->assertSeeInOrder(['Al inicio', '10', 'Altas', '3', 'Bajas', '2', 'Al cierre', '11', 'El 15/06/2026'])
             ->assertSee('De 14 a 30 años: 4')
@@ -246,10 +246,10 @@ final class ViewActivityReportTest extends ModuleTestCase
 
     public function test_what_the_modules_that_do_not_run_already_gave_is_said_to_stay(): void
     {
-        $this->web->unavailable('tournaments')->inactive('forum')->uninstalled('Reservas');
+        $this->web->unavailable('un-modulo-caido')->inactive('un-modulo-apagado')->uninstalled('Reservas');
 
         $this->page($this->generate($this->report('2026')))
-            ->assertSee('Al generarla no respondían estos módulos: tournaments')
+            ->assertSee('Al generarla no respondían estos módulos: un-modulo-caido')
             ->assertSee('Puede faltar lo que registran. Avisa a la administración de la web.')
             ->assertSee('Las actividades suyas que ya hubiera en la memoria se quedan como estaban. Si registraron algo más en este periodo, falta. Si alguno tenía cifras de vida interna, ya no salen.')
             ->assertDontSee('no se han contado')

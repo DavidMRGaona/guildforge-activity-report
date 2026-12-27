@@ -24,6 +24,7 @@ use Modules\ActivityReport\Application\DTOs\ActivityByHandDTO;
 use Modules\ActivityReport\Application\DTOs\ActivityReviewDTO;
 use Modules\ActivityReport\Application\Services\ActivityReviewServiceInterface;
 use Modules\ActivityReport\Application\Services\EditionContentsServiceInterface;
+use Modules\ActivityReport\Application\Services\ReportClosingServiceInterface;
 use Modules\ActivityReport\Domain\Enums\ReportStatus;
 use Modules\ActivityReport\Domain\Review\AttendanceCorrection;
 use Modules\ActivityReport\Domain\Review\Corrections;
@@ -499,6 +500,31 @@ final class EditionSpreadsheetTest extends ModuleTestCase
 
         Livewire::test(ViewActivityReport::class, ['record' => $report->id])->mountAction('spreadsheet')->assertActionMounted('spreadsheet');
         $this->assertStringNotContainsString('Marta', $this->everythingIn($this->bytes($this->download($report)->assertOk())));
+    }
+
+    /**
+     * What closing deletes was not on the sheet, and what a deleted event kept out of it does not come in
+     */
+    public function test_closing_changes_nothing_of_the_rows(): void
+    {
+        $player = $this->account();
+        $ofHidden = $this->webGame('of-hidden', 'De las ocultas', [$player], eventId: self::OTHER_EVENT);
+        $this->web->read('core.event', 'Eventos', [$this->webEvent(self::EVENT, accounts: [$player]), $this->webEvent(self::OTHER_EVENT, 'Las ocultas', [$player])]);
+        $this->web->read('game-tables.table', 'Partidas', [$ofHidden, $this->webGame('g', 'La de siempre', [$player], place: 'Local'), $this->webGame('gone', 'Se fue', [$player])]);
+        $report = $this->generate($this->report('2026'));
+        $this->reviews()->hide($report->id, $this->stored($report, self::OTHER_EVENT)->id, $this->version($report, self::OTHER_EVENT));
+        $this->web->read('core.event', 'Eventos', [$this->webEvent(self::EVENT, accounts: [$player])]);
+        $this->web->read('game-tables.table', 'Partidas', [$ofHidden, $this->webGame('g', 'La de siempre', [$player], place: 'Local')]);
+        $report = $this->generate($report);
+        $read = fn (): array => array_map(fn (Edition $edition): array => $this->rows($report, $edition, withThoseWithin: true), Edition::cases());
+        $before = $read();
+
+        $closing = resolve(ReportClosingServiceInterface::class);
+        $closing->close($report->id, $closing->prospect($report->id)->version);
+        $this->assertSame(3, $report->activities()->count());
+        $this->assertSame($before, $read());
+        // The headings, the event and the game
+        $this->assertCount(3, $before[0]);
     }
 
     private function reportWithEverything(): ActivityReportModel

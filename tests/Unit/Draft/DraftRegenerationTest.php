@@ -6,9 +6,17 @@ namespace Modules\ActivityReport\Tests\Unit\Draft;
 
 use App\Domain\Authorization\Enums\AssociationMembershipStatus;
 use App\Domain\PeriodActivities\PeriodActivityKind;
+use Modules\ActivityReport\Domain\Draft\ActivityKey;
 use Modules\ActivityReport\Domain\Draft\ActivityState;
+use Modules\ActivityReport\Domain\Draft\AttendanceFigures;
 use Modules\ActivityReport\Domain\Draft\AttendanceNotice;
+use Modules\ActivityReport\Domain\Draft\Draft;
 use Modules\ActivityReport\Domain\Draft\People;
+use Modules\ActivityReport\Domain\Draft\ReadActivity;
+use Modules\ActivityReport\Domain\Draft\ReportActivity;
+use Modules\ActivityReport\Domain\Draft\VolunteerFigures;
+use Modules\ActivityReport\Domain\Review\BoardReview;
+use Modules\ActivityReport\Domain\Review\Corrections;
 use Modules\ActivityReport\Tests\Support\BuildsWebActivities;
 use PHPUnit\Framework\TestCase;
 
@@ -319,5 +327,123 @@ final class DraftRegenerationTest extends TestCase
         $this->assertSame([1, 2, 1, 1, true], [$after->campaigns[0]->sessions, $after->campaigns[0]->players, $after->campaigns[0]->members, $after->campaigns[0]->nonMembers, $after->campaigns[0]->partial]);
 
         $this->assertSame([], $this->compose([], before: $after)->campaigns);
+    }
+
+    /**
+     * Free text of whoever wrote the activity, and it may be somebody's home. The title is what tells the board
+     * which one it is, and a campaign has nobody else to say its name.
+     */
+    public function test_what_the_web_no_longer_gives_loses_its_place_and_keeps_its_title(): void
+    {
+        $first = $this->compose([$this->at('Casa de Ana', $this->campaignSession('s', new People(['a']), 'c1')), $this->event('e', null)]);
+        $this->assertSame('Casa de Ana', $this->find($first, 's')->facts->place);
+
+        $facts = $this->find($this->compose([$this->event('e', null)], before: $first), 's')->facts;
+
+        $this->assertSame([null, 'S', 'Campaña c1'], [$facts->place, $facts->title, $facts->campaignTitle]);
+    }
+
+    public function test_what_the_web_gives_as_something_else_loses_its_place_too(): void
+    {
+        $first = $this->compose([$this->at('Casa de Ana', $this->game('g', new People(['a'])))]);
+
+        // Whether or not the source it had answers
+        foreach ([[self::SESSIONS], [self::SESSIONS, self::GAMES]] as $answered) {
+            $after = $this->compose([$this->at('Casa de Ana', $this->campaignSession('g', new People(['a']), 'c1'))], before: $first, answered: $answered);
+
+            $this->assertSame([self::GAMES => null, self::SESSIONS => 'Casa de Ana'], $this->places($after));
+        }
+    }
+
+    /**
+     * Nobody said that it is gone, or somebody wants it
+     */
+    public function test_nothing_else_loses_its_place(): void
+    {
+        $game = $this->at('Casa de Ana', $this->game('g', new People(['a']), day: '2026-05-20'));
+        $first = $this->compose([$game]);
+        $put = $this->facts(self::GAMES, 'g', PeriodActivityKind::GameSession, '2026-11-01');
+        $kept = [self::GAMES.' g' => new BoardReview(isKept: true)];
+
+        foreach ([
+            'not read' => [ActivityState::Kept, $this->compose([], before: $first, answered: [self::EVENTS])],
+            'put off' => [ActivityState::Upcoming, $this->compose([], [$put], $first)],
+            'out of the period' => [ActivityState::OutOfPeriod, $this->compose([], before: $first, until: '2026-05-01')],
+            'kept by the board' => [ActivityState::Gone, $this->compose([], before: $first, reviews: $kept)],
+            'kept, and something else for a while' => [ActivityState::Gone, $this->compose([$this->campaignSession('g', new People(['a']), 'c1')], before: $first, reviews: $kept)],
+        ] as $why => [$state, $after]) {
+            $old = array_find($after->activities, static fn (ReportActivity $activity): bool => $activity->facts->key->source === self::GAMES);
+            $this->assertSame([$state, 'Casa de Ana'], [$old?->state, $old?->facts->place], $why);
+            $this->assertSame([], $after->forgotten, $why);
+        }
+    }
+
+    /**
+     * As it was left by a version that forgot nothing, or let go since it was generated
+     */
+    public function test_one_that_was_already_gone_keeps_its_place_until_its_source_answers(): void
+    {
+        $kept = $this->compose([], before: $this->compose([$this->at('Casa de Ana', $this->game('g', new People(['a'])))]), reviews: [self::GAMES.' g' => new BoardReview(isKept: true)]);
+
+        $failed = $this->compose([], before: $kept, answered: []);
+        $this->assertSame([ActivityState::Gone, 'Casa de Ana'], [$this->find($failed, 'g')->state, $this->find($failed, 'g')->facts->place]);
+
+        // Nor what its source is not asked about: it answers of other days
+        $shorter = $this->compose([], before: $this->compose([], before: $this->compose([$this->at('Casa de Ana', $this->game('g', new People(['a']), day: '2026-05-20'))]), reviews: [self::GAMES.' g' => new BoardReview(isKept: true)]), until: '2026-05-01');
+        $this->assertSame([ActivityState::Gone, 'Casa de Ana'], [$this->find($shorter, 'g')->state, $this->find($shorter, 'g')->facts->place]);
+
+        $this->assertNull($this->find($this->compose([], before: $failed), 'g')->facts->place);
+    }
+
+    public function test_what_was_added_by_hand_never_loses_its_place(): void
+    {
+        $byHand = new ReportActivity($this->facts(ActivityKey::BY_HAND, 'talk', PeriodActivityKind::Event, '2026-03-14', place: 'Biblioteca'), ActivityState::Current, AttendanceFigures::unknown(AttendanceNotice::NotKnown), new VolunteerFigures(null));
+        $before = new Draft([$byHand], [], [], [], 0);
+
+        foreach (['2027-01-01', '2026-02-01'] as $until) {
+            $this->assertSame('Biblioteca', $this->find($this->compose([], before: $before, until: $until), 'talk')->facts->place);
+        }
+    }
+
+    /**
+     * What the board wrote is its own. Next to it goes what the web said then, which is another copy.
+     */
+    public function test_what_the_web_said_when_it_was_corrected_goes_with_the_place(): void
+    {
+        $first = $this->compose([$this->at('Casa de Ana', $this->game('g', new People(['a'])))]);
+        $review = new BoardReview()->corrected(new Corrections(title: 'Otra', place: 'Un local', volunteers: 3), true, true, $this->find($first, 'g'));
+        $reviews = [self::GAMES.' g' => $review];
+        $this->assertSame(['title' => 'G', 'place' => 'Casa de Ana', 'volunteers' => null], $review->seen);
+
+        $after = $this->compose([], before: $first, reviews: $reviews);
+
+        $this->assertEquals([self::GAMES.' g' => new BoardReview($review->corrections, seen: ['volunteers' => null], revision: $review->revision)], $after->forgotten);
+        $this->assertSame('Un local', $this->reviewed($after, $after->forgotten)->activities[self::GAMES.' g']->facts->place);
+        // There is nothing left to forget the next time
+        $this->assertSame([], $this->compose([], before: $after, reviews: $after->forgotten)->forgotten);
+
+        // Nobody knows any more whether the web says the same as then, so it is not told that it changed
+        $back = $this->compose([$this->at('Casa de Ana', $this->game('g', new People(['a'])))], before: $after, reviews: $after->forgotten);
+        $this->assertSame([], $after->forgotten[self::GAMES.' g']->changedOnTheWeb($this->find($back, 'g')));
+    }
+
+    /**
+     * @return array<string, string|null> by source
+     */
+    private function places(Draft $draft): array
+    {
+        $places = [];
+        foreach ($draft->activities as $activity) {
+            $places[$activity->facts->key->source] = $activity->facts->place;
+        }
+
+        ksort($places);
+
+        return array_reverse($places);
+    }
+
+    private function at(string $place, ReadActivity $activity): ReadActivity
+    {
+        return $activity->withFacts($activity->facts->correctedWith(new Corrections(place: $place)));
     }
 }

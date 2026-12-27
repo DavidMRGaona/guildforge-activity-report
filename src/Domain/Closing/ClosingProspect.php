@@ -6,7 +6,7 @@ namespace Modules\ActivityReport\Domain\Closing;
 
 use DateTimeImmutable;
 use Modules\ActivityReport\Domain\Entities\ActivityReport;
-use Modules\ActivityReport\Domain\Review\Edition;
+use Modules\ActivityReport\Domain\Review\ReviewedActivity;
 use Modules\ActivityReport\Domain\Review\ReviewedReport;
 use Modules\ActivityReport\Domain\Texts\BoardTexts;
 
@@ -25,6 +25,16 @@ final readonly class ClosingProspect
     ) {}
 
     /**
+     * The activities closing it deletes for good
+     *
+     * @return list<ReviewedActivity>
+     */
+    public function going(): array
+    {
+        return array_values(array_filter($this->reviewed->draft->activities, static fn (ReviewedActivity $activity): bool => $activity->goesOnClosing()));
+    }
+
+    /**
      * @param  DateTimeImmutable  $end  the first instant after the period, where people see it
      */
     public static function of(ActivityReport $report, BoardTexts $texts, ReviewedReport $reviewed, DateTimeImmutable $end, DateTimeImmutable $now): self
@@ -40,7 +50,7 @@ final readonly class ClosingProspect
             ])),
             ClosingBlocker::ofPeriods($reviewed->period, $report->period) ?? match (true) {
                 $isOver && $reviewed->generatedAt < $end => ClosingBlocker::GeneratedBeforeTheEnd,
-                array_any(Edition::cases(), static fn (Edition $edition): bool => $reviewed->totals($edition)->outdated) => ClosingBlocker::Outdated,
+                $reviewed->isOutdated() => ClosingBlocker::Outdated,
                 default => null,
             },
             $reviewed,

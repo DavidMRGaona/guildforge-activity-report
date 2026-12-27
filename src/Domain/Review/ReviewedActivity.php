@@ -89,6 +89,15 @@ final readonly class ReviewedActivity
     }
 
     /**
+     * Whether closing the report deletes it: the last generation was told that it is gone, and the board does
+     * not keep it or another row tells the same thing. The place is forgotten by the same rule.
+     */
+    public function goesOnClosing(): bool
+    {
+        return $this->web->isToldGone && ! $this->counts;
+    }
+
+    /**
      * Whether what the board said of it is no longer over anything it can see: the activity went away, or
      * is now shown within another. Its figures would not mean the same there, so nothing is moved.
      */

@@ -51,6 +51,10 @@ final readonly class ReportClosingService implements ReportClosingServiceInterfa
                 throw ReportNotReadyException::because($prospect->blocker);
             }
 
+            // The ones the version tells, which are the ones the dialog said
+            $this->reviews->deleteGone($reportId, $prospect->reviewed);
+            $this->reviews->forgetWhatTheWebWrote($prospect->reviewed);
+
             $this->reports->saveStatus($report);
         });
     }

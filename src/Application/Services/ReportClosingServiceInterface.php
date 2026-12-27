@@ -24,6 +24,9 @@ interface ReportClosingServiceInterface
     public function prospect(string $reportId): ClosingProspect;
 
     /**
+     * Deletes for good what the last generation was told that is gone and the board does not keep, which adds
+     * nothing to the report (`ClosingProspect::going()`), and the texts of the web kept next to a correction
+     *
      * @param  string  $version  of the prospect whoever closes it had in front
      *
      * @throws ActivityReportNotFoundException
@@ -34,7 +37,7 @@ interface ReportClosingServiceInterface
     public function close(string $reportId, string $version): void;
 
     /**
-     * A draft again, as it was
+     * A draft again, as it was closed
      *
      * @throws ActivityReportNotFoundException
      * @throws ReportNotClosedException

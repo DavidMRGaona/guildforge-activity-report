@@ -76,6 +76,34 @@ final readonly class ReviewedReport
         return array_keys(array_filter($this->keys, fn (string $key): bool => $passes($this->draft->activities[$key])));
     }
 
+    /**
+     * What the ones that stay inherit from the ones closing the report deletes (ReviewedDraft::inherited)
+     *
+     * @return array<string, BoardReview> by the id of the row
+     */
+    public function inherited(): array
+    {
+        $inherited = $this->draft->inherited();
+        $reviews = [];
+        foreach ($this->keys as $id => $key) {
+            if (isset($inherited[$key])) {
+                $reviews[$id] = $inherited[$key];
+            }
+        }
+
+        return $reviews;
+    }
+
+    /**
+     * Whether it has to be generated again because of what the board changed since: something its figures
+     * need, or an activity it stopped keeping, which the event it was part of still counted then
+     */
+    public function isOutdated(): bool
+    {
+        return array_any(Edition::cases(), fn (Edition $edition): bool => $this->totals($edition)->outdated)
+            || array_any($this->draft->activities, static fn (ReviewedActivity $activity): bool => $activity->goesOnClosing() && $activity->web->wasCounted);
+    }
+
     public function totals(Edition $edition): EditionTotals
     {
         return $this->draft->totals($edition, $this->distinct[$edition->value] ?? new DistinctFigures);

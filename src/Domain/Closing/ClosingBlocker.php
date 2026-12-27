@@ -21,7 +21,7 @@ enum ClosingBlocker: string
     /** Its period has ended since, and what was done in the meantime is missing */
     case GeneratedBeforeTheEnd = 'generated_before_the_end';
 
-    /** Its different people are only a minimum, lower than what a generation would tell */
+    /** The board changed something its figures need: its different people are only a minimum, lower than what a generation would tell */
     case Outdated = 'outdated';
 
     /**

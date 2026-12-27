@@ -28,6 +28,7 @@ use Livewire\Livewire;
 use Modules\ActivityReport\Application\Authorization\ActivityReportPermissions;
 use Modules\ActivityReport\Application\DTOs\ActivityReviewDTO;
 use Modules\ActivityReport\Application\Services\ActivityReviewServiceInterface;
+use Modules\ActivityReport\Application\Services\ReportClosingServiceInterface;
 use Modules\ActivityReport\Application\Services\ReportTextsServiceInterface;
 use Modules\ActivityReport\Domain\Enums\ReportStatus;
 use Modules\ActivityReport\Domain\Review\AttendanceCorrection;
@@ -727,6 +728,35 @@ final class PrintActivityReportTest extends ModuleTestCase
         preg_match_all('#<dd class="value">(.*?)</dd>#', $section[1], $values);
 
         return $values[1];
+    }
+
+    /**
+     * What closing deletes was not on the paper, and what a deleted event kept out of it does not come in
+     */
+    public function test_closing_changes_nothing_of_the_paper_but_that_it_is_a_draft(): void
+    {
+        $player = $this->account();
+        $ofHidden = $this->webGame('of-hidden', 'De las ocultas', [$player], eventId: self::OTHER_EVENT);
+        $this->web->read('core.event', 'Eventos', [$this->webEvent(self::EVENT, accounts: [$player]), $this->webEvent(self::OTHER_EVENT, 'Las ocultas', [$player])]);
+        $this->web->read('game-tables.table', 'Partidas', [$ofHidden, $this->webGame('g', 'La de siempre', [$player], place: 'Local'), $this->webGame('gone', 'Se fue', [$player])]);
+        $report = $this->generate($this->report('2026'));
+        $this->reviews()->hide($report->id, $this->stored($report, self::OTHER_EVENT)->id, $this->version($report, self::OTHER_EVENT));
+        $this->web->read('core.event', 'Eventos', [$this->webEvent(self::EVENT, accounts: [$player])]);
+        $this->web->read('game-tables.table', 'Partidas', [$ofHidden, $this->webGame('g', 'La de siempre', [$player], place: 'Local')]);
+        $report = $this->generate($report);
+        $read = fn (): array => array_map(function (Edition $edition) use ($report): string {
+            $text = strip_tags((string) preg_replace('#<(script|style)\b.*?</\1>#s', '', (string) $this->printed($report, $edition, annex: true)->assertOk()->getContent()));
+
+            return trim((string) preg_replace('/\s+/', ' ', str_replace([' - Borrador', 'Borrador'], '', $text)));
+        }, Edition::cases());
+        $before = $read();
+
+        $closing = resolve(ReportClosingServiceInterface::class);
+        $closing->close($report->id, $closing->prospect($report->id)->version);
+        $this->assertSame(3, $report->activities()->count());
+        $this->assertSame($before, $read());
+        $this->assertStringContainsString('La de siempre', $before[0]);
+        $this->assertStringNotContainsString('De las ocultas', implode(' ', $before));
     }
 
     private function generated(string $year = '2026'): ActivityReportModel

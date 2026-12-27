@@ -25,6 +25,7 @@ use Modules\ActivityReport\Domain\Review\BoardReview;
 use Modules\ActivityReport\Domain\Review\Contribution;
 use Modules\ActivityReport\Domain\Review\DistinctFigures;
 use Modules\ActivityReport\Domain\Review\Edition;
+use Modules\ActivityReport\Domain\Review\ReviewedActivity;
 use Modules\ActivityReport\Domain\Review\ReviewedDraft;
 use Modules\ActivityReport\Domain\Review\ReviewedReport;
 use Modules\ActivityReport\Domain\ValueObjects\ReportPeriod;
@@ -95,10 +96,7 @@ final readonly class EloquentDraftRepository implements DraftRepositoryInterface
 
     public function saveReview(string $activityId, BoardReview $review): void
     {
-        ActivityReportReviewModel::query()->findOrNew($activityId)->forceFill([
-            'activity_id' => $activityId,
-            ...ActivityRows::reviewColumns($review),
-        ])->save();
+        $this->writeReview($activityId, $review);
 
         // The board has it in front: nothing more to be told of where it came from
         ActivityReportActivityModel::query()->whereKey($activityId)->toBase()->update(['has_escaped' => false]);
@@ -152,6 +150,50 @@ final readonly class EloquentDraftRepository implements DraftRepositoryInterface
         }
 
         $row?->delete();
+    }
+
+    public function deleteGone(string $reportId, ReviewedReport $report): void
+    {
+        $gone = $report->idsWhere(static fn (ReviewedActivity $activity): bool => $activity->goesOnClosing());
+
+        if ($gone === []) {
+            return;
+        }
+
+        foreach ($report->inherited() as $id => $review) {
+            $this->writeReview($id, $review);
+        }
+
+        foreach (array_chunk($gone, self::ROWS_AT_ONCE) as $some) {
+            ActivityReportActivityModel::query()->where('report_id', $reportId)->whereKey($some)->delete();
+        }
+    }
+
+    public function forgetWhatTheWebWrote(ReviewedReport $report): void
+    {
+        foreach ($report->idsWhere(static fn (ReviewedActivity $activity): bool => $activity->review->remembersWhatTheWebWrote()) as $id) {
+            $review = $report->activity($id)?->review;
+
+            if ($review instanceof BoardReview) {
+                $this->writeSeen($id, $review->forgettingWhatTheWebWrote());
+            }
+        }
+    }
+
+    /**
+     * Not even its date of change: the board said nothing
+     */
+    private function writeSeen(string $activityId, BoardReview $review): void
+    {
+        ActivityReportReviewModel::query()->whereKey($activityId)->toBase()->update(['seen' => json_encode($review->seen, JSON_THROW_ON_ERROR)]);
+    }
+
+    private function writeReview(string $activityId, BoardReview $review): void
+    {
+        ActivityReportReviewModel::query()->findOrNew($activityId)->forceFill([
+            'activity_id' => $activityId,
+            ...ActivityRows::reviewColumns($review),
+        ])->save();
     }
 
     /**
@@ -224,6 +266,11 @@ final readonly class EloquentDraftRepository implements DraftRepositoryInterface
                     'was_counted' => $activity->wasCounted,
                 ]);
             }
+        }
+
+        // The only thing of a review a generation writes, and it is not what the board says
+        foreach ($draft->forgotten as $key => $review) {
+            $this->writeSeen($ids[$key], $review);
         }
     }
 

@@ -158,7 +158,7 @@ final readonly class ReportOverview
 
         $callouts = [];
 
-        if ($this->report->status->isEditable() && array_any(Edition::cases(), fn (Edition $edition): bool => $this->reviewed->totals($edition)->outdated)) {
+        if ($this->report->status->isEditable() && $this->reviewed->isOutdated()) {
             $callouts[] = $this->notice('outdated')->warning();
         }
 

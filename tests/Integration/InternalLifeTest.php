@@ -158,9 +158,9 @@ final class InternalLifeTest extends ModuleTestCase
      */
     public function test_a_source_whose_module_cannot_be_asked_keeps_its_totals(): void
     {
-        foreach ([['unavailable', ['forum'], ['forum'], false], ['modulesUnreadable', [], [], true]] as [$how, $with, $unavailable, $unreadable]) {
+        foreach ([['unavailable', ['un-modulo-caido'], ['un-modulo-caido'], false], ['modulesUnreadable', [], [], true]] as [$how, $with, $unavailable, $unreadable]) {
             $this->fakeWeb();
-            $this->periodTotals->read('forum.activity', 'Foro', [new PeriodTotalDTO('posts', 'Mensajes', 412)]);
+            $this->periodTotals->read('un-modulo-caido.activity', 'Foro', [new PeriodTotalDTO('posts', 'Mensajes', 412)]);
             $report = $this->generate($this->report('2026'));
 
             $this->fakeWeb();
@@ -190,12 +190,12 @@ final class InternalLifeTest extends ModuleTestCase
 
     public function test_the_modules_that_do_not_run_are_kept_once(): void
     {
-        $this->web->inactive('forum')->uninstalled('Reservas');
-        $this->periodTotals->inactive('forum')->inactive('surveys')->uninstalled('Reservas')->uninstalled('Encuestas')->unavailable('activity-report');
+        $this->web->inactive('un-modulo-apagado')->uninstalled('Reservas');
+        $this->periodTotals->inactive('un-modulo-apagado')->inactive('otro-modulo-apagado')->uninstalled('Reservas')->uninstalled('Encuestas')->unavailable('activity-report');
 
         $report = $this->generate($this->report('2026'));
 
-        $this->assertSame([['forum', 'surveys'], ['Reservas', 'Encuestas']], [$report->draft?->inactive_modules, $report->draft?->uninstalled_modules]);
+        $this->assertSame([['un-modulo-apagado', 'otro-modulo-apagado'], ['Reservas', 'Encuestas']], [$report->draft?->inactive_modules, $report->draft?->uninstalled_modules]);
         // By the name people read
         $this->assertSame(['Memoria de actividades'], $this->lifeOf($report)->unavailableModules);
     }
