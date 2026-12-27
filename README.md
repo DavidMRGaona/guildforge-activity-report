@@ -2,7 +2,7 @@
 
 Memoria anual de actividades de la asociación para la plataforma GuildForge. Genera un borrador por ejercicio con lo que registra la web (eventos, partidas, sesiones de campaña y torneos, con sus asistentes socios y no socios), que la junta repasa y completa. De él salen una edición para entidades externas (ayuntamiento, registro de asociaciones, subvenciones) y otra para socios, en una vista imprimible y en una hoja de cálculo con una fila por actividad para copiar en los formularios oficiales.
 
-En desarrollo: el trabajo se sigue en las issues de este repositorio. Por ahora se crean, editan y borran memorias, se genera su borrador, se repasan sus actividades, se escriben sus textos, se cierran, se imprimen y se descargan en una hoja de cálculo.
+En desarrollo: el trabajo se sigue en las issues de este repositorio. Por ahora se crean, editan y borran memorias, se genera su borrador, se repasan sus actividades, se escriben sus textos, se cierran, se imprimen y se descargan en una hoja de cálculo. Faltan los ajustes, la guía de ayuda y la versión 1.0.0.
 
 ## Memorias
 
@@ -19,13 +19,14 @@ En el panel, *Asociación → Memorias de actividades*, quien tiene el permiso "
 
 "Generar" (y "Regenerar", que pide confirmación) está en la página de la memoria. Lanza un trabajo en cola y la página enseña "Generando…" hasta que acaba, sin tener que recargarla.
 
-El trabajo pregunta a tres contratos del core, siempre fuera de una transacción, y luego guarda todo en una sola:
+El trabajo pregunta a cuatro contratos del core, siempre fuera de una transacción, y luego guarda todo en una sola:
 
 | Contrato | Qué da |
 |---|---|
 | `PeriodActivitiesInterface` | Las actividades que empiezan en el periodo |
 | `EventParticipantsInterface` | Los asistentes de cada evento, una lectura por evento |
 | `AssociationMemberHistoryInterface` | Quién era socio el día de cada actividad, y el movimiento de socios del periodo |
+| `PeriodTotalsInterface` | Cuánto hubo en el periodo de lo que cuenta cada módulo (encuestas, foro, uso del local), solo totales |
 
 ### Qué entra
 
@@ -46,6 +47,7 @@ El trabajo pregunta a tres contratos del core, siempre fuera de una transacción
 - **Voluntarios**: quienes organizaron o dirigieron, con la misma regla. Los de un evento son los de lo que contiene y sigue sumando. La web no sabe quién organiza un evento, así que si nadie consta es "No se sabe", nunca 0. Quien dirige una partida de un evento con su cuenta cuenta como asistente del evento y también como voluntario. Quien la dirige sin cuenta es solo voluntario.
 - **Jugadores de una campaña**: la misma regla con sus sesiones. De quienes tienen cuenta se dice si eran socios, según la última sesión que jugó cada uno. De quienes no la tienen se dicen las asistencias, aparte las de invitados y las de personas que no se pueden identificar.
 - **Socios de la asociación**: al inicio, altas, bajas, al cierre y por edades (de 14 a 30 años y resto), con el motivo cuando algo no se sabe.
+- **Vida interna**: los totales que da cada módulo, con los nombres que él les pone, ya traducidos. La memoria no conoce ningún módulo: pinta lo que le dan. Un 0 que se ha leído es un 0. Si ningún módulo ofrece totales, no hay apartado.
 
 ### Regenerar
 
@@ -54,6 +56,12 @@ El trabajo pregunta a tres contratos del core, siempre fuera de una transacción
 - Lo que un origen leído ya no da se marca y deja de sumar, sin borrarse. Si vuelve, se desmarca. Mientras su origen no conteste sigue marcado, aunque el periodo cambie. Tampoco suma lo que se aplaza a una fecha por llegar ni lo que queda fuera si se cambia el periodo. El resumen dice cuántas hay que no suman.
 - Si no se pueden leer los participantes de un evento que ya tenía cifra, se conserva la anterior entera (total, socios, no socios y sin datos) y se avisa. Como no se guarda quiénes fueron, esas personas no se pueden añadir a las distintas, y el resumen lo dice. Con cada cifra se guardan los módulos que estaban en marcha y podían darla. Si falta uno de ellos y la lectura nueva da menos gente, también se conserva la anterior y se avisa, porque no se puede saber si es por el módulo o porque alguien se retiró. Si da la misma o más, vale la nueva. Uno que siempre ha estado desactivado no cambia nada. Lo mismo con las cifras de socios de la asociación, mientras el periodo sea el mismo.
 
+- **La vida interna sigue otra regla**, porque no son filas que repasar sino cifras del periodo entero:
+  - Si un origen falla, o no se puede preguntar a su módulo, se queda lo último que se leyó **para el mismo periodo**, y la página lo avisa con su nombre. Si no había nada, o era de otro periodo, no hay cifras: nunca un 0.
+  - Si nadie lo ofrece ya, porque su módulo está desactivado o desinstalado, sus cifras se van al regenerar.
+  - Un fallo no impide generar ni cerrar. Lo dicen la página y el diálogo de cerrar.
+  - Lo que no se pudo leer se guarda aparte de lo de las actividades (`internal_life`), para que no salga ninguna nota en la edición externa. En la página, un módulo que falla en los dos sitios se nombra una vez.
+  - Una memoria generada antes de que existiera no la tiene (`null`). Mientras es un borrador, la página lo dice y propone regenerarla.
 - Una partida que pasa a ser sesión de una campaña cambia de origen, y con él de fila. La antigua se marca en cuanto la web da la nueva, aunque falle su origen, así que no sale dos veces.
 - Los jugadores de una campaña que no se puede leer se conservan si el periodo y las sesiones son los mismos. Si no, "No se sabe".
 
@@ -159,6 +167,7 @@ Cada cambio lleva la versión de la actividad que se tenía delante. Si otra per
 - **Solo llega al navegador lo que sale en esa edición**, con lo que dice la junta: ni lo oculto, ni lo de la otra edición, ni ningún aviso del borrador, tampoco en el HTML. Lo que haya que hacer antes de imprimir se dice en la página de la memoria.
 - El papel de la de socios dice que lo es, y también el nombre del archivo. En los de la externa nada dice que haya otra.
 - **Socios de la asociación**: la edición para socios lleva, después del resumen, cuántos había al inicio, las altas, las bajas y cuántos había al cierre, con su día y por edades. La externa solo dice cuántos había al cierre, dentro del resumen, y en la de socios esa línea no está para no repetirlo. Lo que no se sabe lleva debajo el motivo, con palabras para quien no usa el panel (`print.movement.unknown`, aparte de los motivos de la página de la memoria). Las cifras se guardan desde el principio al generar, así que también sale en una memoria que ya estuviera cerrada.
+- **Vida interna**: solo en la edición para socios, después de las actividades, un grupo de cifras por origen. Si uno no se pudo leer y no había nada de antes, lo dice. Si sus cifras son de una lectura anterior al final del periodo, dice hasta cuándo cuentan, porque si no pasarían por las del año entero. Si no se pudo preguntar a algún módulo, dice que puede faltar alguna cifra, sin nombrarlo. En la externa no hay ni cifras, ni nombres, ni avisos.
 - **Partidas sueltas**: juntas, con cuántos sistemas distintos, cuántas cada mes y los cinco sistemas más jugados. **Campañas**: una línea cada una. De los jugadores se dice cuántos eran socios solo si todos tenían cuenta. Las sesiones sin campaña indicada van una a una después.
 - La descripción que escribe la junta de una partida suelta o de una sesión de campaña solo sale en el anexo.
 - **Firma**: un hueco por cargo para firmar y escribir el nombre a mano.
@@ -169,7 +178,7 @@ Cada cambio lleva la versión de la actividad que se tenía delante. Si otra per
   - Que las cifras de socios de fechas pasadas son aproximadas.
   - Que puede faltar alguna actividad, cuando no se pudo leer algún origen, el core ya no lo ofrece o un módulo no respondía. No dice cuál. Un módulo apagado a propósito que nunca dio actividades no cuenta.
 - Si se generó antes de que acabara el periodo, dice hasta qué momento llega, también cerrada.
-- Que una cifra sea de una lectura anterior no se dice en el papel. Lo avisa el diálogo de cerrar.
+- Que una cifra sea de una lectura anterior no se dice en el papel. Lo avisa el diálogo de cerrar. La excepción son las de la vida interna que se quedaron a medio periodo.
 - Se puede abrir al impersonar en "solo mirar". Lo dice en pantalla, sin nombres, y no sale en el papel.
 
 ## Hoja de cálculo
@@ -181,7 +190,7 @@ Cada cambio lleva la versión de la actividad que se tenía delante. Si otra per
 - **Lo que forma parte de un evento no va**, porque en la memoria no se suma aparte, tampoco cuando del evento no se sabe la asistencia. Así la suma de asistentes, socios, no socios y sin datos da lo mismo que el resumen de esa edición. Los voluntarios no, porque el resumen cuenta personas distintas. Una casilla lo incluye y avisa de que la suma puede no dar entonces lo mismo que el resumen.
 - **"Cómo se contó"** dice de cada fila si son inscripciones, si lo indicó la junta, si no se sabe, si el reparto de socios es aproximado, si los voluntarios son un mínimo (en su columna va el número) y si forma parte de un evento y no se suma aparte.
 - Lo que alguien escribió es siempre texto, también si empieza por `=`, `+`, `-` o `@`.
-- No lleva las altas ni las bajas de socios, en ninguna edición: es una fila por actividad.
+- No lleva las altas ni las bajas de socios ni la vida interna, en ninguna edición: es una fila por actividad.
 - No lleva las notas del papel sobre la memoria entera: ni hasta cuándo llega si se generó antes de tiempo, ni que pueda faltar alguna actividad. Lo dice la página de la memoria.
 - La descarga es una dirección propia (`/hoja-de-calculo`), que comprueba el permiso cada vez y funciona al impersonar en "solo mirar" porque solo lee.
 
@@ -213,7 +222,7 @@ Ningún rol lo tiene por defecto: la administración lo concede en el editor de 
 
 ## Requisitos
 
-- GuildForge core `^3.126`
+- GuildForge core `^3.131`
 - PHP >= 8.5, Laravel >= 13, Filament 5
 - La cola y el programador de tareas en marcha
 
@@ -228,4 +237,4 @@ vendor/bin/phpunit -c modules/activity-report/phpunit.xml
 sh scripts/check-module-quality.sh all activity-report
 ```
 
-El cálculo está en `src/Domain/Draft` y no toca la base de datos. Las personas distintas se calculan solo en `DistinctPeople`. Las sumas, solo en `ReviewedDraft` (`src/Domain/Review`), que junta lo de la web con lo de la junta: `ActivityReviewServiceInterface::report()` lo da ya montado, por edición, para el panel y para lo que se imprima o descargue. Qué dice cada edición lo decide solo `EditionContents` (`src/Domain/Editions`), sin base de datos: lo que se imprima o descargue se pinta con lo que da, así que lo que no es de la edición no está a mano. También decide qué actividades se listan (`activities()`), y las notas al pie salen de esa misma lista. Lo que solo es para socios va en una parte propia, que en la externa es `null`: el movimiento de socios está en `movement` (`MemberMovement`), y `MembersAtClosing`, que es de las dos, no lo tiene. `EditionContentsServiceInterface::of()` lo lee todo con la fila de la memoria bloqueada para escribir, para no mezclar dos versiones. `AlwaysAtLeastTest` compara el mínimo, las actividades y las asistencias con lo que hubo de verdad en cientos de ejercicios al azar. `DraftComposer` recibe lo que contesta la web y lo que ya había, y devuelve cifras. `OverlapRaceTest`, `GenerationRaceTest` y `ReviewRaceTest` usan dos conexiones reales y solo corren en PostgreSQL.
+El cálculo está en `src/Domain/Draft` y no toca la base de datos. Las personas distintas se calculan solo en `DistinctPeople`. Las sumas, solo en `ReviewedDraft` (`src/Domain/Review`), que junta lo de la web con lo de la junta: `ActivityReviewServiceInterface::report()` lo da ya montado, por edición, para el panel y para lo que se imprima o descargue. Qué dice cada edición lo decide solo `EditionContents` (`src/Domain/Editions`), sin base de datos: lo que se imprima o descargue se pinta con lo que da, así que lo que no es de la edición no está a mano. También decide qué actividades se listan (`activities()`), y las notas al pie salen de esa misma lista. Lo que solo es para socios va en una parte propia, que en la externa es `null`: el movimiento de socios está en `movement` (`MemberMovement`), y `MembersAtClosing`, que es de las dos, no lo tiene. La vida interna está en `internalLife` (`PublishedInternalLife`). `EditionContentsServiceInterface::of()` lo lee todo con la fila de la memoria bloqueada para escribir, para no mezclar dos versiones. `AlwaysAtLeastTest` compara el mínimo, las actividades y las asistencias con lo que hubo de verdad en cientos de ejercicios al azar. `DraftComposer` recibe lo que contesta la web y lo que ya había, y devuelve cifras. `OverlapRaceTest`, `GenerationRaceTest` y `ReviewRaceTest` usan dos conexiones reales y solo corren en PostgreSQL.
