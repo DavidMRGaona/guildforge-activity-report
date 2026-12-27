@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\ActivityReport\Domain\Exceptions;
 
+use Modules\ActivityReport\Domain\Enums\GenerationProblem;
 use RuntimeException;
 use Throwable;
 
@@ -14,6 +15,11 @@ use Throwable;
  */
 final class GenerationFailedException extends RuntimeException
 {
+    private function __construct(string $message, public readonly GenerationProblem $problem = GenerationProblem::Failed)
+    {
+        parent::__construct($message);
+    }
+
     public static function because(Throwable $cause): self
     {
         return $cause instanceof self ? $cause : new self(sprintf(
@@ -21,7 +27,7 @@ final class GenerationFailedException extends RuntimeException
             $cause::class,
             basename($cause->getFile()),
             $cause->getLine(),
-        ));
+        ), $cause instanceof UnusableSettingsException ? GenerationProblem::Settings : GenerationProblem::Failed);
     }
 
     public static function periodChanged(): self

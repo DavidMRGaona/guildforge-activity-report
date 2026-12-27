@@ -62,7 +62,7 @@ final class ReportPeriodTest extends TestCase
 
     public function test_the_calendar_year_runs_from_january_to_december(): void
     {
-        $period = ReportPeriod::calendarYear(2026);
+        $period = ReportPeriod::fiscalYear(2026);
 
         $this->assertSame(['2026-01-01', '2026-12-31'], [$period->startsOn->format('Y-m-d'), $period->endsOn->format('Y-m-d')]);
     }
@@ -73,7 +73,7 @@ final class ReportPeriodTest extends TestCase
     #[DataProvider('neighbours')]
     public function test_two_periods_overlap_when_they_share_a_day(array $other, bool $overlaps): void
     {
-        $year = ReportPeriod::calendarYear(2026);
+        $year = ReportPeriod::fiscalYear(2026);
         $period = ReportPeriod::fromDays(...$other);
 
         $this->assertSame($overlaps, $year->overlaps($period));
@@ -98,7 +98,34 @@ final class ReportPeriodTest extends TestCase
 
     public function test_it_suggests_the_fiscal_year_it_covers(): void
     {
-        $this->assertSame('2026', ReportPeriod::calendarYear(2026)->suggestedFiscalYear());
+        $this->assertSame('2026', ReportPeriod::fiscalYear(2026)->suggestedFiscalYear());
         $this->assertSame('2026-2027', ReportPeriod::fromDays('2026-09-01', '2027-08-31')->suggestedFiscalYear());
+    }
+
+    /**
+     * @param  array{string, string}  $expected
+     */
+    #[DataProvider('fiscalYears')]
+    public function test_the_fiscal_year_of_a_day(string $day, int $startMonth, array $expected, string $name): void
+    {
+        $period = ReportPeriod::fiscalYearOf(new DateTimeImmutable($day), $startMonth);
+
+        $this->assertSame($expected, [$period->startsOn->format('Y-m-d'), $period->endsOn->format('Y-m-d')]);
+        $this->assertSame($name, $period->suggestedFiscalYear());
+    }
+
+    /**
+     * @return array<string, array{string, int, array{string, string}, string}>
+     */
+    public static function fiscalYears(): array
+    {
+        return [
+            'January, the first day' => ['2026-01-01', 1, ['2026-01-01', '2026-12-31'], '2026'],
+            'January, the last day' => ['2026-12-31', 1, ['2026-01-01', '2026-12-31'], '2026'],
+            'September, the day before' => ['2026-08-31', 9, ['2025-09-01', '2026-08-31'], '2025-2026'],
+            'September, the first day' => ['2026-09-01', 9, ['2026-09-01', '2027-08-31'], '2026-2027'],
+            'March, up to a leap day' => ['2028-02-29', 3, ['2027-03-01', '2028-02-29'], '2027-2028'],
+            'December' => ['2026-11-30', 12, ['2025-12-01', '2026-11-30'], '2025-2026'],
+        ];
     }
 }

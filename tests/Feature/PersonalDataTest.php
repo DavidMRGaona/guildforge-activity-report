@@ -9,9 +9,12 @@ use Illuminate\Support\Facades\Schema;
 use Modules\ActivityReport\Application\DTOs\ActivityReviewDTO;
 use Modules\ActivityReport\Application\Services\ActivityReviewServiceInterface;
 use Modules\ActivityReport\Application\Services\ReportClosingServiceInterface;
+use Modules\ActivityReport\Application\Services\ReportSettingsServiceInterface;
 use Modules\ActivityReport\Domain\Review\Corrections;
+use Modules\ActivityReport\Domain\Settings\ReportSettings;
 use Modules\ActivityReport\Tests\Support\CreatesActivityReports;
 use Modules\ActivityReport\Tests\Support\GeneratesReports;
+use Modules\ActivityReport\Tests\Support\WritesReportSettings;
 use Tests\Support\Modules\ModuleTestCase;
 use Tests\Support\PersonalData\AssertsNoPersonalData;
 
@@ -20,6 +23,7 @@ final class PersonalDataTest extends ModuleTestCase
     use AssertsNoPersonalData;
     use CreatesActivityReports;
     use GeneratesReports;
+    use WritesReportSettings;
 
     private const string EVENT = '019b0000-0000-7000-8000-0000000000e1';
 
@@ -66,7 +70,7 @@ final class PersonalDataTest extends ModuleTestCase
             'activity_report_campaigns.campaign_id' => 'The id of the campaign in its module',
             'activity_report_campaigns.title' => 'The title of the campaign on the website, while the report has any of its sessions',
             'activity_report_drafts.membership_gaps' => 'Why who was a member some day is not known, from a closed list',
-            'activity_report_drafts.members_by_age' => 'How many members there are in each of three wide age bands',
+            'activity_report_drafts.members_by_age' => 'How many members there are in each of the age bands of the settings, five at most, and the ages they go from and to',
             'activity_report_drafts.members_without_age' => 'How many members have no date of birth in the register',
             'activity_report_drafts.members_source' => 'Whether the members come from the register or the role',
             'activity_report_drafts.members_gap' => 'Why the members are not known, from a closed list',
@@ -76,6 +80,23 @@ final class PersonalDataTest extends ModuleTestCase
             'activity_report_drafts.inactive_modules' => 'Names of modules',
             'activity_report_drafts.uninstalled_modules' => 'Names of modules',
         ]);
+    }
+
+    /**
+     * The check above looks at the tables of the module, and its settings are in one of the core. Nor is who
+     * saved them there.
+     */
+    public function test_the_settings_hold_nothing_about_anybody(): void
+    {
+        $settings = $this->app->make(ReportSettingsServiceInterface::class);
+        $settings->save(new ReportSettings([0, 18], 9, 'Somos una asociación juvenil.'), $settings->forEditing()->version);
+
+        $this->assertSame([
+            'age_bands' => [0, 18],
+            'fiscal_year_start_month' => 9,
+            // What the board says of the association in every report: its help asks not to name anybody
+            'introduction' => 'Somos una asociación juvenil.',
+        ], $this->storedSettings());
     }
 
     /**

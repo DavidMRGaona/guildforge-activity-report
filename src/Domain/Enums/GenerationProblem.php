@@ -15,4 +15,6 @@ enum GenerationProblem: string
     case Interrupted = 'interrupted';
     /** Nothing ever started it */
     case NeverStarted = 'never_started';
+    /** The settings stored are no good, so it was not even tried */
+    case Settings = 'settings';
 }

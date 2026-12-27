@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\ActivityReport\Domain\Repositories;
 
+use DateTimeImmutable;
 use Modules\ActivityReport\Domain\Entities\ActivityReport;
 use Modules\ActivityReport\Domain\ValueObjects\ReportPeriod;
 
@@ -29,6 +30,11 @@ interface ActivityReportRepositoryInterface
      * The earliest report sharing a day with the period, leaving one out (the one being edited)
      */
     public function findOverlapping(ReportPeriod $period, ?string $exceptId = null): ?ActivityReport;
+
+    /**
+     * The last day any report covers; null without reports
+     */
+    public function lastDay(): ?DateTimeImmutable;
 
     public function add(ActivityReport $report): void;
 

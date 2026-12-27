@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\ActivityReport\Filament\Resources\ActivityReportResource\Pages;
 
+use App\Filament\Concerns\HasKnowledgeGuideAction;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
@@ -14,6 +15,7 @@ use Modules\ActivityReport\Application\Services\ActivityReportServiceInterface;
 use Modules\ActivityReport\Domain\Exceptions\ActivityReportNotFoundException;
 use Modules\ActivityReport\Domain\Exceptions\ReportLockedException;
 use Modules\ActivityReport\Filament\Resources\ActivityReportResource;
+use Modules\ActivityReport\Filament\Support\ReportGuides;
 use Modules\ActivityReport\Filament\Support\ReportTexts;
 
 /**
@@ -23,6 +25,7 @@ use Modules\ActivityReport\Filament\Support\ReportTexts;
 final class EditActivityReport extends EditRecord
 {
     use ExplainsRefusedDeletion;
+    use HasKnowledgeGuideAction;
     use SavesThroughReportService;
 
     protected static string $resource = ActivityReportResource::class;
@@ -32,7 +35,7 @@ final class EditActivityReport extends EditRecord
      */
     protected function getHeaderActions(): array
     {
-        return [ActivityReportResource::deleteAction()];
+        return array_filter([ActivityReportResource::deleteAction(), $this->knowledgeGuideAction(ReportGuides::PREPARE)]);
     }
 
     /**

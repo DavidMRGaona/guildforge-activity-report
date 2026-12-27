@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\ActivityReport\Tests\Feature\Filament;
 
 use App\Application\Authorization\Services\AuthorizationServiceInterface;
+use App\Application\PeriodActivities\Services\PeriodActivitiesInterface;
 use App\Filament\Support\PanelNavigationGroup;
 use App\Infrastructure\Persistence\Eloquent\Models\UserModel;
 use DateTimeImmutable;
@@ -31,8 +32,10 @@ use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityRe
 use Modules\ActivityReport\Tests\Support\ActsWithReportPermissions;
 use Modules\ActivityReport\Tests\Support\CreatesActivityReports;
 use Modules\ActivityReport\Tests\Support\VanishingReportRepository;
+use Modules\ActivityReport\Tests\Support\WritesReportSettings;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\Modules\ModuleTestCase;
+use Tests\Support\PeriodActivities\FakePeriodActivities;
 
 /**
  * «Asociación → Memorias de actividades»: everything needs `activity-report.manage`, and what a
@@ -42,6 +45,7 @@ final class ActivityReportResourceTest extends ModuleTestCase
 {
     use ActsWithReportPermissions;
     use CreatesActivityReports;
+    use WritesReportSettings;
 
     protected ?string $moduleName = 'activity-report';
 
@@ -111,9 +115,13 @@ final class ActivityReportResourceTest extends ModuleTestCase
             ->assertCanNotSeeTableRecords([$new]);
     }
 
-    public function test_a_new_report_starts_with_the_current_year(): void
+    /**
+     * The website had nothing the year before (ProposedPeriodTest says which one it is)
+     */
+    public function test_a_new_report_starts_with_the_year_proposed(): void
     {
         Livewire::test(CreateActivityReport::class)
+            ->assertSee('Se propone el último ejercicio que ha terminado')
             ->assertFormSet(['fiscal_year' => '2026', 'starts_on' => '2026-01-01', 'ends_on' => '2026-12-31'])
             ->call('create')
             ->assertHasNoFormErrors();
@@ -122,6 +130,50 @@ final class ActivityReportResourceTest extends ModuleTestCase
         $this->assertSame('2026', $report->fiscal_year);
         $this->assertSame(['2026-01-01', '2026-12-31'], [$report->starts_on->format('Y-m-d'), $report->ends_on->format('Y-m-d')]);
         $this->assertSame(ReportStatus::Draft, $report->status);
+    }
+
+    public function test_the_year_proposed_follows_the_month_of_the_settings_and_is_asked_once(): void
+    {
+        $this->storeSettings(['fiscal_year_start_month' => 9]);
+        $web = new FakePeriodActivities;
+        $this->app->instance(PeriodActivitiesInterface::class, $web->failed('core.event', 'Eventos'));
+
+        Livewire::test(CreateActivityReport::class)->assertFormSet(['fiscal_year' => '2024-2025', 'starts_on' => '2024-09-01', 'ends_on' => '2025-08-31']);
+        $this->assertCount(1, $web->asked);
+    }
+
+    public function test_editing_proposes_nothing(): void
+    {
+        Livewire::test(EditActivityReport::class, ['record' => $this->report('2026')->getKey()])->assertDontSee('Se propone el último ejercicio');
+    }
+
+    /**
+     * The days offered may be those of another month, and nothing written would be saved
+     */
+    public function test_settings_that_are_no_good_are_said_on_opening_the_form(): void
+    {
+        $record = $this->report('2025')->getKey();
+        Livewire::test(CreateActivityReport::class)->assertDontSee('Los ajustes guardados no valen');
+
+        $this->storeRawSettings('{"fiscal_year_start_month":13}');
+
+        Livewire::test(CreateActivityReport::class)
+            ->assertSee('Los ajustes guardados no valen')
+            ->assertSee('revisa los ajustes y guárdalos');
+        // They change nothing of a report that already exists
+        Livewire::test(EditActivityReport::class, ['record' => $record])->assertDontSee('Los ajustes guardados no valen');
+    }
+
+    public function test_with_settings_that_are_no_good_it_says_why_no_report_is_created(): void
+    {
+        $this->storeRawSettings('{"age_bands":[5]}');
+
+        Livewire::test(CreateActivityReport::class)
+            ->call('create')
+            ->assertNotified('No se ha creado la memoria: sus ajustes no valen')
+            ->assertFormSet(['fiscal_year' => '2026']);
+
+        $this->assertSame(0, ActivityReportModel::query()->count());
     }
 
     public function test_the_fiscal_year_follows_the_period_until_somebody_changes_it(): void
@@ -213,6 +265,7 @@ final class ActivityReportResourceTest extends ModuleTestCase
         $this->report('2026');
 
         Livewire::test(CreateActivityReport::class)
+            ->fillForm(['starts_on' => '2026-01-01', 'ends_on' => '2026-12-31'])
             ->call('create')
             ->assertHasFormErrors(['ends_on'])
             ->assertSee('El periodo se solapa con el de la memoria "2026" (01/01/2026 – 31/12/2026).');
@@ -460,9 +513,9 @@ final class ActivityReportResourceTest extends ModuleTestCase
     {
         return new class implements ActivityReportServiceInterface
         {
-            public function defaultPeriod(): ReportPeriod
+            public function proposedPeriod(): ReportPeriod
             {
-                return ReportPeriod::calendarYear(2026);
+                return ReportPeriod::fiscalYear(2026);
             }
 
             public function overlapping(ReportPeriod $period, ?string $exceptId = null): ?ActivityReport
@@ -472,7 +525,7 @@ final class ActivityReportResourceTest extends ModuleTestCase
 
             public function create(ActivityReportDataDTO $data): ActivityReport
             {
-                throw PeriodOverlapsException::with(ActivityReport::draft('other', FiscalYear::of('2026'), ReportPeriod::calendarYear(2026)));
+                throw PeriodOverlapsException::with(ActivityReport::draft('other', FiscalYear::of('2026'), ReportPeriod::fiscalYear(2026)));
             }
 
             public function update(string $id, ActivityReportDataDTO $data): ActivityReport

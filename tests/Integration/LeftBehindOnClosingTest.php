@@ -56,7 +56,7 @@ final class LeftBehindOnClosingTest extends ModuleTestCase
 
     public function test_generating_again_erases_the_place_and_the_copy_next_to_the_correction(): void
     {
-        $this->games([$this->webGame('gone', 'Partida de Ana', [$this->account()], place: 'Casa de Ana'), $this->webGame('kept', 'La que se queda', [$this->account()], place: 'Casa de Eva')]);
+        $this->games([$this->webGame('gone', 'Partida de Ana', [$this->account()], directors: [$this->account()], place: 'Casa de Ana'), $this->webGame('kept', 'La que se queda', [$this->account()], place: 'Casa de Eva')]);
         $report = $this->generate($this->report('2026'));
         $this->correct($report, 'gone', new Corrections(place: 'Un local', volunteers: 2));
         $this->correct($report, 'kept', new Corrections(place: 'Otro local'));
@@ -70,7 +70,7 @@ final class LeftBehindOnClosingTest extends ModuleTestCase
 
         [$gone, $kept] = [$this->stored($report, 'gone'), $this->stored($report, 'kept')];
         $this->assertSame([null, 'Partida de Ana', 'Un local', 2], [$gone->place, $gone->title, $gone->review?->place, $gone->review?->volunteers]);
-        $this->assertSame(['volunteers' => 0], $gone->review?->seen);
+        $this->assertSame(['volunteers' => 1], $gone->review?->seen);
         $this->assertSame(['Casa de Eva', 'Otro local', ['place' => 'Casa de Eva']], [$kept->place, $kept->review?->place, $kept->review?->seen]);
         // The board wrote nothing now
         $this->assertEquals($changedAt, DB::table('activity_report_reviews')->pluck('updated_at', 'activity_id')->all());
@@ -157,11 +157,11 @@ final class LeftBehindOnClosingTest extends ModuleTestCase
      */
     public function test_closing_erases_what_the_web_said_when_it_was_corrected(): void
     {
-        $this->games([$this->webGame('g', 'En casa de Ana', [$this->account()], place: 'Calle Mayor 3'), $this->webGame('other')]);
+        $this->games([$this->webGame('g', 'En casa de Ana', [$this->account()], directors: [$this->account()], place: 'Calle Mayor 3'), $this->webGame('other')]);
         $report = $this->generate($this->report('2026'));
         $this->correct($report, 'g', new Corrections('Una partida', 'Un local', volunteers: 2));
         $this->correct($report, 'other', new Corrections(volunteers: 1));
-        $this->games([$this->webGame('g', 'Partida', [$this->account()], place: 'Local'), $this->webGame('other')]);
+        $this->games([$this->webGame('g', 'Partida', [$this->account()], directors: [$this->account()], place: 'Local'), $this->webGame('other')]);
         $this->travel(1)->hours();
         $report = $this->generate($report);
         $review = $this->activity($report, 'g')->review;
@@ -175,7 +175,7 @@ final class LeftBehindOnClosingTest extends ModuleTestCase
         foreach (['En casa de Ana', 'Calle Mayor 3'] as $text) {
             $this->assertStringNotContainsString($text, $this->everything());
         }
-        $this->assertSame([['volunteers' => 0], ['volunteers' => 0]], [$this->stored($report, 'g')->review?->seen, $this->stored($report, 'other')->review?->seen]);
+        $this->assertSame([['volunteers' => 1], ['volunteers' => null]], [$this->stored($report, 'g')->review?->seen, $this->stored($report, 'other')->review?->seen]);
         $this->assertEquals($before, [$rows(), $this->editions($report)]);
 
         $this->closing()->reopen($report->id);

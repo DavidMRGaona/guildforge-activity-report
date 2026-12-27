@@ -4,15 +4,23 @@ declare(strict_types=1);
 
 namespace Modules\ActivityReport\Infrastructure\Services;
 
+use App\Application\PeriodActivities\DTOs\PeriodActivitySourceResultDTO;
+use App\Application\PeriodActivities\Services\PeriodActivitiesInterface;
 use App\Application\Services\TimezoneServiceInterface;
+use App\Domain\PeriodActivities\ValueObjects\ActivityPeriod;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Modules\ActivityReport\Application\DTOs\ActivityReportDataDTO;
 use Modules\ActivityReport\Application\Services\ActivityReportServiceInterface;
+use Modules\ActivityReport\Application\Services\ReportSettingsServiceInterface;
 use Modules\ActivityReport\Domain\Entities\ActivityReport;
 use Modules\ActivityReport\Domain\Exceptions\ActivityReportNotFoundException;
 use Modules\ActivityReport\Domain\Exceptions\PeriodOverlapsException;
+use Modules\ActivityReport\Domain\Exceptions\UnusableSettingsException;
 use Modules\ActivityReport\Domain\Repositories\ActivityReportRepositoryInterface;
+use Modules\ActivityReport\Domain\Repositories\TextsRepositoryInterface;
+use Modules\ActivityReport\Domain\Settings\ReportSettings;
+use Modules\ActivityReport\Domain\Texts\BoardTexts;
 use Modules\ActivityReport\Domain\ValueObjects\FiscalYear;
 use Modules\ActivityReport\Domain\ValueObjects\ReportPeriod;
 use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\ReportPeriodLock;
@@ -23,11 +31,29 @@ final readonly class ActivityReportService implements ActivityReportServiceInter
         private ActivityReportRepositoryInterface $reports,
         private ReportPeriodLock $periods,
         private TimezoneServiceInterface $timezones,
+        private ReportSettingsServiceInterface $settings,
+        private TextsRepositoryInterface $texts,
+        private PeriodActivitiesInterface $activities,
     ) {}
 
-    public function defaultPeriod(): ReportPeriod
+    public function proposedPeriod(): ReportPeriod
     {
-        return ReportPeriod::calendarYear((int) $this->timezones->today()->format('Y'));
+        $startMonth = $this->startMonth();
+        $underWay = ReportPeriod::fiscalYearOf($this->timezones->today(), $startMonth);
+        $over = ReportPeriod::fiscalYearOf($underWay->startsOn->modify('-1 day'), $startMonth);
+
+        if ($this->isFree($over) && $this->mayHaveActivities($over)) {
+            return $over;
+        }
+
+        if ($this->isFree($underWay)) {
+            return $underWay;
+        }
+
+        // Whoever holds days of the one under way ends in it or later
+        $last = ReportPeriod::fiscalYearOf($this->reports->lastDay() ?? $underWay->endsOn, $startMonth);
+
+        return ReportPeriod::fiscalYearOf($last->endsOn->modify('+1 day'), $startMonth);
     }
 
     public function overlapping(ReportPeriod $period, ?string $exceptId = null): ?ActivityReport
@@ -46,7 +72,12 @@ final readonly class ActivityReportService implements ActivityReportServiceInter
         return DB::transaction(function () use ($report): ActivityReport {
             $this->periods->acquire();
             $this->assertFree($report->period);
+            $introduction = $this->settings->current()->introduction;
             $this->reports->add($report);
+
+            if ($introduction !== null) {
+                $this->texts->save($report->id, new BoardTexts($introduction)->next(0));
+            }
 
             return $report;
         });
@@ -76,6 +107,36 @@ final readonly class ActivityReportService implements ActivityReportServiceInter
             $report->assertDeletable();
             $this->reports->delete($id);
         });
+    }
+
+    /**
+     * January while the settings are no good: the days are only offered, and creating the report is refused
+     */
+    private function startMonth(): int
+    {
+        try {
+            return $this->settings->current()->startMonth;
+        } catch (UnusableSettingsException) {
+            return new ReportSettings()->startMonth;
+        }
+    }
+
+    private function isFree(ReportPeriod $period): bool
+    {
+        return ! $this->reports->findOverlapping($period) instanceof ActivityReport;
+    }
+
+    /**
+     * Whether the website had anything in it, or that cannot be known
+     */
+    private function mayHaveActivities(ReportPeriod $period): bool
+    {
+        $answer = $this->activities->activities(new ActivityPeriod(
+            $this->timezones->displayDayRange($period->startsOn->format('Y-m-d'))[0],
+            $this->timezones->displayDayRange($period->endsOn->format('Y-m-d'))[1],
+        ));
+
+        return ! $answer->isComplete() || array_any($answer->sources, static fn (PeriodActivitySourceResultDTO $source): bool => $source->activities !== []);
     }
 
     /**

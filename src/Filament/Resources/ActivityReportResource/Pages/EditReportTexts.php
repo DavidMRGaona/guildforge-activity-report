@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Modules\ActivityReport\Filament\Resources\ActivityReportResource\Pages;
 
+use App\Filament\Concerns\HasKnowledgeGuideAction;
+use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\EditRecord;
 use Filament\Schemas\Schema;
@@ -20,6 +22,7 @@ use Modules\ActivityReport\Domain\Exceptions\ReportLockedException;
 use Modules\ActivityReport\Domain\Exceptions\TextsChangedException;
 use Modules\ActivityReport\Filament\Resources\ActivityReportResource;
 use Modules\ActivityReport\Filament\Support\DraftTexts;
+use Modules\ActivityReport\Filament\Support\ReportGuides;
 use Modules\ActivityReport\Filament\Support\TextsFields;
 use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityReportModel;
 
@@ -30,6 +33,8 @@ use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityRe
  */
 final class EditReportTexts extends EditRecord
 {
+    use HasKnowledgeGuideAction;
+
     #[Locked]
     public string $reportId = '';
 
@@ -78,6 +83,14 @@ final class EditReportTexts extends EditRecord
     public function getRelationManagers(): array
     {
         return [];
+    }
+
+    /**
+     * @return array<Action>
+     */
+    protected function getHeaderActions(): array
+    {
+        return array_filter([$this->knowledgeGuideAction(ReportGuides::PREPARE)]);
     }
 
     protected function getRedirectUrl(): string
