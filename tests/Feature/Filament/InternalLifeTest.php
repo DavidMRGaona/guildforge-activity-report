@@ -208,13 +208,13 @@ final class InternalLifeTest extends ModuleTestCase
     public function test_the_same_module_is_never_told_twice(): void
     {
         foreach ([$this->web, $this->periodTotals] as $contract) {
-            $contract->unavailable('tournaments')->inactive('forum')->uninstalled('Reservas');
+            $contract->unavailable('un-modulo-caido')->inactive('un-modulo-apagado')->uninstalled('Reservas');
         }
-        $this->periodTotals->unavailable('surveys');
+        $this->periodTotals->unavailable('otro-modulo-caido');
         $report = $this->generate($this->report('2026'));
 
         $text = $this->text($this->page($report));
-        foreach (['no respondían estos módulos: tournaments, surveys' => 1, 'Módulos que no estaban en marcha al generarla: forum' => 1, 'Módulos desinstalados: Reservas' => 1, 'tournaments' => 1, 'Reservas' => 1] as $said => $times) {
+        foreach (['no respondían estos módulos: un-modulo-caido, otro-modulo-caido' => 1, 'Módulos que no estaban en marcha al generarla: un-modulo-apagado' => 1, 'Módulos desinstalados: Reservas' => 1, 'un-modulo-caido' => 1, 'Reservas' => 1] as $said => $times) {
             $this->assertSame($times, substr_count($text, $said), $said);
         }
 

@@ -187,13 +187,13 @@ final class GenerationTest extends ModuleTestCase
     public function test_a_source_that_fails_or_is_missing_keeps_its_activities_and_is_said(): void
     {
         $this->web->read('core.event', 'Eventos', [$this->webEvent(self::EVENT, accounts: [$this->account()])]);
-        $this->web->read('game-tables.table', 'Partidas', [$this->webGame('g', players: [$this->account()], eventId: self::EVENT)]);
-        $this->web->read('tournaments.tournament', 'Torneos', [$this->webGame('t', players: [$this->account()])]);
+        $this->web->read('un-modulo-caido.table', 'Partidas', [$this->webGame('g', players: [$this->account()], eventId: self::EVENT)]);
+        $this->web->read('un-modulo-apagado.tournament', 'Torneos', [$this->webGame('t', players: [$this->account()])]);
         $report = $this->generate($this->report('2026'));
 
         $this->travel(1)->days();
         $this->fakeWeb();
-        $this->web->failed('core.event', 'Eventos')->unavailable('game-tables')->inactive('tournaments')->uninstalled('Reservas');
+        $this->web->failed('core.event', 'Eventos')->unavailable('un-modulo-caido')->inactive('un-modulo-apagado')->uninstalled('Reservas');
         $report = $this->generate($report);
 
         $this->assertSame([ActivityState::Kept], $report->activities->pluck('state')->unique()->values()->all());
@@ -201,9 +201,9 @@ final class GenerationTest extends ModuleTestCase
         $draft = $report->draft;
         $this->assertInstanceOf(ActivityReportDraftModel::class, $draft);
         $this->assertSame([2, 2, true], [$this->totalsOf($report)->activities, $this->totalsOf($report)->attendances, $this->totalsOf($report)->partial]);
-        $this->assertSame(['core.event' => 'failed', 'game-tables.table' => 'failed', 'tournaments.tournament' => 'missing'], array_column($draft->sources, 'outcome', 'type'));
-        $this->assertSame(['Eventos', 'Partidas', 'Torneos'], array_column($draft->sources, 'label'));
-        $this->assertSame([['game-tables'], ['tournaments'], ['Reservas'], false], [$draft->unavailable_modules, $draft->inactive_modules, $draft->uninstalled_modules, $draft->modules_unreadable]);
+        $this->assertSame(['core.event' => 'failed', 'un-modulo-apagado.tournament' => 'missing', 'un-modulo-caido.table' => 'failed'], array_column($draft->sources, 'outcome', 'type'));
+        $this->assertSame(['Eventos', 'Torneos', 'Partidas'], array_column($draft->sources, 'label'));
+        $this->assertSame([['un-modulo-caido'], ['un-modulo-apagado'], ['Reservas'], false], [$draft->unavailable_modules, $draft->inactive_modules, $draft->uninstalled_modules, $draft->modules_unreadable]);
     }
 
     public function test_members_are_asked_in_batches_and_people_nobody_knows_about_are_no_data(): void
