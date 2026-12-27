@@ -6,7 +6,6 @@ namespace Modules\ActivityReport\Domain\Closing;
 
 use DateTimeImmutable;
 use Modules\ActivityReport\Domain\Entities\ActivityReport;
-use Modules\ActivityReport\Domain\Review\Edition;
 use Modules\ActivityReport\Domain\Review\ReviewedActivity;
 use Modules\ActivityReport\Domain\Review\ReviewedReport;
 use Modules\ActivityReport\Domain\Texts\BoardTexts;
@@ -51,7 +50,7 @@ final readonly class ClosingProspect
             ])),
             ClosingBlocker::ofPeriods($reviewed->period, $report->period) ?? match (true) {
                 $isOver && $reviewed->generatedAt < $end => ClosingBlocker::GeneratedBeforeTheEnd,
-                array_any(Edition::cases(), static fn (Edition $edition): bool => $reviewed->totals($edition)->outdated) => ClosingBlocker::Outdated,
+                $reviewed->isOutdated() => ClosingBlocker::Outdated,
                 default => null,
             },
             $reviewed,

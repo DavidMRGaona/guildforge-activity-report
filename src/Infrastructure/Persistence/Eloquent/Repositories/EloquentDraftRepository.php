@@ -6,7 +6,6 @@ namespace Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Repositorie
 
 use App\Domain\Authorization\Enums\MemberHistoryGap;
 use DateTimeImmutable;
-use Illuminate\Database\Query\Builder;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
 use Modules\ActivityReport\Domain\Draft\ActivityKey;
@@ -168,17 +167,25 @@ final readonly class EloquentDraftRepository implements DraftRepositoryInterface
         foreach (array_chunk($gone, self::ROWS_AT_ONCE) as $some) {
             ActivityReportActivityModel::query()->where('report_id', $reportId)->whereKey($some)->delete();
         }
+    }
 
-        // The players of one that nobody shows any more, whose name would stay behind
-        ActivityReportCampaignModel::query()
-            ->where('report_id', $reportId)
-            ->whereNotExists(static fn (Builder $sessions): Builder => $sessions
-                ->selectRaw('1')
-                ->from('activity_report_activities')
-                ->whereColumn('activity_report_activities.report_id', 'activity_report_campaigns.report_id')
-                ->whereColumn('activity_report_activities.source', 'activity_report_campaigns.source')
-                ->whereColumn('activity_report_activities.campaign_id', 'activity_report_campaigns.campaign_id'))
-            ->delete();
+    public function forgetWhatTheWebWrote(ReviewedReport $report): void
+    {
+        foreach ($report->idsWhere(static fn (ReviewedActivity $activity): bool => $activity->review->remembersWhatTheWebWrote()) as $id) {
+            $review = $report->activity($id)?->review;
+
+            if ($review instanceof BoardReview) {
+                $this->writeSeen($id, $review->forgettingWhatTheWebWrote());
+            }
+        }
+    }
+
+    /**
+     * Not even its date of change: the board said nothing
+     */
+    private function writeSeen(string $activityId, BoardReview $review): void
+    {
+        ActivityReportReviewModel::query()->whereKey($activityId)->toBase()->update(['seen' => json_encode($review->seen, JSON_THROW_ON_ERROR)]);
     }
 
     private function writeReview(string $activityId, BoardReview $review): void
@@ -263,7 +270,7 @@ final readonly class EloquentDraftRepository implements DraftRepositoryInterface
 
         // The only thing of a review a generation writes, and it is not what the board says
         foreach ($draft->forgotten as $key => $review) {
-            ActivityReportReviewModel::query()->whereKey($ids[$key])->toBase()->update(['seen' => json_encode($review->seen, JSON_THROW_ON_ERROR)]);
+            $this->writeSeen($ids[$key], $review);
         }
     }
 

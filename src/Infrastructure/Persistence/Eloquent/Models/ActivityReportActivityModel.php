@@ -57,6 +57,7 @@ use Modules\ActivityReport\Domain\Draft\AttendanceNotice;
  * @property int $volunteers_guests
  * @property array<string, array<string, int>>|null $counted
  * @property bool $was_counted
+ * @property bool $is_told_gone
  * @property bool $is_replaced
  * @property bool $has_escaped
  * @property-read ActivityReportActivityModel|null $parent
@@ -132,6 +133,7 @@ final class ActivityReportActivityModel extends Model
             'volunteers_guests' => 'integer',
             'counted' => 'array',
             'was_counted' => 'boolean',
+            'is_told_gone' => 'boolean',
             'is_replaced' => 'boolean',
             'has_escaped' => 'boolean',
         ];

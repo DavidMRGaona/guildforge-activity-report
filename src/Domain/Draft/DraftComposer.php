@@ -43,7 +43,7 @@ final readonly class DraftComposer
         }
 
         $stayed = $this->stayed($web, $earlier, $read, $reviews);
-        $forgotten = array_filter($stayed, fn (ReportActivity $activity, string $key): bool => $this->isForgotten($web, $activity, $reviews[$key] ?? null), ARRAY_FILTER_USE_BOTH);
+        $forgotten = array_filter($stayed, static fn (ReportActivity $activity, string $key): bool => $activity->isToldGone && ($reviews[$key] ?? null)?->isKept !== true, ARRAY_FILTER_USE_BOTH);
         foreach ($forgotten as $key => $activity) {
             $stayed[$key] = $activity->withFacts($activity->facts->withoutPlace());
         }
@@ -89,6 +89,7 @@ final readonly class DraftComposer
                 },
                 isset($counting[$key]) ? $arrangement->parentOf($activity->facts->key) : null,
                 $activity->isReplaced,
+                isToldGone: $activity->isToldGone,
             );
         }
 
@@ -111,10 +112,9 @@ final readonly class DraftComposer
             $distinct,
             $this->contributions($reviewed),
             $this->upcoming($web, $reviewed),
-            array_filter(
-                array_map(static fn (BoardReview $review): BoardReview => $review->forgettingWhatTheWebWrote(), array_intersect_key($reviews, $forgotten)),
-                static fn (BoardReview $review, string $key): bool => $review->seen !== $reviews[$key]->seen,
-                ARRAY_FILTER_USE_BOTH,
+            array_map(
+                static fn (BoardReview $review): BoardReview => $review->forgettingWhatTheWebWrote(),
+                array_filter(array_intersect_key($reviews, $forgotten), static fn (BoardReview $review): bool => $review->remembersWhatTheWebWrote()),
             ),
         );
     }
@@ -154,22 +154,15 @@ final readonly class DraftComposer
                 default => ActivityState::Kept,
             };
 
-            $stayed[$key] = $activity->become($state)->replaced($state === ActivityState::Gone
-                && ($web->givesAsAnotherKind($activity->facts->key) || ($activity->isReplaced && ! $web->answeredOfAnotherKind($activity->facts->key))));
+            $isGivenOtherwise = $state === ActivityState::Gone && $web->givesAsAnotherKind($activity->facts->key);
+
+            $stayed[$key] = $activity->become($state)
+                ->replaced($isGivenOtherwise || ($state === ActivityState::Gone && $activity->isReplaced && ! $web->answeredOfAnotherKind($activity->facts->key)))
+                // One that was gone already waits for its source to answer: a reading that fails erases nothing
+                ->toldGone($isGivenOtherwise || ($state === ActivityState::Gone && $inPeriod && $web->answered($activity->facts->key->source)));
         }
 
         return $stayed;
-    }
-
-    /**
-     * Only when the web says now that it is gone, or gives it as something else. One that was gone already
-     * waits for its source to answer: a reading that fails erases nothing.
-     */
-    private function isForgotten(WebReading $web, ReportActivity $activity, ?BoardReview $review): bool
-    {
-        return $activity->state === ActivityState::Gone
-            && $review?->isKept !== true
-            && (($web->covers($activity->facts->startsAt) && $web->answered($activity->facts->key->source)) || $web->givesAsAnotherKind($activity->facts->key));
     }
 
     /**

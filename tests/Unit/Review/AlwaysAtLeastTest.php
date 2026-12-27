@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\ActivityReport\Tests\Unit\Review;
 
+use Modules\ActivityReport\Domain\Draft\ActivityState;
 use Modules\ActivityReport\Domain\Draft\Draft;
 use Modules\ActivityReport\Domain\Draft\People;
 use Modules\ActivityReport\Domain\Draft\ReadActivity;
@@ -13,6 +14,7 @@ use Modules\ActivityReport\Domain\Review\BoardReview;
 use Modules\ActivityReport\Domain\Review\Corrections;
 use Modules\ActivityReport\Domain\Review\Edition;
 use Modules\ActivityReport\Domain\Review\ReviewedActivity;
+use Modules\ActivityReport\Domain\Review\ReviewedReport;
 use Modules\ActivityReport\Tests\Support\BuildsWebActivities;
 use PHPUnit\Framework\TestCase;
 use Random\Engine\Mt19937;
@@ -90,7 +92,7 @@ final class AlwaysAtLeastTest extends TestCase
      */
     public function test_deleting_what_is_gone_changes_nothing_that_is_told(): void
     {
-        $seen = ['deleted' => 0, 'inherited' => 0, 'let go since' => 0];
+        $seen = ['deleted' => 0, 'inherited' => 0, 'changed since' => 0, 'unread' => 0];
 
         for ($seed = 1; $seed <= 1500; $seed++) {
             $this->random = new Randomizer(new Mt19937($seed));
@@ -101,13 +103,21 @@ final class AlwaysAtLeastTest extends TestCase
             $answered = $this->maybe(4) ? [self::GAMES] : [self::EVENTS, self::GAMES];
             $draft = $this->compose(array_values(array_filter($read, static fn (ReadActivity $activity): bool => in_array($activity->facts->key->source, $answered, true))), before: $this->compose($web, reviews: $reviews), answered: $answered, reviews: $reviews);
 
+            // Generated once more, and nobody can tell of some of what was gone
+            if ($this->maybe(3)) {
+                $left = $this->maybe(2) ? self::EVENTS : self::GAMES;
+                $draft = $this->compose(array_values(array_filter($read, static fn (ReadActivity $activity): bool => $activity->facts->key->source === $left)), before: $draft, answered: [$left], reviews: $reviews);
+                $seen['unread'] += array_any($draft->activities, static fn (ReportActivity $activity): bool => $activity->state === ActivityState::Gone && ! $activity->isToldGone) ? 1 : 0;
+            }
+
             foreach ([$reviews, $since] as $said) {
-                if (array_any(Edition::cases(), fn (Edition $edition): bool => $this->totals($draft, $said, $edition)->outdated)) {
+                $before = $this->reviewed($draft, $said);
+
+                if (new ReviewedReport($before, distinct: $draft->distinct)->isOutdated()) {
                     // It has to be generated again before it is closed
                     continue;
                 }
 
-                $before = $this->reviewed($draft, $said);
                 $stay = array_filter($before->activities, static fn (ReviewedActivity $activity): bool => ! $activity->goesOnClosing());
                 $inherited = $before->inherited();
                 $left = new Draft(
@@ -126,11 +136,11 @@ final class AlwaysAtLeastTest extends TestCase
 
                 $seen['deleted'] += count($stay) < count($before->activities) ? 1 : 0;
                 $seen['inherited'] += $inherited === [] ? 0 : 1;
-                $seen['let go since'] += $said === $since && count($stay) < count($before->activities) ? 1 : 0;
+                $seen['changed since'] += $said === $since && count($stay) < count($before->activities) ? 1 : 0;
             }
         }
 
-        foreach (['deleted' => 500, 'inherited' => 40, 'let go since' => 15] as $what => $times) {
+        foreach (['deleted' => 500, 'inherited' => 40, 'changed since' => 10, 'unread' => 200] as $what => $times) {
             $this->assertGreaterThanOrEqual($times, $seen[$what], $what);
         }
     }

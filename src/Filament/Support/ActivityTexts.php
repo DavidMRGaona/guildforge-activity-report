@@ -136,7 +136,15 @@ final class ActivityTexts
 
         if ($activity->web->state !== ActivityState::Current && ! $activity->isKept()) {
             $why = $activity->isReplaced ? 'replaced' : $activity->web->state->value;
-            $notices[] = self::notice($why).($activity->goesOnClosing() && ! $isFinal ? ' '.self::notice($why.'_goes') : '');
+            $notices[] = implode(' ', array_filter([
+                self::notice($why),
+                match (true) {
+                    // Closed, nothing more happens to it
+                    $isFinal || $activity->web->state !== ActivityState::Gone => null,
+                    $activity->goesOnClosing() => self::notice($why.'_goes'),
+                    default => self::notice('gone_unchecked'),
+                },
+            ]));
         }
 
         if ($activity->hasUnusedInput() && ! $isFinal) {

@@ -90,6 +90,7 @@ final class ActivityRows
                 isReplaced: $row->is_replaced,
                 hasEscaped: $row->has_escaped,
                 wasCounted: $row->was_counted,
+                isToldGone: $row->is_told_gone,
             );
         })->all());
     }
@@ -172,6 +173,7 @@ final class ActivityRows
             'volunteers_own' => $activity->volunteers->own,
             'volunteers_guests' => $activity->volunteers->guests,
             'was_counted' => $activity->wasCounted,
+            'is_told_gone' => $activity->isToldGone,
             'is_replaced' => $activity->isReplaced,
             'has_escaped' => $activity->hasEscaped,
         ];

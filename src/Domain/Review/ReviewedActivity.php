@@ -89,12 +89,12 @@ final readonly class ReviewedActivity
     }
 
     /**
-     * Whether closing the report deletes it: the web no longer gives it, and the board does not keep it or
-     * another row tells the same thing
+     * Whether closing the report deletes it: the last generation was told that it is gone, and the board does
+     * not keep it or another row tells the same thing. The place is forgotten by the same rule.
      */
     public function goesOnClosing(): bool
     {
-        return $this->web->state === ActivityState::Gone && ! $this->counts;
+        return $this->web->isToldGone && ! $this->counts;
     }
 
     /**

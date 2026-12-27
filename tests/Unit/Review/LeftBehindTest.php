@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Modules\ActivityReport\Tests\Unit\Review;
 
 use App\Domain\PeriodActivities\PeriodActivityKind;
+use Modules\ActivityReport\Domain\Draft\ActivityState;
 use Modules\ActivityReport\Domain\Draft\Draft;
 use Modules\ActivityReport\Domain\Draft\People;
 use Modules\ActivityReport\Domain\Review\BoardReview;
@@ -51,6 +52,42 @@ final class LeftBehindTest extends TestCase
 
         $out = $this->compose([], before: $this->compose([$this->game('g', new People(['a']), day: '2026-05-20')]), until: '2026-05-01');
         $this->assertSame([], $this->going($out, []));
+    }
+
+    /**
+     * The same rule as the place: only what the last generation was told
+     */
+    public function test_what_the_last_generation_was_not_told_stays_gone_and_does_not_go(): void
+    {
+        $gone = $this->compose([], before: $this->compose([$this->game('g', new People(['a']), day: '2026-05-20')]));
+        $this->assertSame([self::GAMES.' g'], $this->going($gone, []));
+
+        foreach ([
+            'nobody answered' => $this->compose([], before: $gone, answered: []),
+            'only the others' => $this->compose([], before: $gone, answered: [self::EVENTS, self::SESSIONS]),
+            'out of the period' => $this->compose([], before: $gone, until: '2026-05-01'),
+        ] as $why => $draft) {
+            $this->assertSame(ActivityState::Gone, $this->find($draft, 'g')->state, $why);
+            $this->assertSame([], $this->going($draft, []), $why);
+            $this->assertSame([self::GAMES.' g'], $this->going($this->compose([], before: $draft), []), $why);
+        }
+
+        // Its own source fails, and another one of its module gives it
+        $session = $this->compose([$this->campaignSession('g', new People(['a']), 'c1')], before: $gone, answered: [self::SESSIONS]);
+        $this->assertSame([self::GAMES.' g'], $this->going($session, []));
+        $this->assertSame([], $this->going($this->compose([], before: $session, answered: []), []));
+    }
+
+    public function test_what_an_event_that_stays_keeps_out_is_still_its_own(): void
+    {
+        $game = $this->game('g', new People(['a']), event: 'e');
+        $reviews = [self::EVENTS.' e' => new BoardReview(isHidden: true)];
+        $gone = $this->compose([$game], before: $this->compose([$this->event('e', new People(['a'])), $game], reviews: $reviews), reviews: $reviews);
+        $this->assertCount(1, $this->reviewed($gone, $reviews)->inherited());
+
+        $unread = $this->compose([$game], before: $gone, answered: [self::GAMES], reviews: $reviews);
+        $this->assertSame([], $this->reviewed($unread, $reviews)->inherited());
+        $this->assertTrue($this->reviewed($unread, $reviews)->activities[self::GAMES.' g']->isHidden);
     }
 
     /**

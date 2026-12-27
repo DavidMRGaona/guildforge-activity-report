@@ -11,8 +11,10 @@ use Filament\Forms\Components\Hidden;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Components\Callout;
 use Filament\Schemas\Components\Component;
+use Filament\Schemas\Components\Html;
 use Filament\Schemas\Components\UnorderedList;
 use Filament\Support\Enums\Width;
+use Illuminate\Support\HtmlString;
 use Modules\ActivityReport\Application\Services\ReportClosingServiceInterface;
 use Modules\ActivityReport\Domain\Closing\ClosingBlocker;
 use Modules\ActivityReport\Domain\Enums\ReportStatus;
@@ -119,21 +121,39 @@ final class ClosingActions
             return [];
         }
 
-        $names = DraftTexts::names(array_map(static fn (ReviewedActivity $activity): string => $activity->facts->title, $going));
-        $isAnyReplaced = array_any($going, static fn (ReviewedActivity $activity): bool => $activity->isReplaced);
+        $isAny = static fn (Closure $passes): bool => array_any($going, $passes);
 
         return [
             Callout::make(DraftTexts::choice('closing.deletion', count($going)))
-                ->description(ActivityTexts::wrapped(implode(' ', array_filter([
-                    DraftTexts::choice('closing.deletion_help', count($going), ['activities' => $names]),
-                    $isAnyReplaced ? self::text('deletion_replaced') : null,
-                    array_any($going, static fn (ReviewedActivity $activity): bool => $activity->canBeKept()) ? self::text('deletion_keep') : null,
-                ]))))
+                ->description(implode(' ', array_filter([
+                    DraftTexts::choice('closing.deletion_help', count($going)),
+                    $isAny(static fn (ReviewedActivity $activity): bool => $activity->isReplaced) ? self::text('deletion_replaced') : null,
+                    $isAny(static fn (ReviewedActivity $activity): bool => $activity->review->holdsBack()) ? self::text('deletion_held_back') : null,
+                    $isAny(static fn (ReviewedActivity $activity): bool => $activity->canBeKept()) ? self::text('deletion_keep') : null,
+                ])))
                 // Not `danger()`, which a screen reader is told as an error
                 ->icon('heroicon-o-trash')
                 ->warning(),
+            Html::make(self::named($going)),
             self::confirmation('deletion_confirmation'),
         ];
+    }
+
+    /**
+     * Every one, since none can be recovered, with its day to tell two of the same name. Many scroll in their
+     * own box, with the keyboard too, and the box to tick stays at hand.
+     *
+     * @param  list<ReviewedActivity>  $activities
+     */
+    private static function named(array $activities): HtmlString
+    {
+        usort($activities, static fn (ReviewedActivity $a, ReviewedActivity $b): int => $a->facts->startsAt <=> $b->facts->startsAt);
+        $items = array_map(static fn (ReviewedActivity $activity): string => '<li>'.e($activity->facts->title.' ('.DraftTexts::moment($activity->facts->startsAt).')').'</li>', $activities);
+
+        return new HtmlString(
+            '<div role="region" tabindex="0" aria-label="'.e(self::text('deletion_list')).'" style="max-height: 14rem; overflow-y: auto; overflow-wrap: anywhere">'
+            .'<ul style="list-style: disc; padding-inline-start: 1.25rem; font-size: 0.875rem; line-height: 1.5">'.implode('', $items).'</ul></div>',
+        );
     }
 
     private static function confirmation(string $label): Checkbox

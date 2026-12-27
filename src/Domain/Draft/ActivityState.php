@@ -7,7 +7,7 @@ namespace Modules\ActivityReport\Domain\Draft;
 /**
  * What became of an activity of the report the last time it was generated. Stored: values never
  * change. A regeneration never deletes one; whoever reads the report sees why it does not count. Closing the
- * report deletes the ones that are gone and the board does not keep.
+ * report deletes the ones the last generation was told that are gone and the board does not keep.
  */
 enum ActivityState: string
 {

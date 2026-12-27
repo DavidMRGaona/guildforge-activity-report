@@ -14,8 +14,11 @@ use Modules\ActivityReport\Application\DTOs\ActivityReviewDTO;
 use Modules\ActivityReport\Application\Services\ActivityReviewServiceInterface;
 use Modules\ActivityReport\Application\Services\EditionContentsServiceInterface;
 use Modules\ActivityReport\Application\Services\ReportClosingServiceInterface;
+use Modules\ActivityReport\Domain\Closing\ClosingBlocker;
+use Modules\ActivityReport\Domain\Draft\ActivityState;
 use Modules\ActivityReport\Domain\Exceptions\ReportChangedException;
 use Modules\ActivityReport\Domain\Exceptions\ReportNotReadyException;
+use Modules\ActivityReport\Domain\Review\CorrectedField;
 use Modules\ActivityReport\Domain\Review\Corrections;
 use Modules\ActivityReport\Domain\Review\Edition;
 use Modules\ActivityReport\Domain\Review\ReviewedActivity;
@@ -122,6 +125,64 @@ final class LeftBehindOnClosingTest extends ModuleTestCase
     }
 
     /**
+     * It was hidden and corrected, and is on the website again: nobody could tell, since its source failed
+     */
+    public function test_what_could_not_be_read_the_last_time_is_not_deleted(): void
+    {
+        $game = $this->webGame('g', 'Partida', [$this->account()], place: 'Local');
+        $this->games([$game]);
+        $report = $this->generate($this->report('2026'));
+        $this->correct($report, 'g', new Corrections('Lo de la junta'));
+        $this->hide($report, 'g');
+        $this->games([]);
+        $report = $this->generate($report);
+        $this->assertCount(1, $this->closing()->prospect($report->id)->going());
+
+        $this->web->failed('game-tables.table', 'Partidas');
+        $report = $this->generate($report);
+        $this->assertSame([], $this->closing()->prospect($report->id)->going());
+        $before = $this->editions($report);
+        $this->close($report);
+        $this->assertSame([ActivityState::Gone, 'Lo de la junta', true], [$this->stored($report, 'g')->state, $this->stored($report, 'g')->review?->title, $this->stored($report, 'g')->review?->is_hidden]);
+        $this->assertSame($before, $this->editions($report));
+
+        // Reopened and read, it is still as the board left it
+        $this->closing()->reopen($report->id);
+        $this->games([$game]);
+        $this->assertSame([ActivityState::Current, true], [$this->stored($this->generate($report), 'g')->state, $this->activity($report, 'g')->isHidden]);
+    }
+
+    /**
+     * It changed on the website after the board corrected it, so the old text is nowhere but here
+     */
+    public function test_closing_erases_what_the_web_said_when_it_was_corrected(): void
+    {
+        $this->games([$this->webGame('g', 'En casa de Ana', [$this->account()], place: 'Calle Mayor 3'), $this->webGame('other')]);
+        $report = $this->generate($this->report('2026'));
+        $this->correct($report, 'g', new Corrections('Una partida', 'Un local', volunteers: 2));
+        $this->correct($report, 'other', new Corrections(volunteers: 1));
+        $this->games([$this->webGame('g', 'Partida', [$this->account()], place: 'Local'), $this->webGame('other')]);
+        $this->travel(1)->hours();
+        $report = $this->generate($report);
+        $review = $this->activity($report, 'g')->review;
+        $this->assertSame([CorrectedField::Title, CorrectedField::Place], $review->changedOnTheWeb($this->activity($report, 'g')->web));
+        $rows = static fn (): array => DB::table('activity_report_reviews')->orderBy('activity_id')->get(['activity_id', 'title', 'place', 'volunteers', 'revision', 'updated_at'])->toArray();
+        $before = [$rows(), $this->editions($report)];
+        $this->travel(1)->hours();
+
+        $this->close($report);
+
+        foreach (['En casa de Ana', 'Calle Mayor 3'] as $text) {
+            $this->assertStringNotContainsString($text, $this->everything());
+        }
+        $this->assertSame([['volunteers' => 0], ['volunteers' => 0]], [$this->stored($report, 'g')->review?->seen, $this->stored($report, 'other')->review?->seen]);
+        $this->assertEquals($before, [$rows(), $this->editions($report)]);
+
+        $this->closing()->reopen($report->id);
+        $this->assertSame([], $this->activity($report, 'g')->review->changedOnTheWeb($this->activity($report, 'g')->web));
+    }
+
+    /**
      * The paper and the sheet are drawn from this and nothing else
      */
     public function test_both_editions_say_the_same_before_and_after(): void
@@ -184,9 +245,9 @@ final class LeftBehindOnClosingTest extends ModuleTestCase
     }
 
     /**
-     * Nobody knows how many played it, so letting go of it asks for no generation, and its campaign has nothing
+     * Nobody knows how many played it, so no figure asks for it: whatever it was part of still tells it
      */
-    public function test_the_campaign_of_a_session_let_go_leaves_no_name_behind(): void
+    public function test_one_let_go_since_it_was_generated_needs_another_generation(): void
     {
         $session = new PeriodActivityDTO('s', PeriodActivityKind::CampaignSession, 'Sesión uno', $this->at('2026-04-10 18:00'), null, ActivityAttendanceDTO::unknown(), null, campaign: new ActivityCampaignDTO('c1', 'La campaña de Ana'));
         $this->web->read('game-tables.campaign_session', 'Sesiones', [$session, $this->webSession('other', 'Otra', [], new ActivityCampaignDTO('c2', 'La Marca del Este'))]);
@@ -197,8 +258,12 @@ final class LeftBehindOnClosingTest extends ModuleTestCase
         $report = $this->generate($report);
         $this->keep($report, 's', false);
         $this->assertDatabaseHas('activity_report_campaigns', ['title' => 'La campaña de Ana']);
-        $before = $this->editions($report);
+        $this->assertFalse($this->review()->report($report->id)->totals(Edition::Members)->outdated);
+        $this->assertSame(ClosingBlocker::Outdated, $this->closing()->prospect($report->id)->blocker);
+        $this->assertRefused(ReportNotReadyException::class, fn () => $this->close($report));
 
+        $report = $this->generate($report);
+        $before = $this->editions($report);
         $this->close($report);
 
         $this->assertStringNotContainsString('La campaña de Ana', $this->everything());

@@ -469,6 +469,15 @@ final class ReviewActivitiesTest extends ModuleTestCase
         $page->mountAction(TestAction::make(ReviewActions::CORRECT)->table($this->stored($report, 'here')))
             ->assertMountedActionModalSee('En la web: No se sabe.')
             ->assertMountedActionModalDontSee('no se guarda dónde fue');
+
+        // One that was kept already when it went again still has it
+        $this->web->read('game-tables.table', 'Partidas', [$this->webGame('g', 'Uno', [$this->account()], place: 'Ludoteca')]);
+        $report = $this->generate($report);
+        $this->web->read('game-tables.table', 'Partidas', []);
+        $report = $this->generate($report);
+        $this->activities($report)->set('activeTab', 'games')->mountAction(TestAction::make(ReviewActions::CORRECT)->table($gone->refresh()))
+            ->assertMountedActionModalSee('En la web: Ludoteca.')
+            ->assertMountedActionModalDontSee('no se guarda dónde fue');
     }
 
     public function test_the_filters_look_among_all_of_them(): void

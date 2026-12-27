@@ -388,6 +388,10 @@ final class DraftRegenerationTest extends TestCase
         $failed = $this->compose([], before: $kept, answered: []);
         $this->assertSame([ActivityState::Gone, 'Casa de Ana'], [$this->find($failed, 'g')->state, $this->find($failed, 'g')->facts->place]);
 
+        // Nor what its source is not asked about: it answers of other days
+        $shorter = $this->compose([], before: $this->compose([], before: $this->compose([$this->at('Casa de Ana', $this->game('g', new People(['a']), day: '2026-05-20'))]), reviews: [self::GAMES.' g' => new BoardReview(isKept: true)]), until: '2026-05-01');
+        $this->assertSame([ActivityState::Gone, 'Casa de Ana'], [$this->find($shorter, 'g')->state, $this->find($shorter, 'g')->facts->place]);
+
         $this->assertNull($this->find($this->compose([], before: $failed), 'g')->facts->place);
     }
 

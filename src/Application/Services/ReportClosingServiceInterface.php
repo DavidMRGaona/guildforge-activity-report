@@ -24,8 +24,8 @@ interface ReportClosingServiceInterface
     public function prospect(string $reportId): ClosingProspect;
 
     /**
-     * Deletes for good what the web no longer gives and the board does not keep, which adds nothing to the
-     * report: `ClosingProspect::going()`
+     * Deletes for good what the last generation was told that is gone and the board does not keep, which adds
+     * nothing to the report (`ClosingProspect::going()`), and the texts of the web kept next to a correction
      *
      * @param  string  $version  of the prospect whoever closes it had in front
      *

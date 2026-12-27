@@ -94,6 +94,16 @@ final readonly class ReviewedReport
         return $reviews;
     }
 
+    /**
+     * Whether it has to be generated again because of what the board changed since: something its figures
+     * need, or an activity it stopped keeping, which the event it was part of still counted then
+     */
+    public function isOutdated(): bool
+    {
+        return array_any(Edition::cases(), fn (Edition $edition): bool => $this->totals($edition)->outdated)
+            || array_any($this->draft->activities, static fn (ReviewedActivity $activity): bool => $activity->goesOnClosing() && $activity->web->wasCounted);
+    }
+
     public function totals(Edition $edition): EditionTotals
     {
         return $this->draft->totals($edition, $this->distinct[$edition->value] ?? new DistinctFigures);

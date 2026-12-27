@@ -37,8 +37,14 @@ interface ReviewRepositoryInterface
     public function deleteByHand(string $reportId, string $activityId): void;
 
     /**
-     * For good, with what the board said of them: the ones that are gone and nobody keeps, of the report as it
+     * For good, with what the board said of them: the ones that go on closing (ReviewedActivity::goesOnClosing), of the report as it
      * was read under the same lock. Nothing it tells changes.
      */
     public function deleteGone(string $reportId, ReviewedReport $report): void;
+
+    /**
+     * Takes out of `seen` the texts of the web: they are only to tell the board that something changed, and
+     * nothing is told of a closed report. What the board says stays, with its version and its date.
+     */
+    public function forgetWhatTheWebWrote(ReviewedReport $report): void;
 }

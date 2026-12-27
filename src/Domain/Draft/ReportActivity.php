@@ -9,7 +9,9 @@ namespace Modules\ActivityReport\Domain\Draft;
  * another one (`parent`) it is shown there and adds nothing to the totals. `isReplaced` when the web gave it
  * as something else the last time that was known, and `hasEscaped` when the board had hidden it, or taken it
  * out of an edition, with the one it was within, and it came out of there since. `wasCounted` when it was
- * one of the report the last time it was generated, so the figures of its event were worked out with it.
+ * one of the report the last time it was generated, so the figures of its event were worked out with it. `isToldGone`
+ * when the last generation was told that the web no longer gives it as this, and it is not that it was gone
+ * already and nobody could tell: only then is anything of it erased, its place and later its row.
  */
 final readonly class ReportActivity
 {
@@ -22,6 +24,7 @@ final readonly class ReportActivity
         public bool $isReplaced = false,
         public bool $hasEscaped = false,
         public bool $wasCounted = false,
+        public bool $isToldGone = false,
     ) {}
 
     /**
@@ -45,6 +48,11 @@ final readonly class ReportActivity
     public function replaced(bool $isReplaced): self
     {
         return clone ($this, ['isReplaced' => $isReplaced]);
+    }
+
+    public function toldGone(bool $isToldGone): self
+    {
+        return clone ($this, ['isToldGone' => $isToldGone]);
     }
 
     public function counted(bool $wasCounted): self

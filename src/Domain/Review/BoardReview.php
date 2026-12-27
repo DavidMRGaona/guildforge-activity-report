@@ -14,6 +14,9 @@ use Modules\ActivityReport\Domain\Draft\ReportActivity;
  */
 final readonly class BoardReview
 {
+    /** The free texts among the corrected fields */
+    private const array WRITTEN_ON_THE_WEB = [CorrectedField::Title->value => true, CorrectedField::Place->value => true];
+
     /**
      * @param  array<string, mixed>  $seen  by CorrectedField
      */
@@ -72,12 +75,17 @@ final readonly class BoardReview
     }
 
     /**
-     * Without the texts of the web, which are a copy of what is no longer there. No other version of it: the
+     * Without the texts of the web, which are a copy of what it said when the board corrected them. No other version of it: the
      * board says the same.
      */
     public function forgettingWhatTheWebWrote(): self
     {
-        return clone ($this, ['seen' => array_diff_key($this->seen, [CorrectedField::Title->value => true, CorrectedField::Place->value => true])]);
+        return clone ($this, ['seen' => array_diff_key($this->seen, self::WRITTEN_ON_THE_WEB)]);
+    }
+
+    public function remembersWhatTheWebWrote(): bool
+    {
+        return array_intersect_key($this->seen, self::WRITTEN_ON_THE_WEB) !== [];
     }
 
     public function placed(Placement $placement): self
@@ -94,12 +102,19 @@ final readonly class BoardReview
     }
 
     /**
+     * Whether it keeps the activity out of any edition
+     */
+    public function holdsBack(): bool
+    {
+        return $this->isHidden || ! $this->inExternal || ! $this->inMembers;
+    }
+
+    /**
      * Whether something would be lost if the activity were no longer shown
      */
     public function hasInput(): bool
     {
-        return $this->corrections->fields() !== [] || $this->corrections->description !== null
-            || $this->isHidden || ! $this->inExternal || ! $this->inMembers;
+        return $this->corrections->fields() !== [] || $this->corrections->description !== null || $this->holdsBack();
     }
 
     /**
