@@ -6,6 +6,10 @@ namespace Modules\ActivityReport\Tests\Feature;
 
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Modules\ActivityReport\Application\DTOs\ActivityReviewDTO;
+use Modules\ActivityReport\Application\Services\ActivityReviewServiceInterface;
+use Modules\ActivityReport\Application\Services\ReportClosingServiceInterface;
+use Modules\ActivityReport\Domain\Review\Corrections;
 use Modules\ActivityReport\Tests\Support\CreatesActivityReports;
 use Modules\ActivityReport\Tests\Support\GeneratesReports;
 use Tests\Support\Modules\ModuleTestCase;
@@ -35,11 +39,11 @@ final class PersonalDataTest extends ModuleTestCase
             'activity_report_activities.source_id' => 'The id of the event, game, session or tournament in its module',
             'activity_report_activities.state' => 'What became of the activity, from a closed list',
             'activity_report_activities.kind' => 'Event, tournament, session or game',
-            'activity_report_activities.title' => 'The public title of the activity, the one its own page shows',
-            'activity_report_activities.place' => 'Where the activity was held, as its own page shows it',
+            'activity_report_activities.title' => 'The title of the activity on the website, never read to find anybody: free text of whoever wrote it. Once it is not there it stays only for the board to know which one it is, until the report is closed',
+            'activity_report_activities.place' => 'Where the activity was held, as the website says: free text of whoever wrote it. Erased when the report is generated and the activity is no longer there, unless the board keeps it in the report',
             'activity_report_activities.event_id' => 'The id of the event it was held in',
             'activity_report_activities.campaign_id' => 'The id of the campaign it belongs to',
-            'activity_report_activities.campaign_title' => 'The public title of the campaign',
+            'activity_report_activities.campaign_title' => 'The title of the campaign on the website, kept as long as the one of its session',
             'activity_report_activities.game_system_id' => 'The id of the game system played',
             'activity_report_activities.game_system_name' => 'The name of the game system played',
             'activity_report_activities.access' => 'Who could take part, from a closed list',
@@ -47,11 +51,11 @@ final class PersonalDataTest extends ModuleTestCase
             'activity_report_activities.attendance_notice' => 'Why the attendance is not known, from a closed list',
             'activity_report_activities.attendance_modules' => 'Names of the modules that could tell the attendees of an event',
             'activity_report_activities.counted' => 'How many people the activity added to the figures of each edition',
-            'activity_report_reviews.title' => 'The title the board gives the activity over the public one',
+            'activity_report_reviews.title' => 'The title the board gives the activity over the one of the website',
             'activity_report_reviews.place' => 'Where the board says the activity was held',
             'activity_report_reviews.description' => 'What was done, in a few lines of the board: its help asks not to name anybody',
             'activity_report_reviews.access' => 'Who could take part, from a closed list',
-            'activity_report_reviews.seen' => 'What the web said of each corrected field: public titles and places, and figures',
+            'activity_report_reviews.seen' => 'What the website said of each corrected field, to tell when it changes. Its texts are erased with the place of the activity',
             'activity_report_reviews.placement' => 'Where the activity was shown, from a closed list',
             'activity_report_texts.introduction' => 'What the board says of the year: its help asks not to name anybody',
             'activity_report_texts.sections' => 'What else the board tells of the association, with its titles: its help asks not to name anybody',
@@ -60,7 +64,7 @@ final class PersonalDataTest extends ModuleTestCase
             'activity_report_campaigns.edition' => 'Which of the two editions, from a closed list',
             'activity_report_campaigns.source' => 'The type of the source of its sessions',
             'activity_report_campaigns.campaign_id' => 'The id of the campaign in its module',
-            'activity_report_campaigns.title' => 'The public title of the campaign',
+            'activity_report_campaigns.title' => 'The title of the campaign on the website, while the report has any of its sessions',
             'activity_report_drafts.membership_gaps' => 'Why who was a member some day is not known, from a closed list',
             'activity_report_drafts.members_by_age' => 'How many members there are in each of three wide age bands',
             'activity_report_drafts.members_without_age' => 'How many members have no date of birth in the register',
@@ -74,6 +78,33 @@ final class PersonalDataTest extends ModuleTestCase
         ]);
     }
 
+    /**
+     * A place is free text, and some games are held at somebody's home
+     */
+    public function test_nothing_is_left_of_what_was_taken_off_the_website(): void
+    {
+        $this->travelTo($this->at('2027-01-20 10:00'));
+        $this->fakeWeb();
+        $this->web->read('game-tables.table', 'Partidas', [$this->webGame('g', 'Partida en casa de Ana', [$this->account()], place: 'Calle Mayor 3, casa de Ana')]);
+        $report = $this->generate($this->report('2026'));
+        $id = $this->stored($report, 'g')->id;
+        $reviews = $this->app->make(ActivityReviewServiceInterface::class);
+        $reviews->correct($report->id, $id, (string) $reviews->report($report->id)->version($id), new ActivityReviewDTO(new Corrections('Una partida', 'Un local')));
+        $this->assertSame(2, substr_count($this->everythingStored(), 'Calle Mayor 3'));
+
+        $this->web->read('game-tables.table', 'Partidas', []);
+        $report = $this->generate($report);
+        $this->assertStringNotContainsString('Calle Mayor 3', $this->everythingStored());
+        // To know which one it is until somebody decides
+        $this->assertSame(1, substr_count($this->everythingStored(), 'Partida en casa de Ana'));
+
+        $closing = $this->app->make(ReportClosingServiceInterface::class);
+        $closing->close($report->id, $closing->prospect($report->id)->version);
+        foreach (['Partida en casa de Ana', 'Una partida', 'Un local'] as $text) {
+            $this->assertStringNotContainsString($text, $this->everythingStored());
+        }
+    }
+
     public function test_no_account_nor_guest_is_left_anywhere_after_generating(): void
     {
         $this->travelTo($this->at('2026-06-15 10:00'));
@@ -85,18 +116,27 @@ final class PersonalDataTest extends ModuleTestCase
 
         $this->generate($this->report('2026'));
 
-        $tables = array_filter(array_column(Schema::getTables(), 'name'), static fn (string $table): bool => str_starts_with($table, 'activity_report_'));
-        $this->assertCount(7, $tables);
-        $stored = '';
-        foreach ([...$tables, 'jobs', 'failed_jobs'] as $table) {
-            $stored .= DB::table($table)->get()->toJson();
-        }
-
+        $stored = $this->everythingStored();
         $this->assertStringContainsString('Jornadas', $stored);
         foreach ([...$accounts, 'guest1@example.com', 'Invitado'] as $somebody) {
             $this->assertStringNotContainsString($somebody, $stored);
             $this->assertStringNotContainsString(md5($somebody), $stored);
             $this->assertStringNotContainsString(hash('sha256', $somebody), $stored);
         }
+    }
+
+    /**
+     * The tables of the module and the ones of the queue
+     */
+    private function everythingStored(): string
+    {
+        $tables = array_filter(array_column(Schema::getTables(), 'name'), static fn (string $table): bool => str_starts_with($table, 'activity_report_'));
+        $this->assertCount(7, $tables);
+        $stored = '';
+        foreach ([...$tables, 'jobs', 'failed_jobs'] as $table) {
+            $stored .= DB::table($table)->get()->toJson(JSON_UNESCAPED_UNICODE);
+        }
+
+        return $stored;
     }
 }

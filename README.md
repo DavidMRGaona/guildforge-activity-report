@@ -51,9 +51,9 @@ El trabajo pregunta a cuatro contratos del core, siempre fuera de una transacci�
 
 ### Regenerar
 
-- Cada actividad se reconoce por su origen y su id en la web, y conserva su fila de una generación a otra. Regenerar solo escribe los valores de la web en `activity_report_activities`. Lo que dice la junta está en `activity_report_reviews`, que una generación lee y nunca escribe, así que no se puede pisar.
+- Cada actividad se reconoce por su origen y su id en la web, y conserva su fila de una generación a otra. Regenerar solo escribe los valores de la web en `activity_report_activities`. Lo que dice la junta está en `activity_report_reviews`, y una generación lo lee y nunca lo cambia, así que no se puede pisar. De esa tabla solo toca `seen`, la copia de lo que decía la web, para borrar los textos de lo que ya no está.
 - **Solo un origen que contesta cambia lo suyo.** Si uno falla, o su módulo está desactivado, lo que ya había se queda como estaba, sigue sumando y la memoria lo dice. Si falla la lectura de eventos, las partidas siguen dentro de los eventos que ya había.
-- Lo que un origen leído ya no da se marca y deja de sumar, sin borrarse. Si vuelve, se desmarca. Mientras su origen no conteste sigue marcado, aunque el periodo cambie. Tampoco suma lo que se aplaza a una fecha por llegar ni lo que queda fuera si se cambia el periodo. El resumen dice cuántas hay que no suman.
+- Lo que un origen leído ya no da se marca, deja de sumar y pierde el lugar (ver "Lo que ya no está en la web"). Su fila se queda hasta que se cierra la memoria. Si vuelve, se desmarca, con el lugar que diga la web. Mientras su origen no conteste sigue marcado, aunque el periodo cambie. Tampoco suma lo que se aplaza a una fecha por llegar ni lo que queda fuera si se cambia el periodo. El resumen dice cuántas hay que no suman.
 - Si no se pueden leer los participantes de un evento que ya tenía cifra, se conserva la anterior entera (total, socios, no socios y sin datos) y se avisa. Como no se guarda quiénes fueron, esas personas no se pueden añadir a las distintas, y el resumen lo dice. Con cada cifra se guardan los módulos que estaban en marcha y podían darla. Si falta uno de ellos y la lectura nueva da menos gente, también se conserva la anterior y se avisa, porque no se puede saber si es por el módulo o porque alguien se retiró. Si da la misma o más, vale la nueva. Uno que siempre ha estado desactivado no cambia nada. Lo mismo con las cifras de socios de la asociación, mientras el periodo sea el mismo.
 
 - **La vida interna sigue otra regla**, porque no son filas que repasar sino cifras del periodo entero:
@@ -105,7 +105,22 @@ En la página de la memoria, la tabla de actividades tiene una pestaña por secc
 
 ### Lo que ya no está en la web
 
-- "Mantener en la memoria" hace que vuelva a sumar con lo último que se supo, y "Dejar de mantener" lo deshace. Regenerar respeta lo elegido. Si era de un evento que está en la memoria, vuelve dentro de él.
+El título y el lugar son textos libres, y en las partidas los escribe cualquiera con cuenta: un lugar puede ser la casa de alguien. Por eso no se quedan para siempre cuando la actividad se borra, se oculta o se cancela en la web:
+
+| Cuándo | Qué se borra | Qué se queda |
+|---|---|---|
+| Al regenerar, si su origen contesta y ya no la da, o la da como otro tipo de actividad | El lugar que daba la web, y el lugar y el título que daba cuando la junta la corrigió (`seen`) | El título, para que la junta sepa cuál es y decida. El de su campaña y las cifras, por si se mantiene. Lo que escribió la junta |
+| Al cerrar la memoria | La fila entera, con todo lo que se escribió de ella | Nada |
+
+- **No se borra nada** de lo que la junta mantiene, de lo que no se ha podido leer, de lo aplazado, de lo que queda fuera del periodo ni de lo añadido a mano. **Un fallo de lectura nunca borra**: lo que ya estaba marcado espera a que su origen conteste.
+- El título de la campaña se queda porque la junta no puede escribirlo: si mantiene una sesión, la campaña saldría sin su nombre.
+- **Al cerrar**, el diálogo dice cuántas se van a borrar y cuáles, y pide marcar una casilla. Si no hay ninguna, no dice nada. Se borran en la misma transacción que cierra, y solo las que decía el diálogo: si alguien cambia algo mientras tanto, no se cierra ni se borra.
+- Borrarlas no cambia ninguna cifra ni nada de lo que se imprime o se descarga, porque ya no sumaban. **Lo elegido para un evento que se borra pasa a lo que tenía dentro**: si estaba oculto, o solo salía en una edición, sus partidas siguen igual.
+- Al reabrir la memoria no vuelven. Si la web las da otra vez y se regenera, entran como nuevas, sin lo que se hubiera escrito de ellas y sin ocultar.
+- Lo que sale en una memoria cerrada se conserva, con su lugar, aunque después desaparezca de la web: es el documento de la asociación.
+- Una memoria de antes de esta regla no se toca sola: lo que tenga se borra al regenerarla o al cerrarla.
+
+- "Mantener en la memoria" hace que vuelva a sumar con lo último que se supo, y "Dejar de mantener" lo deshace. Vuelve sin el lugar que daba la web, que se borró al regenerar, y la junta puede escribirlo en "Corregir". Si ya se mantenía de antes, porque había vuelto y se ha vuelto a ir, el lugar no se toca. Regenerar respeta lo elegido. Si era de un evento que está en la memoria, vuelve dentro de él.
 - **Mantener una partida de un evento que sigue en la memoria no suma nada**: suma la cifra del evento. Si a la web le faltan ahora sus asistentes, hay que corregir el evento.
 - Un evento que se mantiene, también si se borró, vuelve con lo que tenía dentro y su gente cuenta una vez. Conserva sus voluntarios. Si lo que tenía dentro ya no los da todos, son un mínimo.
 - **"Mantener" no caduca.** Si la actividad vuelve a la web, vale lo que diga la web. Si después se cancela, se sigue manteniendo hasta que se pulse "Dejar de mantener".
@@ -155,7 +170,8 @@ Cada cambio lleva la versión de la actividad que se tenía delante. Si otra per
   - El periodo ya ha acabado y la última generación es anterior a su final, así que puede faltar lo que se hizo después. El final es la medianoche del último día en la zona horaria del sitio.
   - Hay que regenerarla por algo que cambió la junta. Las personas distintas quedarían congeladas en un mínimo más bajo que el real.
 - **El resto solo se avisa** en el diálogo: el periodo no ha terminado (y hasta cuándo llega la memoria), quedaban actividades por celebrar, algo oculto vuelve a salir, algo escrito ya no se usa, no se sabe cuánta gente asistió a algo, o no se pudo leer un origen, un módulo o el historial de socios.
-- **Reabrir** pide marcar una casilla. La memoria vuelve a ser un borrador tal como estaba, también con el aviso de que su última generación falló, si lo tenía. Cerrada no lo enseña.
+- **Cerrar borra** lo que ya no está en la web y nadie mantiene (ver "Lo que ya no está en la web"). Es lo único que cambia al cerrar.
+- **Reabrir** pide marcar una casilla. La memoria vuelve a ser un borrador tal como se cerró, también con el aviso de que su última generación falló, si lo tenía. Cerrada no lo enseña.
 - **Una memoria cerrada no pide nada.** Cuenta lo que pasó al generarla (qué no se pudo leer, qué módulos no estaban en marcha), sin decir que se regenere ni que se avise a nadie. Los avisos y el filtro sobre cosas por hacer desaparecen.
 - **Una memoria cerrada se lee igual** aunque cambien la web, sus módulos o sus socios: todo lo que enseña está en las tablas de este módulo, también los nombres de los orígenes y de los módulos, que se guardan al generar. Las sumas no se guardan, se hacen al mirar, así que **un cambio en `ReviewedDraft` o en `DistinctPeople` cambiaría también las cerradas**: quien lo haga tiene que decidir qué pasa con ellas. Por lo mismo, los máximos de los textos nunca se bajan. Los días y las horas se enseñan en la zona horaria del sitio: cambiar esa zona cambia lo que muestra también una memoria cerrada. El nombre de la asociación que sale en el papel es el que tiene el sitio al imprimir, no el de cuando se cerró.
 
@@ -210,7 +226,12 @@ Cada cambio lleva la versión de la actividad que se tenía delante. Si otra per
 
 ## Datos personales
 
-El módulo no guarda datos personales, y lo declara con `keepsNoPersonalData()`. Los ids de las cuentas solo existen en memoria mientras se genera: se guardan cifras, nunca ids ni nombres ni nada sacado de ellos, tampoco en la cola, en los trabajos fallidos, en la caché ni en los registros. No se guarda quién creó, generó, repasó ni cerró una memoria. De quien firma solo se guarda el cargo. Los nombres, los lugares, las descripciones, la introducción y los apartados que escribe la junta son texto libre: los formularios piden no nombrar a personas, pero no se puede comprobar.
+El módulo no guarda datos personales, y lo declara con `keepsNoPersonalData()`. Los ids de las cuentas solo existen en memoria mientras se genera: se guardan cifras, nunca ids ni nombres ni nada sacado de ellos, tampoco en la cola, en los trabajos fallidos, en la caché ni en los registros. No se guarda quién creó, generó, repasó ni cerró una memoria. De quien firma solo se guarda el cargo.
+
+Lo que sí hay es texto libre, que podría nombrar a alguien y no se puede comprobar:
+
+- **De la web**, el título y el lugar de cada actividad y el título de su campaña, que son los que enseña su página. No se guardan de quién son ni sirven para buscar a nadie. Cuando la actividad desaparece de la web, el lugar se borra al regenerar y el resto al cerrar la memoria, salvo que la junta la mantenga. Lo que sale en una memoria cerrada se conserva, porque es el documento de la asociación.
+- **De la junta**, los nombres, los lugares, las descripciones, la introducción y los apartados. Los formularios piden no nombrar a personas.
 
 ## Permisos
 
