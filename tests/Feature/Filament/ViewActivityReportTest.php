@@ -240,7 +240,8 @@ final class ViewActivityReportTest extends ModuleTestCase
             ->assertSee('Módulos desinstalados: Reservas')
             ->assertSeeInOrder(['Al inicio', '10', 'Altas', '3', 'Bajas', '2', 'Al cierre', '11', 'El 15/06/2026'])
             ->assertSee('De 14 a 30 años: 4')
-            ->assertSee('Resto: 6')
+            ->assertSee('Hasta 13 años: 1')
+            ->assertSee('31 años o más: 5')
             ->assertSee('Sin fecha de nacimiento: 1');
     }
 

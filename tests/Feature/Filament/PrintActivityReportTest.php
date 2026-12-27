@@ -249,8 +249,9 @@ final class PrintActivityReportTest extends ModuleTestCase
         $this->printed($report)->assertOk()->assertSeeInOrder([
             'Socios a 20 de diciembre de 2026',
             '1.234',
+            'Hasta 13 años: 4',
             'De 14 a 30 años: 230',
-            'Resto: 994',
+            '31 años o más: 990',
             'Sin fecha de nacimiento: 10',
             'La Marca del Este',
             'Socios: 1. No socios: 1.',
@@ -284,7 +285,7 @@ final class PrintActivityReportTest extends ModuleTestCase
             '14.234',
             'A 31 de diciembre de 2026',
             'De 14 a 30 años: 2.230',
-            'Resto: 11.994',
+            '31 años o más: 11.990',
             'Sin fecha de nacimiento: 10',
             'Eventos y jornadas',
         ]);

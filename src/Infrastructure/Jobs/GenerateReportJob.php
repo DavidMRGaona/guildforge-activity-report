@@ -46,12 +46,19 @@ final class GenerateReportJob implements ShouldQueue
 
     public function handle(ReportGenerationServiceInterface $generations): void
     {
-        $generations->run($this->reportId, $this->generationId);
+        try {
+            $generations->run($this->reportId, $this->generationId);
+        } catch (GenerationFailedException $failure) {
+            // Whatever else fails may be over by the next try; settings stay as somebody left them
+            $failure->problem === GenerationProblem::Settings ? $this->fail($failure) : throw $failure;
+        }
     }
 
     public function failed(?Throwable $exception): void
     {
-        if (! resolve(ReportGenerationServiceInterface::class)->giveUp($this->reportId, $this->generationId, GenerationProblem::Failed)) {
+        $problem = $exception instanceof GenerationFailedException ? $exception->problem : GenerationProblem::Failed;
+
+        if (! resolve(ReportGenerationServiceInterface::class)->giveUp($this->reportId, $this->generationId, $problem)) {
             return;
         }
 

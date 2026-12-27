@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Repositories;
 
+use DateTimeImmutable;
 use Illuminate\Database\Eloquent\Builder;
 use Modules\ActivityReport\Domain\Entities\ActivityReport;
 use Modules\ActivityReport\Domain\Enums\ReportStatus;
@@ -46,6 +47,11 @@ final readonly class EloquentActivityReportRepository implements ActivityReportR
             ->first();
 
         return $model instanceof ActivityReportModel ? $this->toEntity($model) : null;
+    }
+
+    public function lastDay(): ?DateTimeImmutable
+    {
+        return ActivityReportModel::query()->orderByDesc('ends_on')->first()?->ends_on->toDateTimeImmutable();
     }
 
     public function add(ActivityReport $report): void

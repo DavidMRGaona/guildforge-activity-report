@@ -18,7 +18,7 @@ final class ActivityReportTest extends TestCase
 
     public function test_a_new_report_is_a_draft_never_generated(): void
     {
-        $report = ActivityReport::draft(self::ID, FiscalYear::of('2026'), ReportPeriod::calendarYear(2026));
+        $report = ActivityReport::draft(self::ID, FiscalYear::of('2026'), ReportPeriod::fiscalYear(2026));
 
         $this->assertSame(ReportStatus::Draft, $report->status);
         $this->assertNull($report->generatedAt);
@@ -40,7 +40,7 @@ final class ActivityReportTest extends TestCase
         $this->assertSame($editable, $status->isEditable());
         $this->assertSame($deletable, $status->isDeletable());
 
-        $this->assertSame($editable, $this->isAllowed(fn () => $this->report($status)->change(FiscalYear::of('Otro'), ReportPeriod::calendarYear(2030)), $status));
+        $this->assertSame($editable, $this->isAllowed(fn () => $this->report($status)->change(FiscalYear::of('Otro'), ReportPeriod::fiscalYear(2030)), $status));
         $this->assertSame($deletable, $this->isAllowed(fn () => $this->report($status)->assertDeletable(), $status));
     }
 
@@ -74,6 +74,6 @@ final class ActivityReportTest extends TestCase
 
     private function report(ReportStatus $status): ActivityReport
     {
-        return ActivityReport::restore(self::ID, FiscalYear::of('2026'), ReportPeriod::calendarYear(2026), $status, null);
+        return ActivityReport::restore(self::ID, FiscalYear::of('2026'), ReportPeriod::fiscalYear(2026), $status, null);
     }
 }

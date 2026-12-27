@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Modules\ActivityReport\Tests\Support;
 
+use DateTimeImmutable;
 use Modules\ActivityReport\Domain\Entities\ActivityReport;
 use Modules\ActivityReport\Domain\Repositories\ActivityReportRepositoryInterface;
 use Modules\ActivityReport\Domain\ValueObjects\ReportPeriod;
@@ -29,6 +30,11 @@ final class VanishingReportRepository implements ActivityReportRepositoryInterfa
     }
 
     public function findOverlapping(ReportPeriod $period, ?string $exceptId = null): ?ActivityReport
+    {
+        return null;
+    }
+
+    public function lastDay(): ?DateTimeImmutable
     {
         return null;
     }

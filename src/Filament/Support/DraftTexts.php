@@ -53,27 +53,33 @@ final class DraftTexts
     }
 
     /**
-     * The band asked for by the registers of youth associations, and everybody else together
+     * How many members there are in each band, as they were when it was generated
      *
      * @param  list<array{from: int, to: int|null, count: int}>  $bands
      * @return list<string>
      */
     public static function ages(array $bands, int $unknown): array
     {
-        $lines = [];
-        $rest = 0;
-
-        foreach ($bands as $band) {
-            if ($band['from'] > 0 && $band['to'] !== null) {
-                $lines[] = self::text('members.age_between', ['from' => (string) $band['from'], 'to' => (string) $band['to'], 'count' => self::number($band['count'])]);
-            } else {
-                $rest += $band['count'];
-            }
-        }
-
-        $lines[] = self::text('members.age_rest', ['count' => self::number($rest)]);
+        $lines = array_map(static fn (array $band): string => self::text('members.age_band', [
+            'band' => self::ageBand($band['from'], $band['to']),
+            'count' => self::number($band['count']),
+        ]), $bands);
 
         return $unknown > 0 ? [...$lines, self::text('members.age_unknown', ['count' => self::number($unknown)])] : $lines;
+    }
+
+    /**
+     * «Hasta 13 años», «De 14 a 30 años», «31 años o más»
+     */
+    public static function ageBand(int $from, ?int $to): string
+    {
+        return match (true) {
+            $from === 0 && $to === null => self::text('members.age_all'),
+            $to === null => self::choice('members.age_from', $from),
+            $from === $to => self::choice('members.age_only', $from),
+            $from === 0 => self::text('members.age_up_to', ['to' => (string) $to]),
+            default => self::text('members.age_between', ['from' => (string) $from, 'to' => (string) $to]),
+        };
     }
 
     public static function gap(string $gap): string

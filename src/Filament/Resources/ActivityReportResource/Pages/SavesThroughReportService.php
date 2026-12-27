@@ -11,6 +11,7 @@ use Modules\ActivityReport\Domain\Exceptions\InvalidFiscalYearException;
 use Modules\ActivityReport\Domain\Exceptions\InvalidReportPeriodException;
 use Modules\ActivityReport\Domain\Exceptions\PeriodOverlapsException;
 use Modules\ActivityReport\Domain\Exceptions\ReportLockedException;
+use Modules\ActivityReport\Domain\Exceptions\UnusableSettingsException;
 use Modules\ActivityReport\Filament\Support\ReportTexts;
 
 /**
@@ -25,6 +26,7 @@ trait SavesThroughReportService
      *
      * @throws ActivityReportNotFoundException left to the page
      * @throws ReportLockedException left to the page
+     * @throws UnusableSettingsException left to the page
      * @throws ValidationException
      */
     private function saveThroughService(array $data, callable $write): void

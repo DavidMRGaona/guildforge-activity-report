@@ -34,7 +34,7 @@ final class ReportFields
         return TextInput::make('fiscal_year')
             ->label(ReportTexts::text('fields.fiscal_year'))
             ->helperText(ReportTexts::text('helpers.fiscal_year'))
-            ->default(static fn (): string => self::service()->defaultPeriod()->suggestedFiscalYear())
+            ->default(static fn (): string => self::proposed()->suggestedFiscalYear())
             ->required()
             ->maxLength(FiscalYear::MAX_LENGTH)
             // On leaving the field: what was written is known before any day changes
@@ -52,7 +52,7 @@ final class ReportFields
     public static function startsOn(): DatePicker
     {
         return self::day('starts_on')
-            ->default(static fn (): string => self::service()->defaultPeriod()->startsOn->format('Y-m-d'));
+            ->default(static fn (): string => self::proposed()->startsOn->format('Y-m-d'));
     }
 
     /**
@@ -62,7 +62,7 @@ final class ReportFields
     {
         return self::day('ends_on')
             ->helperText(ReportTexts::text('helpers.ends_on'))
-            ->default(static fn (): string => self::service()->defaultPeriod()->endsOn->format('Y-m-d'))
+            ->default(static fn (): string => self::proposed()->endsOn->format('Y-m-d'))
             ->rule(static fn (Get $get, ?ActivityReportModel $record): Closure => static function (string $attribute, mixed $value, Closure $fail) use ($get, $record): void {
                 $startsOn = self::calendarDay($get('starts_on'));
                 $endsOn = self::calendarDay($value);
@@ -149,6 +149,14 @@ final class ReportFields
         } catch (InvalidReportPeriodException) {
             return null;
         }
+    }
+
+    /**
+     * Asked once for the three fields
+     */
+    private static function proposed(): ReportPeriod
+    {
+        return once(static fn (): ReportPeriod => self::service()->proposedPeriod());
     }
 
     private static function service(): ActivityReportServiceInterface

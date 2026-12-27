@@ -45,9 +45,22 @@ final readonly class ReportPeriod
         return self::fromDays($startsOn->format('Y-m-d'), $endsOn->format('Y-m-d'));
     }
 
-    public static function calendarYear(int $year): self
+    /**
+     * The twelve months that start in a month (1-12) of a year
+     */
+    public static function fiscalYear(int $year, int $startMonth = 1): self
     {
-        return self::fromDays(sprintf('%04d-01-01', $year), sprintf('%04d-12-31', $year));
+        $startsOn = self::day(sprintf('%04d-%02d-01', $year, $startMonth));
+
+        return new self($startsOn, $startsOn->modify('+1 year -1 day'));
+    }
+
+    /**
+     * The fiscal year a day is in, when they start in a month (1-12)
+     */
+    public static function fiscalYearOf(DateTimeInterface $day, int $startMonth): self
+    {
+        return self::fiscalYear((int) $day->format('Y') - ((int) $day->format('n') < $startMonth ? 1 : 0), $startMonth);
     }
 
     /**

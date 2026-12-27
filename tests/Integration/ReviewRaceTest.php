@@ -242,7 +242,7 @@ final class ReviewRaceTest extends TestCase
     private function storeDraft(string $report): void
     {
         $earlier = $this->app->make(DraftRepositoryInterface::class)->earlier($report);
-        $period = ReportPeriod::calendarYear(2026);
+        $period = ReportPeriod::fiscalYear(2026);
         $draft = new DraftComposer()->compose(new WebReading([], [], [], $period->startsOn, $period->endsOn), new MembershipBook, $earlier->activities, [], $earlier->reviews, $earlier->counted);
         $this->app->make(DraftRepositoryInterface::class)->store($report, new GeneratedDraft($period, new DateTimeImmutable('2026-06-15 10:00:00'), $draft, new MemberFigures, new ReadingNotes, new InternalLife));
     }

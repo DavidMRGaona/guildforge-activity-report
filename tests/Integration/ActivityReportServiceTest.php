@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace Modules\ActivityReport\Tests\Integration;
 
-use DateTimeImmutable;
-use DateTimeZone;
 use Illuminate\Support\Str;
 use Modules\ActivityReport\Application\DTOs\ActivityReportDataDTO;
 use Modules\ActivityReport\Application\Services\ActivityReportServiceInterface;
@@ -28,18 +26,6 @@ final class ActivityReportServiceTest extends ModuleTestCase
     protected ?string $moduleName = 'activity-report';
 
     protected bool $autoEnableModule = true;
-
-    public function test_the_default_period_is_the_calendar_year_of_the_display_zone(): void
-    {
-        config(['app.display_timezone' => 'Europe/Madrid']);
-        // Already 2027 in Madrid
-        $this->travelTo(new DateTimeImmutable('2026-12-31 23:30:00', new DateTimeZone('UTC')));
-
-        $period = $this->service()->defaultPeriod();
-
-        $this->assertSame('2027-01-01', $period->startsOn->format('Y-m-d'));
-        $this->assertSame('2027-12-31', $period->endsOn->format('Y-m-d'));
-    }
 
     public function test_it_creates_a_draft(): void
     {
@@ -152,9 +138,9 @@ final class ActivityReportServiceTest extends ModuleTestCase
     {
         $report = $this->report('2026');
 
-        $this->assertSame($report->id, $this->service()->overlapping(ReportPeriod::calendarYear(2026))?->id);
-        $this->assertNull($this->service()->overlapping(ReportPeriod::calendarYear(2026), $report->id));
-        $this->assertNull($this->service()->overlapping(ReportPeriod::calendarYear(2027)));
+        $this->assertSame($report->id, $this->service()->overlapping(ReportPeriod::fiscalYear(2026))?->id);
+        $this->assertNull($this->service()->overlapping(ReportPeriod::fiscalYear(2026), $report->id));
+        $this->assertNull($this->service()->overlapping(ReportPeriod::fiscalYear(2027)));
     }
 
     public function test_only_a_draft_is_edited(): void

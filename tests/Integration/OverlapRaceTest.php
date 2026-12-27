@@ -6,10 +6,14 @@ namespace Modules\ActivityReport\Tests\Integration;
 
 use Closure;
 use Modules\ActivityReport\Application\DTOs\ActivityReportDataDTO;
+use Modules\ActivityReport\Application\Services\ReportSettingsServiceInterface;
 use Modules\ActivityReport\Domain\Exceptions\PeriodOverlapsException;
 use Modules\ActivityReport\Domain\Repositories\ActivityReportRepositoryInterface;
+use Modules\ActivityReport\Domain\Repositories\TextsRepositoryInterface;
+use Modules\ActivityReport\Domain\Settings\ReportSettings;
 use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityReportModel;
 use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Repositories\EloquentActivityReportRepository;
+use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Repositories\EloquentTextsRepository;
 use Modules\ActivityReport\Infrastructure\Services\ActivityReportService;
 use Modules\ActivityReport\Tests\Support\RacesOnTwoConnections;
 use Tests\TestCase;
@@ -28,6 +32,11 @@ final class OverlapRaceTest extends TestCase
 
         // The module is not enabled here, so neither are its bindings
         $this->app->bind(ActivityReportRepositoryInterface::class, EloquentActivityReportRepository::class);
+        $this->app->bind(TextsRepositoryInterface::class, EloquentTextsRepository::class);
+        // Nor are the settings of the core in the schema of the race
+        $settings = $this->createStub(ReportSettingsServiceInterface::class);
+        $settings->method('current')->willReturn(new ReportSettings);
+        $this->app->instance(ReportSettingsServiceInterface::class, $settings);
         $this->setUpRace();
     }
 

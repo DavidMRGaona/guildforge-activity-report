@@ -12,6 +12,7 @@ use Livewire\Livewire;
 use Modules\ActivityReport\Application\Authorization\ActivityReportPermissions;
 use Modules\ActivityReport\Application\Services\ReportClosingServiceInterface;
 use Modules\ActivityReport\Domain\Enums\ReportStatus;
+use Modules\ActivityReport\Filament\Pages\ActivityReportSettingsPage;
 use Modules\ActivityReport\Filament\Resources\ActivityReportResource;
 use Modules\ActivityReport\Filament\Resources\ActivityReportResource\Pages\CreateActivityReport;
 use Modules\ActivityReport\Filament\Resources\ActivityReportResource\Pages\EditActivityReport;
@@ -27,6 +28,7 @@ use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityRe
 use Modules\ActivityReport\Tests\Support\ActsWithReportPermissions;
 use Modules\ActivityReport\Tests\Support\CreatesActivityReports;
 use Modules\ActivityReport\Tests\Support\GeneratesReports;
+use Modules\ActivityReport\Tests\Support\WritesReportSettings;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\Support\Modules\ModuleTestCase;
 
@@ -40,6 +42,7 @@ final class SimulatedImpersonationTest extends ModuleTestCase
     use ActsWithReportPermissions;
     use CreatesActivityReports;
     use GeneratesReports;
+    use WritesReportSettings;
 
     protected ?string $moduleName = 'activity-report';
 
@@ -52,7 +55,7 @@ final class SimulatedImpersonationTest extends ModuleTestCase
         parent::setUp();
 
         $this->travelTo('2026-06-15 10:00:00');
-        $this->registerOnAdminPanel([ActivityReportResource::class]);
+        $this->registerOnAdminPanel([ActivityReportResource::class], [ActivityReportSettingsPage::class]);
         $this->target = $this->userWith(ActivityReportPermissions::MANAGE);
     }
 
@@ -168,6 +171,16 @@ final class SimulatedImpersonationTest extends ModuleTestCase
         ], [['callMountedAction', []]]);
 
         $this->assertSame($simulated ? ReportStatus::Closed : ReportStatus::Draft, $report->refresh()->status);
+    }
+
+    #[DataProvider('whoWrites')]
+    public function test_saving_the_settings(bool $simulated): void
+    {
+        $this->enter($simulated);
+
+        $this->write(ActivityReportSettingsPage::getUrl(), ActivityReportSettingsPage::class, ['data.start_month' => 9], [['save', []]]);
+
+        $this->assertSame($simulated ? null : 9, $this->storedSetting('fiscal_year_start_month'));
     }
 
     private function enter(bool $simulated): void

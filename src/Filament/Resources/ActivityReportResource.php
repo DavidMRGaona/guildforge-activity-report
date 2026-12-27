@@ -98,6 +98,7 @@ final class ActivityReportResource extends BaseResource
     {
         return $schema->components([
             Section::make()
+                ->description(static fn (string $operation): ?string => $operation === 'create' ? ReportTexts::text('helpers.proposed') : null)
                 ->schema([
                     ReportFields::startsOn(),
                     ReportFields::endsOn(),

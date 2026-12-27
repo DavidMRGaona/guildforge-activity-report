@@ -528,7 +528,7 @@ final class EditionContentsTest extends TestCase
         ReportStatus $status = ReportStatus::Draft,
         DateTimeImmutable $generatedAt = new DateTimeImmutable('2027-01-10 12:00:00'),
     ): EditionContents {
-        $period = ReportPeriod::calendarYear(2026);
+        $period = ReportPeriod::fiscalYear(2026);
         $draft = new Draft([...$draft->activities, ...$byHand], $draft->campaigns, $draft->distinct, $draft->counted, $draft->upcoming);
 
         return EditionContents::of(

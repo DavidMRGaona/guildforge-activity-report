@@ -31,6 +31,7 @@ use App\Domain\PeriodActivities\PeriodActivityKind;
 use App\Domain\PeriodActivities\ValueObjects\ActivityPeriod;
 use DateTimeImmutable;
 use Modules\ActivityReport\Application\Services\DraftGeneratorInterface;
+use Modules\ActivityReport\Application\Services\ReportSettingsServiceInterface;
 use Modules\ActivityReport\Domain\Draft\ActivityFacts;
 use Modules\ActivityReport\Domain\Draft\ActivityKey;
 use Modules\ActivityReport\Domain\Draft\AttendanceNotice;
@@ -58,9 +59,6 @@ use Throwable;
  */
 final readonly class DraftGenerator implements DraftGeneratorInterface
 {
-    /** Up to 13, 14 to 30 and 31 or more: what the registers of youth associations ask for */
-    private const array AGE_BANDS = [0, 14, 31];
-
     public function __construct(
         private PeriodActivitiesInterface $activities,
         private EventParticipantsInterface $participants,
@@ -70,10 +68,13 @@ final readonly class DraftGenerator implements DraftGeneratorInterface
         private TimezoneServiceInterface $timezones,
         private DraftComposer $composer,
         private ModuleManagerServiceInterface $modules,
+        private ReportSettingsServiceInterface $settings,
     ) {}
 
     public function generate(ReportPeriod $period, EarlierDraft $earlier, DateTimeImmutable $now): GeneratedDraft
     {
+        // Before anything else: without them nothing is asked
+        $bands = $this->settings->current()->ageBands;
         $asked = new ActivityPeriod(
             $this->timezones->displayDayRange($period->startsOn->format('Y-m-d'))[0],
             $this->timezones->displayDayRange($period->endsOn->format('Y-m-d'))[1],
@@ -89,7 +90,7 @@ final readonly class DraftGenerator implements DraftGeneratorInterface
             generatedAt: $now,
             // The players of a campaign in another period would be somebody else's
             draft: $this->composer->compose($web, $book, $earlier->activities, $earlier->period?->equals($period) === true ? $earlier->campaigns : [], $earlier->reviews, $earlier->counted),
-            members: $this->memberFigures($period, $earlier),
+            members: $this->memberFigures($period, $bands, $earlier),
             notes: new ReadingNotes(
                 sources: $this->sources($answer, $earlier, $now),
                 unavailableModules: $this->named($answer->unavailableModules),
@@ -295,12 +296,12 @@ final readonly class DraftGenerator implements DraftGeneratorInterface
         return ['unreadable' => false, 'approximate' => $approximate, 'gaps' => array_values($gaps)];
     }
 
-    private function memberFigures(ReportPeriod $period, EarlierDraft $earlier): MemberFigures
+    private function memberFigures(ReportPeriod $period, AgeBands $bands, EarlierDraft $earlier): MemberFigures
     {
         try {
             $movement = $this->members->movement(
                 new MembershipPeriod(MembershipDay::of($period->startsOn), MembershipDay::of($period->endsOn)),
-                AgeBands::startingAt(...self::AGE_BANDS),
+                $bands,
             );
         } catch (AssociationMemberHistoryUnavailableException) {
             // The figures of another period would be somebody else's

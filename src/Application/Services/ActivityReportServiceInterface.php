@@ -11,6 +11,7 @@ use Modules\ActivityReport\Domain\Exceptions\InvalidFiscalYearException;
 use Modules\ActivityReport\Domain\Exceptions\InvalidReportPeriodException;
 use Modules\ActivityReport\Domain\Exceptions\PeriodOverlapsException;
 use Modules\ActivityReport\Domain\Exceptions\ReportLockedException;
+use Modules\ActivityReport\Domain\Exceptions\UnusableSettingsException;
 use Modules\ActivityReport\Domain\ValueObjects\ReportPeriod;
 
 /**
@@ -20,9 +21,11 @@ use Modules\ActivityReport\Domain\ValueObjects\ReportPeriod;
 interface ActivityReportServiceInterface
 {
     /**
-     * The period offered for a new report: the current calendar year in the display zone
+     * The period offered for a new report: the last fiscal year that is over, or the one under way when
+     * another report has any of its days or the website had nothing in it. When both are taken, the first
+     * one after every report. «Today» is the one of the display zone.
      */
-    public function defaultPeriod(): ReportPeriod;
+    public function proposedPeriod(): ReportPeriod;
 
     /**
      * The report that shares a day with the period, if any; only to warn before saving
@@ -30,9 +33,12 @@ interface ActivityReportServiceInterface
     public function overlapping(ReportPeriod $period, ?string $exceptId = null): ?ActivityReport;
 
     /**
+     * With the introduction of the settings, which is its own from then on
+     *
      * @throws InvalidFiscalYearException
      * @throws InvalidReportPeriodException
      * @throws PeriodOverlapsException also when the other was added meanwhile
+     * @throws UnusableSettingsException
      */
     public function create(ActivityReportDataDTO $data): ActivityReport;
 
