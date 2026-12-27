@@ -29,5 +29,6 @@ final readonly class EarlierDraft
         public ?ReportPeriod $period = null,
         public array $reviews = [],
         public array $counted = [],
+        public ?InternalLife $internalLife = null,
     ) {}
 }

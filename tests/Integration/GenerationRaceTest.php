@@ -12,6 +12,7 @@ use Modules\ActivityReport\Domain\Draft\Draft;
 use Modules\ActivityReport\Domain\Draft\DraftComposer;
 use Modules\ActivityReport\Domain\Draft\EarlierDraft;
 use Modules\ActivityReport\Domain\Draft\GeneratedDraft;
+use Modules\ActivityReport\Domain\Draft\InternalLife;
 use Modules\ActivityReport\Domain\Draft\MemberFigures;
 use Modules\ActivityReport\Domain\Draft\MembershipBook;
 use Modules\ActivityReport\Domain\Draft\People;
@@ -120,7 +121,7 @@ final class GenerationRaceTest extends TestCase
 
             public function generate(ReportPeriod $period, EarlierDraft $earlier, DateTimeImmutable $now): GeneratedDraft
             {
-                return new GeneratedDraft($period, $now, $this->draft($earlier), new MemberFigures, new ReadingNotes);
+                return new GeneratedDraft($period, $now, $this->draft($earlier), new MemberFigures, new ReadingNotes, new InternalLife);
             }
 
             private function draft(EarlierDraft $earlier): Draft

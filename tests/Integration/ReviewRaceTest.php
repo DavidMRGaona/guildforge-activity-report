@@ -15,6 +15,7 @@ use Modules\ActivityReport\Application\DTOs\ActivityReviewDTO;
 use Modules\ActivityReport\Application\Services\DraftGeneratorInterface;
 use Modules\ActivityReport\Domain\Draft\DraftComposer;
 use Modules\ActivityReport\Domain\Draft\GeneratedDraft;
+use Modules\ActivityReport\Domain\Draft\InternalLife;
 use Modules\ActivityReport\Domain\Draft\MemberFigures;
 use Modules\ActivityReport\Domain\Draft\MembershipBook;
 use Modules\ActivityReport\Domain\Draft\ReadingNotes;
@@ -243,7 +244,7 @@ final class ReviewRaceTest extends TestCase
         $earlier = $this->app->make(DraftRepositoryInterface::class)->earlier($report);
         $period = ReportPeriod::calendarYear(2026);
         $draft = new DraftComposer()->compose(new WebReading([], [], [], $period->startsOn, $period->endsOn), new MembershipBook, $earlier->activities, [], $earlier->reviews, $earlier->counted);
-        $this->app->make(DraftRepositoryInterface::class)->store($report, new GeneratedDraft($period, new DateTimeImmutable('2026-06-15 10:00:00'), $draft, new MemberFigures, new ReadingNotes));
+        $this->app->make(DraftRepositoryInterface::class)->store($report, new GeneratedDraft($period, new DateTimeImmutable('2026-06-15 10:00:00'), $draft, new MemberFigures, new ReadingNotes, new InternalLife));
     }
 
     /**

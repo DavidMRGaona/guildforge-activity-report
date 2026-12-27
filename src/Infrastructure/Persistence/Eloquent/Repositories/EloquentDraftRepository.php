@@ -56,6 +56,7 @@ final readonly class EloquentDraftRepository implements DraftRepositoryInterface
             period: $draft instanceof ActivityReportDraftModel ? ReportPeriod::between($draft->starts_on, $draft->ends_on) : null,
             reviews: ActivityRows::reviews($rows),
             counted: ActivityRows::counted($rows),
+            internalLife: $draft?->internalLife(),
         );
     }
 
@@ -72,7 +73,7 @@ final readonly class EloquentDraftRepository implements DraftRepositoryInterface
             membershipUnreadable: $draft->membership_unreadable,
             membershipApproximate: $draft->membership_approximate,
             membershipGaps: array_values(array_filter(array_map(MemberHistoryGap::tryFrom(...), $draft->membership_gaps))),
-        )) : null;
+        ), $draft->internalLife()) : null;
     }
 
     public function report(string $reportId): ReviewedReport
@@ -303,6 +304,7 @@ final readonly class EloquentDraftRepository implements DraftRepositoryInterface
             'modules_unreadable' => $notes->modulesUnreadable,
             'inactive_modules' => $notes->inactiveModules,
             'uninstalled_modules' => $notes->uninstalledModules,
+            'internal_life' => $generated->internalLife->toArray(),
         ])->save();
     }
 

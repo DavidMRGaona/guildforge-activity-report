@@ -8,6 +8,7 @@ use App\Domain\Authorization\Enums\AssociationMemberCountSource;
 use App\Domain\Authorization\Enums\MemberHistoryGap;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Carbon;
+use Modules\ActivityReport\Domain\Draft\InternalLife;
 use Modules\ActivityReport\Domain\ValueObjects\ReportPeriod;
 
 /**
@@ -44,6 +45,7 @@ use Modules\ActivityReport\Domain\ValueObjects\ReportPeriod;
  * @property bool $modules_unreadable
  * @property list<string> $inactive_modules
  * @property list<string> $uninstalled_modules
+ * @property array{sources: list<array{type: string, label: string, is_read: bool, read_at: string|null, totals: list<array{key: string, label: string, count: int}>|null}>, unavailable_modules: list<string>, modules_unreadable: bool}|null $internal_life
  */
 final class ActivityReportDraftModel extends Model
 {
@@ -66,6 +68,14 @@ final class ActivityReportDraftModel extends Model
     public function period(): ReportPeriod
     {
         return ReportPeriod::between($this->starts_on, $this->ends_on);
+    }
+
+    /**
+     * Null when it was generated before there was any
+     */
+    public function internalLife(): ?InternalLife
+    {
+        return $this->internal_life === null ? null : InternalLife::fromArray($this->internal_life);
     }
 
     /**
@@ -104,6 +114,7 @@ final class ActivityReportDraftModel extends Model
             'modules_unreadable' => 'boolean',
             'inactive_modules' => 'array',
             'uninstalled_modules' => 'array',
+            'internal_life' => 'array',
         ];
     }
 }

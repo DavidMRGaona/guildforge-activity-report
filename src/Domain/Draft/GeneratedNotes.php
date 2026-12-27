@@ -9,8 +9,12 @@ namespace Modules\ActivityReport\Domain\Draft;
  */
 final readonly class GeneratedNotes
 {
+    /**
+     * @param  InternalLife|null  $internalLife  null when it was generated before there was any
+     */
     public function __construct(
         public MemberFigures $members,
         public ReadingNotes $notes,
+        public ?InternalLife $internalLife,
     ) {}
 }

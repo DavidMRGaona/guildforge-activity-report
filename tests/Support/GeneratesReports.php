@@ -14,6 +14,7 @@ use App\Application\PeriodActivities\DTOs\ActivityPeopleDTO;
 use App\Application\PeriodActivities\DTOs\ActivityPriceDTO;
 use App\Application\PeriodActivities\DTOs\PeriodActivityDTO;
 use App\Application\PeriodActivities\Services\PeriodActivitiesInterface;
+use App\Application\PeriodTotals\Services\PeriodTotalsInterface;
 use App\Domain\PeriodActivities\PeriodActivityAccess;
 use App\Domain\PeriodActivities\PeriodActivityKind;
 use DateTimeImmutable;
@@ -24,10 +25,11 @@ use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityRe
 use Modules\ActivityReport\Infrastructure\Persistence\Eloquent\Models\ActivityReportModel;
 use Tests\Support\Authorization\FakeAssociationMemberHistory;
 use Tests\Support\PeriodActivities\FakePeriodActivities;
+use Tests\Support\PeriodTotals\FakePeriodTotals;
 
 /**
  * Generates reports with the web faked at the core's contracts: what each source gives, who attended
- * each event and who was a member. The queue runs at once unless the test says otherwise.
+ * each event, who was a member and how much there was of what the modules count. The queue runs at once unless the test says otherwise.
  */
 trait GeneratesReports
 {
@@ -37,14 +39,18 @@ trait GeneratesReports
 
     protected FakeAssociationMemberHistory $members;
 
+    protected FakePeriodTotals $periodTotals;
+
     protected function fakeWeb(): void
     {
         $this->web = new FakePeriodActivities;
         $this->participants = new FakeEventParticipants;
         $this->members = new FakeAssociationMemberHistory;
+        $this->periodTotals = new FakePeriodTotals;
         $this->app->instance(PeriodActivitiesInterface::class, $this->web);
         $this->app->instance(EventParticipantsInterface::class, $this->participants);
         $this->app->instance(AssociationMemberHistoryInterface::class, $this->members);
+        $this->app->instance(PeriodTotalsInterface::class, $this->periodTotals);
     }
 
     protected function generate(ActivityReportModel $report): ActivityReportModel

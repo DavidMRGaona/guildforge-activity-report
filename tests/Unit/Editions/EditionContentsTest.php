@@ -15,6 +15,9 @@ use Modules\ActivityReport\Domain\Draft\ActivityState;
 use Modules\ActivityReport\Domain\Draft\AttendanceFigures;
 use Modules\ActivityReport\Domain\Draft\AttendanceNotice;
 use Modules\ActivityReport\Domain\Draft\Draft;
+use Modules\ActivityReport\Domain\Draft\InternalLife;
+use Modules\ActivityReport\Domain\Draft\InternalSource;
+use Modules\ActivityReport\Domain\Draft\InternalTotal;
 use Modules\ActivityReport\Domain\Draft\MemberFigures;
 use Modules\ActivityReport\Domain\Draft\People;
 use Modules\ActivityReport\Domain\Draft\ReadActivity;
@@ -29,6 +32,8 @@ use Modules\ActivityReport\Domain\Editions\HowCounted;
 use Modules\ActivityReport\Domain\Editions\MemberMovement;
 use Modules\ActivityReport\Domain\Editions\PublishedActivity;
 use Modules\ActivityReport\Domain\Editions\PublishedCampaign;
+use Modules\ActivityReport\Domain\Editions\PublishedInternalLife;
+use Modules\ActivityReport\Domain\Editions\PublishedTotals;
 use Modules\ActivityReport\Domain\Entities\ActivityReport;
 use Modules\ActivityReport\Domain\Enums\ReportStatus;
 use Modules\ActivityReport\Domain\Review\AttendanceCorrection;
@@ -459,6 +464,51 @@ final class EditionContentsTest extends TestCase
         }
     }
 
+    public function test_the_internal_life_is_only_for_the_members(): void
+    {
+        $life = new InternalLife([
+            new InternalSource('forum.activity', 'Foro', true, new DateTimeImmutable('2027-01-10 12:00:00'), [new InternalTotal('posts', 'Mensajes', 7019), new InternalTotal('none', 'Nada', 0)]),
+            new InternalSource('surveys.survey', 'Encuestas', false, null, null),
+        ], ['Reservas'], true);
+        $told = $this->contents($this->compose([]), internalLife: $life, edition: Edition::Members)->internalLife;
+
+        $this->assertInstanceOf(PublishedInternalLife::class, $told);
+        $this->assertSame([['Foro', [7019, 0], null], ['Encuestas', null, null]], array_map(static fn (PublishedTotals $source): array => [$source->label, $source->totals === null ? null : array_column($source->totals, 'count'), $source->until], $told->sources));
+        $this->assertTrue($told->mayBeIncomplete);
+
+        // Nowhere in the external one, and it has nothing to warn of
+        $external = $this->contents($this->compose([]), internalLife: $life);
+        $this->assertNull($external->internalLife);
+        $this->assertDoesNotMatchRegularExpression('/7019|Foro|Mensajes|Encuestas|Reservas|forum/', print_r($external, true));
+        $this->assertSame([], $external->notes());
+    }
+
+    public function test_there_is_no_internal_life_when_there_is_nothing_to_say_of_it(): void
+    {
+        foreach ([null, new InternalLife] as $life) {
+            $this->assertNull($this->contents($this->compose([]), internalLife: $life, edition: Edition::Members)->internalLife);
+        }
+
+        $onlyAWarning = $this->contents($this->compose([]), internalLife: new InternalLife(unavailableModules: ['Foro']), edition: Edition::Members)->internalLife;
+        $this->assertSame([[], true], [$onlyAWarning?->sources, $onlyAWarning?->mayBeIncomplete]);
+        // Without its name, that only the board needs
+        $this->assertStringNotContainsString('Foro', print_r($onlyAWarning, true));
+    }
+
+    public function test_figures_kept_from_before_the_end_of_the_period_say_until_when_they_go(): void
+    {
+        $until = fn (bool $isRead, string $readAt): ?DateTimeImmutable => $this->contents(
+            $this->compose([]),
+            internalLife: new InternalLife([new InternalSource('forum.activity', 'Foro', $isRead, new DateTimeImmutable($readAt), [new InternalTotal('posts', 'Mensajes', 1)])]),
+            edition: Edition::Members,
+        )->internalLife?->sources[0]->until;
+
+        $this->assertEquals(new DateTimeImmutable('2026-12-31 23:59:59'), $until(false, '2026-12-31 23:59:59'));
+        $this->assertNull($until(false, '2027-01-01 00:00:00'));
+        // Read now: the sheet says until when it goes
+        $this->assertNull($until(true, '2026-06-01 00:00:00'));
+    }
+
     /**
      * @param  array<string, BoardReview>  $reviews
      * @param  list<ReportActivity>  $byHand
@@ -470,6 +520,7 @@ final class EditionContentsTest extends TestCase
         BoardTexts $texts = new BoardTexts,
         MemberFigures $members = new MemberFigures,
         ReadingNotes $notes = new ReadingNotes,
+        ?InternalLife $internalLife = null,
         Edition $edition = Edition::External,
         ReportStatus $status = ReportStatus::Draft,
         DateTimeImmutable $generatedAt = new DateTimeImmutable('2027-01-10 12:00:00'),
@@ -483,6 +534,7 @@ final class EditionContentsTest extends TestCase
             $texts,
             $members,
             $notes,
+            $internalLife,
             $edition,
             new DateTimeImmutable('2027-01-01 00:00:00'),
             new DateTimeZone('Europe/Madrid'),

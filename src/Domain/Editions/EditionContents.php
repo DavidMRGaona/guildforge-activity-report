@@ -7,6 +7,7 @@ namespace Modules\ActivityReport\Domain\Editions;
 use App\Domain\PeriodActivities\PeriodActivityKind;
 use DateTimeImmutable;
 use DateTimeZone;
+use Modules\ActivityReport\Domain\Draft\InternalLife;
 use Modules\ActivityReport\Domain\Draft\MemberFigures;
 use Modules\ActivityReport\Domain\Draft\ReadingNotes;
 use Modules\ActivityReport\Domain\Draft\SourceAnswer;
@@ -39,6 +40,7 @@ final readonly class EditionContents
      * @param  list<PublishedActivity>  $tournaments
      * @param  list<PublishedCampaign>  $campaigns
      * @param  list<PublishedActivity>  $sessionsWithoutCampaign
+     * @param  PublishedInternalLife|null  $internalLife  only for the members
      * @param  list<PublishedActivity>  $every
      */
     private function __construct(
@@ -58,6 +60,7 @@ final readonly class EditionContents
         public array $campaigns,
         public array $sessionsWithoutCampaign,
         public LooseGames $games,
+        public ?PublishedInternalLife $internalLife,
         private array $every,
         private bool $areMembersApproximate,
         private bool $isMembershipApproximate,
@@ -65,6 +68,7 @@ final readonly class EditionContents
     ) {}
 
     /**
+     * @param  InternalLife|null  $internalLife  null when it was generated before there was any
      * @param  DateTimeImmutable  $end  the first instant after the period, where people see it
      * @param  DateTimeZone  $zone  where people see the dates
      */
@@ -74,6 +78,7 @@ final readonly class EditionContents
         BoardTexts $texts,
         MemberFigures $members,
         ReadingNotes $notes,
+        ?InternalLife $internalLife,
         Edition $edition,
         DateTimeImmutable $end,
         DateTimeZone $zone,
@@ -116,6 +121,7 @@ final readonly class EditionContents
                 $draft->sum($edition, PeriodActivityKind::GameSession),
                 $zone,
             ),
+            internalLife: $edition === Edition::Members ? PublishedInternalLife::of($internalLife, $end) : null,
             // An event told as its tournament is already there
             every: $publish(array_values(array_filter($shown, static fn (ReviewedActivity $activity): bool => ! $activity->isToldAsItsTournament()))),
             areMembersApproximate: $members->approximate && $members->closing !== null,
